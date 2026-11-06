@@ -36,11 +36,123 @@ namespace QrilConnector.SelfTest
             Reihenfolge();
             Kerzen();
             OrderSperre();
+            OrderWache();
             ImportQuittung();
             PositionsBestand();
             Uebertragungsnachweis();
             Console.WriteLine(_fehler == 0 ? "\nALLE PRÜFUNGEN GRÜN" : $"\n{_fehler} FEHLER");
             return _fehler == 0 ? 0 : 1;
+        }
+
+        /// <summary>
+        /// Die Orderwache aus <see cref="OrderGuard"/>: Limit, Allowlist,
+        /// Kill-Switch, Idempotenz, Bracket-Seite, Protokoll. Jede Prüfung ist ein
+        /// Befund aus dem Security-Audit (S1–S6), keine Erfindung.
+        /// </summary>
+        private static void OrderWache()
+        {
+            Console.WriteLine("\nOrderwache (S1-S6)");
+
+            DateTime jetzt = new DateTime(2026, 11, 6, 12, 0, 0, DateTimeKind.Utc);
+            Func<DateTime> uhr = () => jetzt;
+
+            OrderGuardPolicy Politik(int rate = 100, decimal maxMenge = 3m, decimal maxNominal = 10000m)
+            {
+                var p = new OrderGuardPolicy
+                {
+                    Enabled = true,
+                    SimOnly = true,
+                    MaxQuantity = maxMenge,
+                    MaxNotional = maxNominal,
+                    MaxOrdersPerMinute = rate
+                };
+                p.AllowedAccounts.Add("Sim101");
+                return p;
+            }
+
+            OrderIntentView Order(string id, string konto = "Sim101", string seite = "BUY",
+                                  decimal menge = 1m, decimal preis = 100m,
+                                  decimal sl = 0m, decimal tp = 0m, bool sim = true)
+                => new OrderIntentView
+                {
+                    AccountId = konto,
+                    InstrumentId = "CME_MINI:MNQ 12-26",
+                    Side = seite,
+                    OrderType = preis > 0 ? "LIMIT" : "MARKET",
+                    ClientOrderId = id,
+                    Quantity = menge,
+                    Price = preis,
+                    SlPrice = sl,
+                    TpPrice = tp,
+                    IsSimAccount = sim
+                };
+
+            // ── S1 Grundzustand: ohne Freigabe geht nichts ────────────────
+            var zu = new OrderGuard(OrderGuardPolicy.FailClosed(), uhr);
+            Check("Standard-Policy weist ab (OrdersDisabled)",
+                  zu.Check(Order("s1")).Code == GuardCode.OrdersDisabled);
+
+            // ── Freigabe, Limit, Idempotenz ───────────────────────────────
+            var wache = new OrderGuard(Politik(), uhr);
+            Check("konforme Order wird freigegeben", wache.Check(Order("o1")).Allowed);
+            Check("Kennung ist danach registriert", wache.Seen("o1"));
+            Check("doppelte Kennung wird abgewiesen",
+                  wache.Check(Order("o1")).Code == GuardCode.DuplicateClientOrderId);
+            Check("Menge über Grenze wird abgewiesen",
+                  wache.Check(Order("o2", menge: 4m)).Code == GuardCode.QuantityLimit);
+            Check("Menge 0 wird abgewiesen",
+                  wache.Check(Order("o3", menge: 0m)).Code == GuardCode.QuantityInvalid);
+            Check("Nominal über Grenze wird abgewiesen",
+                  wache.Check(Order("o4", menge: 3m, preis: 9000m)).Code == GuardCode.NotionalLimit);
+            Check("Konto ohne Allowlist wird abgewiesen",
+                  wache.Check(Order("o5", konto: "Live-123")).Code == GuardCode.AccountNotAllowed);
+            Check("Live-Konto wird bei SimOnly abgewiesen",
+                  wache.Check(Order("o6", sim: false)).Code == GuardCode.LiveAccountBlocked);
+            Check("fehlende Kennung wird abgewiesen",
+                  wache.Check(Order("")).Code == GuardCode.MissingClientOrderId);
+            Check("abgewiesene Order wird NICHT als Kennung verbucht", !wache.Seen("o2"));
+
+            // ── S5 Bracket-Seite ──────────────────────────────────────────
+            var bracket = new OrderGuard(Politik(), uhr);
+            Check("Kauf mit Stop über dem Einstieg wird abgewiesen",
+                  bracket.Check(Order("b1", menge: 1m, preis: 100m, sl: 101m)).Code == GuardCode.BracketSideInvalid);
+            Check("Kauf mit Ziel unter dem Einstieg wird abgewiesen",
+                  bracket.Check(Order("b2", menge: 1m, preis: 100m, tp: 99m)).Code == GuardCode.BracketSideInvalid);
+            Check("Verkauf mit Stop unter dem Einstieg wird abgewiesen",
+                  bracket.Check(Order("b3", seite: "SELL", preis: 100m, sl: 99m)).Code == GuardCode.BracketSideInvalid);
+            Check("Kauf mit korrekter Seite wird freigegeben",
+                  bracket.Check(Order("b4", preis: 100m, sl: 99m, tp: 101m)).Allowed);
+            Check("Market-Order mit Schutz wird abgewiesen (Seite nicht prüfbar)",
+                  bracket.Check(Order("b5", preis: 0m, sl: 99m)).Code == GuardCode.BracketNeedsLimitPrice);
+
+            // ── S3 Kill-Switch ────────────────────────────────────────────
+            var notaus = new OrderGuard(Politik(), uhr);
+            notaus.Halt("Operator");
+            Check("Not-Aus weist ab", notaus.Check(Order("k1")).Code == GuardCode.KillSwitch);
+            notaus.Resume();
+            Check("nach Resume wieder offen", notaus.Check(Order("k1")).Allowed);
+
+            // ── S1 Ratio-Grenze und ihr Zeitfenster ───────────────────────
+            var takt = new OrderGuard(Politik(rate: 2), uhr);
+            Check("Order 1 im Takt erlaubt", takt.Check(Order("t1")).Allowed);
+            Check("Order 2 im Takt erlaubt", takt.Check(Order("t2")).Allowed);
+            Check("Order 3 im Takt abgewiesen", takt.Check(Order("t3")).Code == GuardCode.RateLimit);
+            jetzt = jetzt.AddSeconds(61);
+            Check("nach einer Minute wieder erlaubt", takt.Check(Order("t3")).Allowed);
+
+            // ── S6 Protokoll ──────────────────────────────────────────────
+            var audit = wache.Audit;
+            Check("Protokoll enthält Ablehnungen", audit.Count >= 8, "Einträge: " + audit.Count);
+            bool belegt = false;
+            foreach (OrderAuditEntry e in audit)
+                if (e.Code == GuardCode.NotionalLimit && e.ClientOrderId == "o4") belegt = true;
+            Check("Ablehnungsgrund steht mit Kennung im Protokoll", belegt);
+
+            // ── Idempotenz-Deckel bleibt begrenzt ─────────────────────────
+            var eng = new OrderGuard(Politik(), uhr);
+            eng.Policy.LedgerCapacity = 16;
+            for (int n = 0; n < 40; n++) eng.Check(Order("c" + n.ToString()));
+            Check("Kennungsregister bleibt gedeckelt", eng.Audit.Count <= eng.Policy.AuditCapacity);
         }
 
         private static void Protokoll()

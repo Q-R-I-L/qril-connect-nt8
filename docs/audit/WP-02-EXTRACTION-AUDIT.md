@@ -76,6 +76,11 @@ Die Schutzschicht liegt im QRIL-Server; ohne Server bleibt ein Ventil ohne Siche
 enthalten, solange S1–S6 offen sind. Das ist kein Kommentar, sondern eine Release-Bedingung:
 WP-15 schließt die Befunde, danach SIM-Ordermatrix, danach erst ein schreibender Build.
 
+> **Nachtrag 06.11.2026:** Die vier P0-Befunde (S1–S4) und die Bracket-Seitenprüfung (S5) sind in
+> `docs/audit/WP-04-ORDER-GUARDS.md` als Guard umgesetzt und mit 25 zusätzlichen Prüfungen belegt
+> (Branch `wp/wp-04-order-guards`, **nicht** gemerged). Der Audit-Befund bleibt für diesen Branch
+> gültig: der Stand von WP-02 enthält noch keinen Guard.
+
 Positiv im selben Bereich: Der Pfad ist **fail-closed** gebaut (ohne `exec`-Grant wird lokal
 abgewiesen, `exec_disabled` doppelt geprüft), Bracket geht als **eine** OCO-Gruppe raus (kein
 ungeschütztes Fenster zwischen Fill und Schutzorder), Preise werden nur an **einer** Stelle von

@@ -58,6 +58,15 @@ namespace QrilConnector.Nt8
         //: braucht und ``Order`` es nicht verlässlich mitführt.
         private readonly Dictionary<string, Account> _orderKonto =
             new Dictionary<string, Account>(StringComparer.Ordinal);
+
+        //: Die Orderwache (Audit S1–S4, S6). Steht VOR jedem Submit, nicht daneben:
+        //: ein Guard, den man auch überspringen kann, ist keine Grenze. Der
+        //: Vorgabezustand ist „alles aus" — ein Add-on, das läuft, darf nicht
+        //: allein deshalb Orders senden können.
+        private readonly OrderGuard _wache = new OrderGuard(OrderGuardPolicy.FailClosed());
+
+        /// <summary>Konfiguration der Orderwache (Allowlist, Limits, Freigabe).</summary>
+        public OrderGuard Wache => _wache;
         private readonly object _sync = new object();
 
         private bool _statusGebunden;
@@ -1305,6 +1314,33 @@ namespace QrilConnector.Nt8
         // ── Ausführung ────────────────────────────────────────────
 
         /// <summary>
+        /// Ist das Konto ein Simulationskonto? Über den <c>Provider</c>, nicht über
+        /// den Namen: Kontonamen sind frei wählbar, der Provider nicht. Ist die
+        /// Frage nicht beantwortbar, gilt das Konto als **live** — die Wache
+        /// blockt dann, und das ist die richtige Richtung (fail-closed).
+        /// </summary>
+        private static bool IstSimKonto(Account konto)
+        {
+            try
+            {
+                if (konto == null) return false;
+                //: ``Account.Provider`` ist in NT8 KEIN string, sondern ein eigener
+                //: Typ (am Zielsystem gemessen: CS0019 bei ``?? string.Empty``).
+                //: ``Convert.ToString`` deckt Enum und Referenztyp ab, ohne eine
+                //: Null-Prüfung zu erfinden, die der Compiler als „immer false"
+                //: meldet.
+                string provider = Convert.ToString(konto.Provider) ?? string.Empty;
+                if (provider.IndexOf("Sim", StringComparison.OrdinalIgnoreCase) >= 0) return true;
+                string name = konto.Name ?? string.Empty;
+                return name.StartsWith("Sim", StringComparison.OrdinalIgnoreCase);
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        /// <summary>
         /// Order an NT8 übergeben. Erfolg heißt: an die Plattform übergeben —
         /// NICHT brokerseitig akzeptiert (siehe ARCHITECTURE.md).
         /// </summary>
@@ -1369,6 +1405,51 @@ namespace QrilConnector.Nt8
                 // storniert beim Ausloesen des einen den anderen.
                 // (Muster abgeschaut von hunter547/ninjatrader-bridge, das genau
                 // so drei Orders mit derselben ocoId anlegt.)
+                // ── Orderwache (Audit S1–S6) ────────────────────────────────
+                // Vor dem Anlegen, nicht nach dem Senden: die Wache entscheidet
+                // über die Absicht, nicht über ein Ergebnis. Ablehnung ist lokal
+                // und endgültig — es wird nichts an NT8 uebergeben, was hier
+                // schon scheitert.
+                OrderDecision erlaubnis = _wache.Check(new OrderIntentView
+                {
+                    AccountId = kontoName,
+                    InstrumentId = instName,
+                    Side = Str(intent, "side"),
+                    OrderType = Str(intent, "order_type"),
+                    ClientOrderId = clientOrderId,
+                    Quantity = menge,
+                    Price = (decimal)limit,
+                    StopPrice = (decimal)stop,
+                    SlPrice = (decimal)slPreis,
+                    TpPrice = (decimal)tpPreis,
+                    IsSimAccount = IstSimKonto(konto)
+                });
+                if (!erlaubnis.Allowed)
+                {
+                    error = "Orderwache: " + erlaubnis.Reason;
+                    _log("Order NICHT uebergeben (" + erlaubnis.Code + "): " + erlaubnis.Reason);
+                    return false;
+                }
+
+                //: Zweite Idempotenz-Schicht, weil das Kennungsregister der Wache
+                //: im SPEICHER liegt: nach einem Neustart des Add-ons ist es leer.
+                //: NT8 kennt die Order aber weiterhin unter ihrem Namen — also
+                //: dort nachsehen, bevor eine zweite mit derselben Kennung entsteht.
+                if (konto.Orders != null)
+                {
+                    foreach (Order vorhanden in konto.Orders)
+                    {
+                        if (vorhanden == null) continue;
+                        if (vorhanden.Name != clientOrderId) continue;
+                        if (vorhanden.OrderState == OrderState.Cancelled ||
+                            vorhanden.OrderState == OrderState.Rejected) continue;
+                        error = "Orderwache: client_order_id existiert bereits in NT8: " +
+                                clientOrderId + " (" + vorhanden.OrderState + ")";
+                        _log("Order NICHT uebergeben (Doppelkennung in NT8): " + clientOrderId);
+                        return false;
+                    }
+                }
+
                 string oco = hatSchutz ? "oco_" + clientOrderId : string.Empty;
                 Order order = konto.CreateOrder(inst, action, typ, tif, menge, limit, stop,
                                                 string.Empty, clientOrderId, null);
