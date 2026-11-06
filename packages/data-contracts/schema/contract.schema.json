@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://qril.io/schema/qril-connect/contract/1.0.0.json",
+  "title": "Futures contract and roll record",
+  "description": "A native single contract, plus the documented decision that produced any derived continuous series. Rule: a derived continuous series never replaces the unmodified native data. The native files stay exactly as exported.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "symbol", "root", "expiry", "is_continuous"],
+  "properties": {
+    "schema_version": { "const": "1.0.0" },
+    "symbol": { "type": "string", "minLength": 1, "maxLength": 32 },
+    "root": { "type": "string", "pattern": "^[A-Z0-9]{1,6}$" },
+    "expiry": { "type": "string", "format": "date" },
+    "first_notice_date": { "type": ["string", "null"], "format": "date" },
+    "last_trade_date": { "type": ["string", "null"], "format": "date" },
+    "is_continuous": { "type": "boolean" },
+    "roll_rule": { "enum": ["volume", "calendar", "manual", "none", null] },
+    "rolled_to": { "type": ["string", "null"] },
+    "roll_utc_us": { "type": ["integer", "null"], "minimum": 0, "description": "Exact instant the derived series switched contracts. null when no roll happened." },
+    "roll_decision": { "type": ["string", "null"], "description": "Why the roll happened here, in words, with the rule and the evidence used." },
+    "raw_source": { "type": ["string", "null"], "description": "Native dataset this series was derived from. The native dataset is never modified." },
+    "back_adjusted": { "type": "boolean", "description": "false by default. If true, the adjustment factor is recorded per row and the raw series must also exist." }
+  }
+}

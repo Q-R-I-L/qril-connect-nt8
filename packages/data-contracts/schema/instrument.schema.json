@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://qril.io/schema/qril-connect/instrument/1.0.0.json",
+  "title": "Instrument",
+  "description": "Static instrument facts as the source platform reports them. Unknown values are null with a reason — never a plausible default.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "root", "instrument_type", "tick_size", "point_value", "currency"],
+  "properties": {
+    "schema_version": { "const": "1.0.0" },
+    "root": { "type": "string", "pattern": "^[A-Z0-9]{1,6}$" },
+    "description": { "type": ["string", "null"] },
+    "instrument_type": { "enum": ["future", "equity", "forex", "crypto", "index", "option", "other"] },
+    "exchange": { "type": ["string", "null"] },
+    "tick_size": { "type": "number", "exclusiveMinimum": 0 },
+    "point_value": { "type": "number", "exclusiveMinimum": 0, "description": "Currency value of one full point per contract." },
+    "currency": { "type": "string", "minLength": 3, "maxLength": 3 },
+    "trading_hours_template": { "type": ["string", "null"], "description": "NinjaTrader trading-hours template name, if the source reports one." },
+    "provider": { "type": ["string", "null"], "description": "Data provider the history came from. Never inferred." },
+    "unknown_fields": { "type": "array", "items": { "type": "string" }, "description": "Fields the source did not report. Listed so a consumer can see what is missing instead of guessing." }
+  }
+}

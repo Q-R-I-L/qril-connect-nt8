@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://qril.io/schema/qril-connect/tick/1.0.0.json",
+  "title": "Tick record",
+  "description": "One trade or quote update. Times are UTC microseconds since the Unix epoch, always. A local timestamp is never stored as if it were UTC.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "instrument", "contract", "price_type", "utc_us", "price", "volume", "source"],
+  "properties": {
+    "schema_version": { "const": "1.0.0" },
+    "instrument": { "type": "string", "pattern": "^[A-Z0-9]{1,6}$", "description": "Root symbol, e.g. MNQ." },
+    "contract": { "type": "string", "minLength": 1, "maxLength": 32, "description": "Native single contract as NinjaTrader names it, e.g. 'MNQ 12-26'. A derived continuous series is never written here." },
+    "price_type": { "enum": ["last", "bid", "ask"] },
+    "utc_us": { "type": "integer", "minimum": 0, "description": "UTC microseconds since 1970-01-01T00:00:00Z." },
+    "price": { "type": "number", "exclusiveMinimum": 0 },
+    "volume": { "type": "integer", "minimum": 0, "description": "Contracts traded for a trade tick; 0 is legal for quotes." },
+    "sequence": { "type": ["integer", "null"], "description": "Source sequence number when the source provides one. null means unknown, never 0 as a stand-in." },
+    "source": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "dataset_id": { "type": "string" },
+    "export_job_id": { "type": "string" },
+    "validation_state": { "enum": ["PASS", "FAIL", "UNKNOWN"] }
+  }
+}

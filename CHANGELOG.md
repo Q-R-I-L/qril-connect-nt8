@@ -6,6 +6,27 @@ entries under *Unreleased* are on `main` but not published.
 
 ## [Unreleased]
 
+### Added — Python data core (0.1.0.dev0)
+
+The research half of the product, runnable today without NinjaTrader:
+
+- `packages/sdk-python`: `qril-connect` package and `qrconnect` CLI — deterministic Parquet writer,
+  export manifest with SHA-256 per file, coverage matrix with `PASS`/`FAIL`/`UNKNOWN` verdicts and
+  evidence, reference comparison against an independent NinjaTrader export, read-only loopback API
+  with an OpenAPI description, synthetic demo dataset with three deliberate defects.
+- `packages/data-contracts`: seven versioned JSON schemas plus `SCHEMA.md`, including the rules a
+  schema cannot express (OHLC bounds, duplicate identity, session alignment, DST shifts).
+- Exit codes as an interface: `0` PASS, `1` usage, `2` FAIL, `3` UNKNOWN.
+- Tests run on Linux, macOS and Windows in CI; the demo's three defects are asserted exactly.
+- Architecture decision recorded: the local agent is this Python package, bundled as one executable,
+  rather than a second implementation in .NET (`ARCHITECTURE.md`, `apps/local-agent/README.md`).
+
+### Fixed
+
+- CI no longer fails on `main` for a missing project: the .NET job checks whether the extracted core
+  is on the ref and reports a warning instead of a false red build.
+- `README.md` no longer says the licence is pending while `LICENSE` (Apache-2.0) is in the tree.
+
 ### Added — WP-01, repository governance
 - Licence set to Apache-2.0 (`LICENSE`), with `NOTICE` drawing the boundary to
   NinjaTrader binaries and market data.

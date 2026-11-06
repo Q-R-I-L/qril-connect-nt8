@@ -1,0 +1,105 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://qril.io/schema/qril-connect/quality_report/1.0.0.json",
+  "title": "Data quality report",
+  "description": "The product's core promise: per cell PASS, FAIL or UNKNOWN, with the reason. A cell that cannot be judged is UNKNOWN. Unknown completeness is never reported as PASS.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "dataset_id", "generated_at", "ruleset_version", "calendar", "summary", "checks"],
+  "properties": {
+    "schema_version": { "const": "1.0.0" },
+    "dataset_id": { "type": "string" },
+    "generated_at": { "type": "string", "format": "date-time" },
+    "ruleset_version": { "type": "string" },
+    "calendar": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["provided", "name"],
+      "properties": {
+        "provided": { "type": "boolean" },
+        "name": { "type": ["string", "null"] },
+        "timezone": { "type": ["string", "null"] }
+      }
+    },
+    "summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "cells_total", "cells_pass", "cells_fail", "cells_unknown", "findings_total"],
+      "properties": {
+        "status": { "enum": ["PASS", "FAIL", "UNKNOWN"] },
+        "cells_total": { "type": "integer", "minimum": 0 },
+        "cells_pass": { "type": "integer", "minimum": 0 },
+        "cells_fail": { "type": "integer", "minimum": 0 },
+        "cells_unknown": { "type": "integer", "minimum": 0 },
+        "findings_total": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "cells": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["instrument", "contract", "day", "expected", "status"],
+        "properties": {
+          "instrument": { "type": "string" },
+          "contract": { "type": "string" },
+          "timeframe": { "type": ["string", "null"] },
+          "day": { "type": "string", "format": "date", "description": "Calendar day in the source timezone, not UTC." },
+          "expected": { "enum": ["required", "optional", "unknown"], "description": "required/optional come from the session calendar. unknown means no calendar covered this day." },
+          "rows": { "type": "integer", "minimum": 0 },
+          "status": { "enum": ["PASS", "FAIL", "UNKNOWN"] },
+          "reason": { "type": ["string", "null"] }
+        }
+      }
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["code", "severity", "detail"],
+        "properties": {
+          "code": { "enum": [
+            "MISSING_DAY",
+            "UNEXPECTED_DAY",
+            "SESSION_GAP",
+            "DUPLICATE_RECORD",
+            "NON_MONOTONIC_TIME",
+            "INVALID_PRICE",
+            "OHLC_INCONSISTENT",
+            "NEGATIVE_VOLUME",
+            "ZERO_PRICE",
+            "TIME_SHIFT_DST",
+            "OUTSIDE_SESSION",
+            "PARTIAL_SESSION",
+            "ROW_COUNT_MISMATCH",
+            "SCHEMA_INVALID",
+            "COVERAGE_UNKNOWN",
+            "CALENDAR_MISSING"
+          ] },
+          "severity": { "enum": ["info", "warn", "error"] },
+          "instrument": { "type": ["string", "null"] },
+          "contract": { "type": ["string", "null"] },
+          "day": { "type": ["string", "null"] },
+          "utc_us": { "type": ["integer", "null"] },
+          "detail": { "type": "string", "minLength": 1 },
+          "evidence": { "type": ["string", "null"], "description": "File, offset or sample rows that prove the finding. A finding without evidence is not a finding." }
+        }
+      }
+    },
+    "checks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "version", "ran"],
+        "properties": {
+          "name": { "type": "string" },
+          "version": { "type": "string" },
+          "ran": { "type": "boolean" },
+          "skipped_reason": { "type": ["string", "null"] }
+        }
+      }
+    }
+  }
+}

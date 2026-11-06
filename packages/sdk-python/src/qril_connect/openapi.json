@@ -1,0 +1,82 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "QRIL Connect local API",
+    "version": "0.1.0",
+    "description": "Read-only, loopback-only API over exported datasets. No write endpoints exist in this version, by design: a research data tool must never be able to place an order."
+  },
+  "servers": [{ "url": "http://127.0.0.1:8765" }],
+  "paths": {
+    "/v1/health": {
+      "get": {
+        "operationId": "health",
+        "summary": "Process and schema health",
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["status", "tool", "version"],
+                  "properties": {
+                    "status": { "const": "ok" },
+                    "tool": { "const": "qril-connect" },
+                    "version": { "type": "string" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/datasets": {
+      "get": {
+        "operationId": "listDatasets",
+        "summary": "List exported datasets with row counts and quality status",
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "datasets": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": { "type": "string" },
+                          "dataset_id": { "type": ["string", "null"] },
+                          "exported_rows": { "type": ["integer", "null"] },
+                          "status": { "enum": ["PASS", "FAIL", "UNKNOWN", null] },
+                          "quality_status": { "enum": ["PASS", "FAIL", "UNKNOWN", null] },
+                          "created_at": { "type": ["string", "null"] }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/quality/{name}": {
+      "get": {
+        "operationId": "getQualityReport",
+        "summary": "Quality report of one dataset (quality_report/1.0.0)",
+        "parameters": [
+          { "name": "name", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "quality report" },
+          "404": { "description": "no report for this dataset" }
+        }
+      }
+    }
+  }
+}

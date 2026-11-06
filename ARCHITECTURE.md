@@ -6,7 +6,7 @@ needs.
 
 ```
 ┌──────────────────────────────┐        named pipe (JSON lines)   ┌─────────────────────────────┐
-│ NT8 add-on (net48)           │ ◄──────────────────────────────► │ Local agent (net8, Windows) │
+│ NT8 add-on (net48)           │ ◄──────────────────────────────► │ Local agent (Python, bundled)│
 │ apps/nt8-addon               │   requests, blocks, progress     │ apps/local-agent            │
 │                              │                                  │                             │
 │ - instrument / contract list │                                  │ - job engine + checkpoint   │
@@ -39,6 +39,16 @@ manifest, HTTP. That is also what makes it testable on Linux.
 product requirements says "no public port by default" — a pipe makes that a
 property of the design instead of a configuration someone can get wrong.
 
+**The agent is Python, not .NET.** This was decided before any agent code existed.
+The conversion and validation logic is the product: if the agent and the SDK each
+had their own implementation, they would eventually disagree about a dataset, and
+"a verdict you can reproduce" would stop being true. One implementation, one
+verdict. The consequences are accepted deliberately: a bundled executable of about
+40 MB, a code-signing step, and one more packaging target. In exchange the core
+runs and is tested on Linux, macOS and Windows, and the research toolchain
+(Parquet, DuckDB, pandas) is native to the language the audience already uses.
+The add-on stays C# because it must run inside NinjaTrader.
+
 **The API binds to loopback and needs a token.** Binding is enforced in code and
 checked by a test, not promised in a document. Read access is the default;
 write operations need an explicit permission.
@@ -64,8 +74,11 @@ A restart resumes from the last written block, never from the last requested one
   not rounded.
 - `event_time` is the exchange time or it is `null`. Receive time is never written
   as exchange time.
-- Data quality has four values: `ok`, `stale`, `partial`, `gap`. There is no
-  `synthetic`. A reconstructed series may not travel as tick history.
+- Data quality on the wire has four values: `ok`, `stale`, `partial`, `gap`. There
+  is no `synthetic`. A reconstructed series may not travel as tick history. These
+  describe one delivered block; the report's verdicts are `PASS` / `FAIL` /
+  `UNKNOWN` per day. The mapping between both layers is in
+  `packages/data-contracts/SCHEMA.md` — no wire flag turns into `PASS` on its own.
 - Unknown depth is `UNKNOWN`, never `PASS`.
 - Identical timestamps are not proof of duplicates; de-duplication uses
   `(source, seq)` or `execution_id`.

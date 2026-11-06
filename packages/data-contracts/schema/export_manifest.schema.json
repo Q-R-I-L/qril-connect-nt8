@@ -1,0 +1,97 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://qril.io/schema/qril-connect/export_manifest/1.0.0.json",
+  "title": "Export manifest",
+  "description": "Written for every export, without exception. It is the only thing that makes an export auditable after the fact: what came in, what went out, what did not make it, and under which conventions.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version", "export_job_id", "dataset_id", "created_at", "tool",
+    "source", "timestamp_semantics", "files", "counts", "coverage"
+  ],
+  "properties": {
+    "schema_version": { "const": "1.0.0" },
+    "export_job_id": { "type": "string", "minLength": 1 },
+    "dataset_id": { "type": "string", "minLength": 1 },
+    "created_at": { "type": "string", "format": "date-time" },
+    "tool": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "version"],
+      "properties": {
+        "name": { "const": "qril-connect" },
+        "version": { "type": "string" },
+        "commit": { "type": ["string", "null"] }
+      }
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "timezone"],
+      "properties": {
+        "kind": { "enum": ["nt8_db", "nt8_export", "csv", "parquet", "synthetic"] },
+        "path": { "type": ["string", "null"] },
+        "nt8_version": { "type": ["string", "null"] },
+        "provider": { "type": ["string", "null"] },
+        "timezone": { "type": "string", "description": "IANA zone the source timestamps were recorded in. Required, because local-vs-UTC is the most common data defect." },
+        "source_hash": { "type": ["string", "null"], "description": "sha256 of the source files, or of their size+mtime manifest when hashing is too expensive." },
+        "source_files": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "timestamp_semantics": { "enum": ["open", "close"] },
+    "files": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "sha256", "rows"],
+        "properties": {
+          "path": { "type": "string" },
+          "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+          "rows": { "type": "integer", "minimum": 0 },
+          "columns": { "type": "array", "items": { "type": "string" } },
+          "timeframe": { "type": ["string", "null"] },
+          "contract": { "type": ["string", "null"] },
+          "price_type": { "enum": ["last", "bid", "ask", null] },
+          "min_utc_us": { "type": ["integer", "null"] },
+          "max_utc_us": { "type": ["integer", "null"] }
+        }
+      }
+    },
+    "counts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source_rows", "exported_rows", "rejected_rows"],
+      "properties": {
+        "source_rows": { "type": ["integer", "null"], "minimum": 0, "description": "null when the source cannot be counted without trusting the export itself." },
+        "exported_rows": { "type": "integer", "minimum": 0 },
+        "rejected_rows": { "type": "integer", "minimum": 0, "description": "Rows the exporter refused to write. Never dropped silently: each reason is in the quality report." },
+        "duplicate_rows": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "coverage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "cells_total", "cells_pass", "cells_fail", "cells_unknown"],
+      "properties": {
+        "status": { "enum": ["PASS", "FAIL", "UNKNOWN"] },
+        "cells_total": { "type": "integer", "minimum": 0 },
+        "cells_pass": { "type": "integer", "minimum": 0 },
+        "cells_fail": { "type": "integer", "minimum": 0 },
+        "cells_unknown": { "type": "integer", "minimum": 0 },
+        "calendar": { "type": ["string", "null"], "description": "Session calendar name the judgement used. null means every missing day is UNKNOWN, not PASS." }
+      }
+    },
+    "quality_report": { "type": ["string", "null"] },
+    "requested_period": {
+      "type": ["object", "null"],
+      "description": "The period the export was asked for. Coverage is judged against this, not against whatever happened to be in the file — otherwise missing days at the edges are invisible.",
+      "additionalProperties": false,
+      "required": ["start", "end"],
+      "properties": {
+        "start": { "type": "string", "format": "date" },
+        "end": { "type": "string", "format": "date" }
+      }
+    }
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://qril.io/schema/qril-connect/bar/1.0.0.json",
+  "title": "OHLCV bar",
+  "description": "One bar. bar_utc_us is stamped at the bar CLOSE by default, matching NinjaTrader's own export; timestamp_semantics records which convention was used, so a consumer never has to guess. Cross-field invariants (high >= max(open,close), low <= min(open,close), high >= low) are enforced by the validator, not expressible in JSON Schema alone.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "instrument", "contract", "timeframe", "timestamp_semantics", "bar_utc_us", "open", "high", "low", "close", "volume", "source"],
+  "properties": {
+    "schema_version": { "const": "1.0.0" },
+    "instrument": { "type": "string", "pattern": "^[A-Z0-9]{1,6}$" },
+    "contract": { "type": "string", "minLength": 1, "maxLength": 32 },
+    "timeframe": { "type": "string", "pattern": "^[0-9]+[smhd]$", "description": "e.g. 1m, 5m, 1d." },
+    "timestamp_semantics": { "enum": ["open", "close"] },
+    "bar_utc_us": { "type": "integer", "minimum": 0 },
+    "open": { "type": "number", "exclusiveMinimum": 0 },
+    "high": { "type": "number", "exclusiveMinimum": 0 },
+    "low": { "type": "number", "exclusiveMinimum": 0 },
+    "close": { "type": "number", "exclusiveMinimum": 0 },
+    "volume": { "type": "integer", "minimum": 0 },
+    "is_partial": { "type": "boolean", "description": "true when the bar's period was not fully covered by source data. Partial bars are exported, never silently completed." },
+    "session": { "type": ["string", "null"] },
+    "source": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "dataset_id": { "type": "string" },
+    "export_job_id": { "type": "string" },
+    "validation_state": { "enum": ["PASS", "FAIL", "UNKNOWN"] }
+  }
+}
