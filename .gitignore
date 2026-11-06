@@ -1,0 +1,45 @@
+# Build output
+bin/
+obj/
+[Dd]ebug/
+[Rr]elease/
+*.user
+*.suo
+.vs/
+
+# NinjaTrader artefacts (must never be committed)
+*.ncd
+*.nt8
+Custom/
+Documents/NinjaTrader 8/
+
+# Data and exports (produced locally by users, never in the repo)
+*.parquet
+*.duckdb
+*.csv
+!tests/fixtures/**/*.csv
+exports/
+spool/
+spool.log*
+
+# Secrets and local configuration
+.env
+*.env
+connector.json
+secrets/
+*.pem
+*.key
+!.github/*.pub
+*_ed25519
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+.pytest_cache/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
