@@ -1,0 +1,66 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    QrilConnector.Nt8 — die NinjaTrader-Bindung.
+
+    ⚠️ DIESES PROJEKT BAUT NUR AUF WINDOWS mit installiertem NinjaTrader 8
+    (die Assemblies liegen unter C:\Program Files\NinjaTrader 8\bin64).
+    Auf dem Linux-Host ist es deshalb nicht kompilierbar; die gesamte Logik
+    liegt in QrilConnector.Core und ist dort gebaut und getestet.
+
+    Ziel-Framework net48, weil NT8 ein .NET-Framework-8-Add-on lädt.
+    `NinjaTraderDllDir` kann beim Build überschrieben werden
+    (/p:NinjaTraderDllDir="D:\NT8\bin64").
+  -->
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <AssemblyName>QrilConnector.Nt8</AssemblyName>
+    <RootNamespace>QrilConnector.Nt8</RootNamespace>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <!-- NT8 8.1.8.x legt die Assemblies unter "bin"; neuere Fassungen unter "bin64".
+         Die Bedingung prueft die Existenz, statt einen Pfad zu raten. -->
+    <NinjaTraderDllDir Condition="'$(NinjaTraderDllDir)' == '' AND Exists('C:\Program Files\NinjaTrader 8\bin64\NinjaTrader.Core.dll')">C:\Program Files\NinjaTrader 8\bin64</NinjaTraderDllDir>
+    <NinjaTraderDllDir Condition="'$(NinjaTraderDllDir)' == ''">C:\Program Files\NinjaTrader 8\bin</NinjaTraderDllDir>
+    <!-- NT8-Add-ons werden in Documents\NinjaTrader 8\bin\Custom kopiert und
+         dort von NT8 beim Start geladen. -->
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Referenz-Assemblies für .NET Framework 4.8: erlauben das KOMPILIEREN
+         auf Linux (kein Laufzeit-Support), damit die Bindung syntaktisch
+         geprüft werden kann, sobald die NT8-DLLs vorliegen. -->
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3"
+                      PrivateAssets="All" />
+    <!-- System.Text.Json kommt ueber die Core (net48-Ziel), die gegen NT8s eigene
+         Datei bindet. Keine zweite Version im Custom-Ordner. -->
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="NinjaTrader.Core">
+      <HintPath>$(NinjaTraderDllDir)\NinjaTrader.Core.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <!-- NinjaTrader.Gui und .Client werden ABSICHTLICH nicht referenziert:
+         .Client fuehrt denselben Typnamen NinjaTrader.Data.MarketDataType wie
+         .Core (CS0433, am Zielsystem gemessen), und beide werden hier nicht
+         gebraucht. Wer sie spaeter braucht, muss sie per extern alias binden. -->
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- JSON-Typen werden HIER ebenfalls direkt benutzt (JsonObject in der
+         Adapter-Schnittstelle). Referenz auf NT8s eigene Datei, Private=false:
+         nichts wird ins Custom-Verzeichnis kopiert. -->
+    <Reference Include="System.Text.Json">
+      <HintPath>$(NinjaTraderDllDir)\System.Text.Json.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="System.Memory">
+      <HintPath>$(NinjaTraderDllDir)\System.Memory.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <ProjectReference Include="../../packages/core/QrilConnector.Core.csproj" />
+  </ItemGroup>
+
+</Project>

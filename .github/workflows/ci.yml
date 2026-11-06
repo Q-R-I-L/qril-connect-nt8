@@ -28,9 +28,14 @@ jobs:
         with:
           dotnet-version: "8.0.x"
 
-      - name: Restore + build core library (netstandard2.0 and net48)
+      - name: Restore + build core library (netstandard2.0)
+        # The net48 target binds against NinjaTrader's own System.Text.Json and
+        # friends from the installed product. Those assemblies are proprietary and
+        # not present on a hosted runner, so net48 is built only on a licensed
+        # Windows machine. Building the Linux-compatible target here is honest
+        # coverage, not a substitute.
         run: |
-          dotnet build packages/core/QrilConnector.Core.csproj -c Release
+          dotnet build packages/core/QrilConnector.Core.csproj -c Release -f netstandard2.0
 
       - name: Build and run the self-test
         run: |

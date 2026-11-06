@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Selbsttest der Kernbibliothek — läuft ÜBERALL (auch hier auf Linux), weil
+    er keine NinjaTrader-Typen und kein Netzwerk braucht. Genau das ist der
+    Unterschied zwischen „der Add-on-Code ist geschrieben" und „er ist geprüft":
+    Protokoll, Puffer, Sperren und Reihenfolge sind ohne Windows belegbar.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>QrilConnector.SelfTest</AssemblyName>
+    <RootNamespace>QrilConnector.SelfTest</RootNamespace>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../packages/core/QrilConnector.Core.csproj" />
+  </ItemGroup>
+
+</Project>
