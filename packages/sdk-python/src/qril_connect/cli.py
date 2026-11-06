@@ -15,6 +15,7 @@ import json
 import pathlib
 import sys
 import tempfile
+from collections.abc import Iterator
 from typing import Any
 
 from . import __version__
@@ -142,19 +143,19 @@ def _formats(raw: str) -> tuple[str, ...]:
     return wanted
 
 
-def _read_source(path: pathlib.Path) -> list[dict[str, Any]]:
+def _iter_source(path: pathlib.Path) -> Iterator[dict[str, Any]]:
+    """Stream the source CSV. Never materialised as a list: memory is the bars/ticks only."""
     with path.open(encoding="utf-8-sig", newline="") as handle:
         sample = handle.readline()
         handle.seek(0)
         delimiter = ";" if sample.count(";") > sample.count(",") else ","
-        return list(csv.DictReader(handle, delimiter=delimiter))
+        for row in csv.DictReader(handle, delimiter=delimiter):
+            yield row
 
 
 def cmd_export(args: argparse.Namespace) -> int:
     source = pathlib.Path(args.csv)
-    rows = _read_source(source)
-    if not rows:
-        raise UsageError(f"no rows in {source}")
+    rows = _iter_source(source)
     calendar = None
     if args.calendar:
         calendar = Calendar.from_dict(json.loads(pathlib.Path(args.calendar).read_text(encoding="utf-8")))

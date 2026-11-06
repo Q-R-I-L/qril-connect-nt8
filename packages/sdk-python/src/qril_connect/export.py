@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import datetime as dt
 import hashlib
+import itertools
 import json
 import pathlib
 from dataclasses import dataclass, field
@@ -100,13 +101,22 @@ def parse_local_time(raw: str | None, tz: str | None) -> int:
     raise UsageError(f"unrecognised timestamp {raw!r} (expected e.g. 2026-09-17 09:30:00)")
 
 
-def bars_from_rows(rows: list[dict[str, Any]], request: ExportRequest) -> list[Bar]:
-    """Turn source rows into canonical bars, reusing the identifiers from the request."""
-    has_us = "bar_utc_us" in rows[0]
+def bars_from_rows(rows: Iterable[dict[str, Any]], request: ExportRequest) -> list[Bar]:
+    """Turn source rows into canonical bars.
+
+    Consumes the iterable exactly once and keeps only the bars: the raw row dicts are not
+    retained, which is most of the memory a large source would otherwise cost.
+    """
+    iterator = iter(rows)
+    try:
+        first = next(iterator)
+    except StopIteration:
+        raise UsageError(f"no rows in {request.source}") from None
+    has_us = "bar_utc_us" in first
     if not has_us and not request.tz:
         raise UsageError("a source without bar_utc_us needs --tz (IANA zone of the local times)")
     bars: list[Bar] = []
-    for row in rows:
+    for row in itertools.chain((first,), iterator):
         stamp = (
             int(row["bar_utc_us"])
             if has_us
@@ -171,34 +181,33 @@ def _write_checkpoint(dataset_dir: pathlib.Path, checkpoint: dict[str, Any]) -> 
     path.write_text(json.dumps(checkpoint, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
-def _split_identity(rows: list[dict[str, Any]]) -> tuple[str, list[str]]:
-    instruments = sorted({row["instrument"] for row in rows})
+def _split_identity(bars: list[Bar]) -> tuple[str, list[str]]:
+    instruments = sorted({bar.instrument for bar in bars})
     if len(instruments) > 1:
         raise UsageError(
             f"source mixes instruments {instruments}: export one instrument per run, "
             "otherwise a partition's identity is ambiguous"
         )
-    contracts = sorted({row["contract"] for row in rows})
+    contracts = sorted({bar.contract for bar in bars})
     return instruments[0], contracts
 
 
 def export_rows(
-    rows: list[dict[str, Any]],
+    rows: Iterable[dict[str, Any]],
     request: ExportRequest,
     *,
     on_partition: Callable[[str], None] | None = None,
 ) -> dict[str, Any]:
     """Write a partitioned dataset and its manifest. Returns the manifest.
 
+    `rows` may be a generator: it is consumed once, and only the converted bars are kept.
     `on_partition` is called after each partition is durable; the callback may raise to
     simulate an interruption, and the manifest is then left saying `PARTIAL`.
     """
-    if not rows:
-        raise UsageError(f"no rows in {request.source}")
-
     request.out = pathlib.Path(request.out)
     request.out.mkdir(parents=True, exist_ok=True)
-    instrument, contracts = _split_identity(rows)
+    bars = bars_from_rows(rows, request)
+    instrument, contracts = _split_identity(bars)
     source_hash = sha256_file(pathlib.Path(request.source))
 
     dataset_id = request.dataset_id or (
@@ -210,7 +219,6 @@ def export_rows(
     # check lives in bars_from_rows. Day partitioning then falls back to UTC, which is
     # recorded as partition_zone rather than being passed off as the source's zone.
     zone = request.tz or "UTC"
-    bars = bars_from_rows(rows, request)
     for bar in bars:
         bar.dataset_id = dataset_id
         bar.export_job_id = job_id
@@ -231,7 +239,7 @@ def export_rows(
         timestamp_semantics=request.semantics,
         files=[],
         counts={
-            "source_rows": len(rows),
+            "source_rows": len(bars),
             "exported_rows": 0,
             "rejected_rows": 0,
             "duplicate_rows": 0,
@@ -336,11 +344,15 @@ def export_rows(
     manifest["counts"]["partitions_written"] = len([f for f in files if not f.get("skipped")])
     manifest["export_status"] = COMPLETE
 
+    # The report needs rows as dicts; the bar objects are not needed past this point, and
+    # holding both representations at once is the largest avoidable block of memory here.
+    report_rows = [bar.as_row() for bar in bars]
+    del bars
     report = validate_dataset(
         request.out,
         calendar=request.calendar,
         tz=request.calendar.timezone if request.calendar else (request.tz or "UTC"),
-        rows=[bar.as_row() for bar in bars],
+        rows=report_rows,
     )
     (request.out / "quality_report.json").write_text(
         json.dumps(report, indent=2) + "\n", encoding="utf-8"

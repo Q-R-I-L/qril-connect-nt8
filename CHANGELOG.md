@@ -57,6 +57,11 @@ entries under *Unreleased* are on `main` but not published.
   benchmark workload went from 6.4k to 16.7k rows/s.
 - **`quality.py` re-read every partition after an export wrote it.** The exporter now passes the
   rows it already holds.
+- **The exporter held the source twice.** The CSV was read into a list of dicts and then converted
+  into bars, so both representations were alive at once. The reader is now a stream and the bars are
+  released before the report is built: peak RSS for 500,000 bars fell from 965 MB to 636 MB (−34 %)
+  with byte-identical partitions, and export throughput stayed at ~15.8k rows/s. `benchmark.py` now
+  measures that path instead of its own in-memory fixture.
 
 
 ### Added — Python data core (0.1.0.dev0)

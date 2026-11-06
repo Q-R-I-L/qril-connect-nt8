@@ -164,6 +164,23 @@ def test_source_hash_is_recorded(tmp_path, source_csv):
     assert manifest["source"]["timezone"] == TZ
 
 
+def test_a_generator_source_gives_identical_bytes(tmp_path, source_csv):
+    """The CLI streams the CSV; a streamed source must not change the output."""
+    source, rows = source_csv
+    listed, streamed = tmp_path / "listed", tmp_path / "streamed"
+    export_rows(rows, ExportRequest(source=source, out=listed, tz=TZ))
+    export_rows((row for row in rows), ExportRequest(source=source, out=streamed, tz=TZ))
+    assert _digests(listed) == _digests(streamed)
+
+
+def test_an_empty_generator_is_a_usage_error(tmp_path, source_csv):
+    from qril_connect.model import UsageError
+
+    source, _rows = source_csv
+    with pytest.raises(UsageError):
+        export_rows((row for row in []), ExportRequest(source=source, out=tmp_path / "empty", tz=TZ))
+
+
 def test_mixed_instruments_are_refused(tmp_path, source_csv):
     source, rows = source_csv
     mixed = list(rows) + [

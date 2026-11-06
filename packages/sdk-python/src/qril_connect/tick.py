@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import datetime as dt
 import hashlib
+import itertools
 import json
 import pathlib
 from collections import defaultdict
@@ -124,13 +125,22 @@ class Tick:
         return {name: getattr(self, name) for name in TICK_COLUMNS}
 
 
-def ticks_from_rows(rows: list[dict[str, Any]], tz: str | None, source_kind: str = "csv") -> list[Tick]:
-    """Turn source rows into ticks. A local ``time`` column requires an explicit zone."""
-    if not rows:
-        raise UsageError("no rows to convert")
-    has_us = "utc_us" in rows[0]
+def ticks_from_rows(
+    rows: Iterable[dict[str, Any]], tz: str | None, source_kind: str = "csv"
+) -> list[Tick]:
+    """Turn source rows into ticks. A local ``time`` column requires an explicit zone.
+
+    Consumes the iterable once and keeps only the ticks, so a generator source costs no
+    second copy of the raw rows.
+    """
+    iterator = iter(rows)
+    try:
+        first = next(iterator)
+    except StopIteration:
+        raise UsageError("no rows to convert") from None
+    has_us = "utc_us" in first
     out: list[Tick] = []
-    for row in rows:
+    for row in itertools.chain((first,), iterator):
         stamp = (
             int(row["utc_us"])
             if has_us
@@ -198,7 +208,7 @@ def _stable_id(*parts: str) -> str:
 
 
 def export_ticks(
-    rows: list[dict[str, Any]],
+    rows: Iterable[dict[str, Any]],
     out: pathlib.Path,
     *,
     source: pathlib.Path,
@@ -210,17 +220,14 @@ def export_ticks(
     on_partition: Callable[[str], None] | None = None,
 ) -> dict[str, Any]:
     """Write a partitioned tick dataset and its manifest. Same invariants as the bar export."""
-    if not rows:
-        raise UsageError(f"no rows in {source}")
     out = pathlib.Path(out)
     out.mkdir(parents=True, exist_ok=True)
 
-    instruments = sorted({str(row["instrument"]).strip() for row in rows})
+    ticks = ticks_from_rows(rows, tz)
+    instruments = sorted({tick.instrument for tick in ticks})
     if len(instruments) > 1:
         raise UsageError(f"source mixes instruments {instruments}: export one instrument per run")
-    contracts = sorted({str(row["contract"]).strip() for row in rows})
-
-    ticks = ticks_from_rows(rows, tz)
+    contracts = sorted({tick.contract for tick in ticks})
     zone = tz or "UTC"
     source_hash = sha256_file(pathlib.Path(source))
     dataset_id = f"{instruments[0].lower()}-ticks-{_stable_id(instruments[0], *contracts, source_hash)}"
@@ -245,7 +252,7 @@ def export_ticks(
         timestamp_semantics="event",
         files=[],
         counts={
-            "source_rows": len(rows),
+            "source_rows": len(ticks),
             "exported_rows": 0,
             "rejected_rows": 0,
             "duplicate_rows": 0,

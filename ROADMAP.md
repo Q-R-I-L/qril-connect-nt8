@@ -60,8 +60,9 @@ tool says which part of the data it could not judge; and no README claim lacks a
 - [ ] Execution and trade sync as a standalone export, de-duplicated (WP-12)
 - [ ] Control centre UI, twelve areas, dark and light (WP-14)
 - [ ] TypeScript SDK
-- [ ] Streaming exporter: today the pipeline holds the source in memory (~1.8 KB per row),
-      which is fine for a year of one instrument and not fine for a decade of ticks
+- [ ] Streaming validator: memory is ~1.3 KB per row (636 MB at 500k bars) because the report
+      holds its rows. The CSV reader is streamed already; the report pass is what has to change
+      before a decade of ticks fits on a laptop
 
 ## Later — and only with a separate security review
 

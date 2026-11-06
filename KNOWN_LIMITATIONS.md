@@ -42,6 +42,9 @@ Last reviewed: 2026-11-06, for `0.1.0.dev0`.
 - **Performance is measured on synthetic data on one Linux machine.** See `BENCHMARK.md` for
   the number, the command and the exact machine; nothing there covers years × many symbols on a
   Windows trading host.
+- **Memory grows with the dataset** (~1.3 KB per row, 636 MB for 500,000 bars). The source CSV is
+  streamed, but the bars and the report rows are held; the report pass is the largest block. A
+  decade of ticks needs a streaming validator, which does not exist yet.
 - **Continuous series roll at a day boundary**, not intraday. A session that straddles a roll
   is taken wholly from one contract. Rolling intraday would need a per-second volume history,
   which a 1-minute export does not contain.

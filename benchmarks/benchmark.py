@@ -13,6 +13,7 @@ multi-instrument workloads — BENCHMARK.md says so, in those words.
 from __future__ import annotations
 
 import argparse
+import csv
 import datetime as dt
 import json
 import pathlib
@@ -22,6 +23,7 @@ import shutil
 import sys
 import tempfile
 import time
+from collections.abc import Iterator
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "packages/sdk-python/src"))
 
@@ -63,6 +65,12 @@ def synthetic_rows(rows: int, contract: str = "MNQ 12-26") -> list[dict]:
     return out
 
 
+def _iter_csv(path: pathlib.Path) -> Iterator[dict[str, str]]:
+    """Stream a CSV the way the CLI does — one row at a time, nothing buffered."""
+    with path.open(encoding="utf-8-sig", newline="") as handle:
+        yield from csv.DictReader(handle)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--rows", type=int, default=500_000)
@@ -80,9 +88,13 @@ def main() -> int:
             handle.write(",".join(str(row[c]) for c in columns) + "\n")
     csv_seconds = time.perf_counter() - started
 
+    # Measure the product path, not this script's fixture: the rows are written to disk and
+    # released first, then the exporter streams them back from the CSV like it does for a user.
+    row_count = len(rows)
+    del rows
     out = work / "dataset"
     started = time.perf_counter()
-    manifest = export_rows(rows, ExportRequest(source=source, out=out, tz=TZ))
+    manifest = export_rows(_iter_csv(source), ExportRequest(source=source, out=out, tz=TZ))
     export_seconds = time.perf_counter() - started
 
     parquet_bytes = sum(
@@ -106,7 +118,7 @@ def main() -> int:
             "max_rss_mb": round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024, 1),
         },
         "workload": {
-            "rows": len(rows),
+            "rows": row_count,
             "partitions": manifest["counts"]["partitions"],
             "files": len(manifest["files"]),
             "parquet_mb": round(parquet_bytes / 1_000_000, 1),
@@ -115,9 +127,9 @@ def main() -> int:
         "timings": {
             "csv_write_s": round(csv_seconds, 2),
             "export_s": round(export_seconds, 2),
-            "export_rows_per_s": round(len(rows) / export_seconds),
+            "export_rows_per_s": round(row_count / export_seconds),
             "validate_s": round(validate_seconds, 2),
-            "validate_rows_per_s": round(len(rows) / validate_seconds),
+            "validate_rows_per_s": round(row_count / validate_seconds),
             "hash_s": round(hash_seconds, 2),
             "hash_mb_per_s": round(parquet_bytes / 1_000_000 / hash_seconds, 1)
             if hash_seconds
