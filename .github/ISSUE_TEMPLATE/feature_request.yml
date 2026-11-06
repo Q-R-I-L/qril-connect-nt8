@@ -1,0 +1,48 @@
+name: Feature request
+description: A capability that is missing, or one that is on the roadmap and needs a concrete case
+title: "[feat] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Check ROADMAP.md first. Items under "Not planned" need a very good argument,
+        not a +1.
+  - type: textarea
+    id: problem
+    attributes:
+      label: The workflow you are trying to complete
+      description: Describe the task, not the feature. What do you want to end up with?
+    validations:
+      required: true
+  - type: textarea
+    id: today
+    attributes:
+      label: How you solve it today
+      description: Existing tool, script, manual step — and what it costs you.
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you think the solution looks like
+  - type: dropdown
+    id: scope
+    attributes:
+      label: Which component would change
+      options:
+        - Add-on (NinjaTrader side)
+        - Local agent
+        - Data contracts / output format
+        - API / SDK
+        - Installation
+        - Documentation
+    validations:
+      required: true
+  - type: checkboxes
+    id: constraints
+    attributes:
+      label: Constraints this must respect
+      options:
+        - label: Works offline, no cloud requirement
+        - label: Read-only by default
+        - label: No new paid dependency
+        - label: Does not weaken loopback-only API or SIM defaults

@@ -1,0 +1,26 @@
+# gitleaks configuration
+# Ziel: Geschichte und Arbeitsbaum auf Zugangsdaten prüfen, ohne Fehlalarme für
+# Platzhalter in der Dokumentation zu erzeugen.
+
+title = "qril-connect-nt8"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Bekannte Platzhalter und Testwerte"
+paths = [
+  '''docs/.*\.md$''',
+  '''SECURITY\.md$''',
+  '''THIRD_PARTY_NOTICES\.md$''',
+  '''tests/fixtures/.*''',
+]
+regexes = [
+  '''ssh-ed25519 [A-Za-z0-9+/=]+ .*deploy key''',
+  '''GITHUB_TOKEN=<''',
+]
+stopwords = [
+  "example",
+  "placeholder",
+  "notreal",
+]

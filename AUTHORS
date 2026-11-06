@@ -1,0 +1,12 @@
+# Authors
+
+QRIL Connect for NinjaTrader 8 is maintained by QRIL.
+
+- **QRIL** — product ownership, requirements, release decisions, operations
+  (https://github.com/Q-R-I-L)
+- Development assisted by **Hermes Agent** (Nous Research), used as a coding tool
+  under QRIL's direction. Code produced that way is authored for QRIL; the tool
+  is credited here for transparency, not as a rights holder.
+
+Contributors are added to this file with their first accepted pull request, or to
+the `Co-authored-by` trailer of the commit — whichever the contributor prefers.

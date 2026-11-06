@@ -1,0 +1,37 @@
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.cs]
+indent_style = space
+indent_size = 4
+# NinjaTrader compiles against .NET Framework 4.8 with its own compiler; the
+# language version we may use is what the installed NinjaScript compiler accepts.
+# Files in apps/nt8-addon must therefore stay conservative.
+dotnet_sort_system_directives_first = true
+csharp_new_line_before_open_brace = all
+csharp_style_namespace_declarations = block_scoped:suggestion
+
+[*.{csproj,props,targets}]
+indent_style = space
+indent_size = 2
+
+[*.{yml,yaml,json,toml}]
+indent_style = space
+indent_size = 2
+
+[*.md]
+indent_style = space
+indent_size = 2
+trim_trailing_whitespace = false
+
+[*.{bat,cmd,ps1}]
+end_of_line = crlf
+
+[*.sh]
+indent_style = space
+indent_size = 2

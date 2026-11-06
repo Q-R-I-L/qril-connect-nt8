@@ -1,0 +1,16 @@
+QRIL Connect for NinjaTrader 8
+Copyright 2026 QRIL
+
+This product includes software developed at QRIL (https://github.com/Q-R-I-L).
+
+The Apache License 2.0 applies to the source code in this repository. It does
+NOT apply to:
+
+- NinjaTrader assemblies, samples or binaries of any kind. NinjaTrader 8 is a
+  proprietary product of NinjaTrader Group, LLC. This project references its
+  assemblies at build time on a machine where a licensed installation exists and
+  never redistributes them.
+- Market data of any kind. Data accessed through the add-on belongs to the user
+  and to the data provider; it is not part of this project and is never shipped.
+- Third-party components, which are listed in THIRD_PARTY_NOTICES.md together
+  with their own terms.

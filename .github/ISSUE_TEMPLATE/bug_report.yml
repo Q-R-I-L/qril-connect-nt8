@@ -1,0 +1,60 @@
+name: Bug report
+description: Something produced a wrong result, a crash, or data that does not look right
+title: "[bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Do not paste market data, account numbers, tokens or broker statements.**
+        Reduce the case to a synthetic example. Security problems belong in SECURITY.md, not here.
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: Add-on version and NinjaTrader version (Help → About)
+      placeholder: "add-on 0.1.0, NinjaTrader 8.1.8.4, Windows 11"
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: Include the exact command, the parameters, and the output you got.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected, and why
+      description: If a data result is wrong, say what the correct value should be and where that comes from.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Smallest reproduction
+      placeholder: |
+        1. instrument / contract / data type / range
+        2. command or click path
+        3. result
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Historical export
+        - Data integrity / coverage
+        - Trade and execution sync
+        - Local API
+        - Installer / uninstall
+        - Add-on connection to the agent
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log lines
+      description: From the add-on log and the agent log. Check them for secrets before pasting.
+      render: text

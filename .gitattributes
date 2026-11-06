@@ -1,0 +1,28 @@
+# Normalise line endings in the repository, keep platform conventions where they
+# matter. Without this, a Windows build machine and a Linux CI runner disagree
+# about every file and diffs become noise.
+* text=auto eol=lf
+
+*.sln      text eol=crlf
+*.csproj   text eol=crlf
+*.bat      text eol=crlf
+*.cmd      text eol=crlf
+*.ps1      text eol=crlf
+*.cs       text eol=lf
+*.md       text eol=lf
+*.yml      text eol=lf
+*.yaml     text eol=lf
+
+# Generated or binary artefacts must never be normalised.
+*.dll      binary
+*.exe      binary
+*.pdb      binary
+*.ncd      binary
+*.parquet  binary
+*.png      binary
+*.jpg      binary
+*.zip      binary
+
+# Do not show generated files in diffs or reviews.
+packages/**/obj/**  linguist-generated=true
+packages/**/bin/**  linguist-generated=true

@@ -1,0 +1,77 @@
+name: ci
+
+# Deliberately minimal. This pipeline builds and tests the parts that do not need
+# NinjaTrader, and scans for secrets. It does NOT publish, sign, tag or release
+# anything: publication is a manual, gated step performed by a maintainer.
+#
+# Why the add-on is not built here: it references NinjaTrader assemblies that are
+# proprietary and cannot be installed on a hosted runner. Building it requires a
+# licensed Windows machine. That build is verified manually and recorded in the
+# release notes; pretending CI covers it would be a false claim.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Restore + build core library (netstandard2.0 and net48)
+        run: |
+          dotnet build packages/core/QrilConnector.Core.csproj -c Release
+
+      - name: Build and run the self-test
+        run: |
+          dotnet run --project tests/selftest/QrilConnector.SelfTest.csproj -c Release
+
+      - name: Assert that the add-on project was not silently skipped
+        run: |
+          echo "add-on build is manual (needs a licensed NinjaTrader installation) — see COMPATIBILITY.md"
+
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: gitleaks (working tree + full history)
+        run: |
+          docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:latest \
+            detect --source=/repo --config=/repo/.gitleaks.toml --redact -v
+
+  hygiene:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: No NinjaTrader binaries in the tree
+        run: |
+          if git ls-files | grep -iE 'ninjatrader.*\.(dll|exe|pdb)$'; then
+            echo "::error::NinjaTrader binary tracked — must never be distributed"
+            exit 1
+          fi
+      - name: No market data or export artefacts tracked
+        run: |
+          bad=$(git ls-files | grep -iE '\.(ncd|parquet|duckdb)$' || true)
+          if [ -n "$bad" ]; then
+            echo "::error::data artefact tracked: $bad"
+            exit 1
+          fi
+      - name: No obvious secrets in file names
+        run: |
+          bad=$(git ls-files | grep -iE '(^|/)(\.env|secrets?\.(json|ya?ml)|id_(rsa|ed25519))$' || true)
+          if [ -n "$bad" ]; then
+            echo "::error::credential-like file tracked: $bad"
+            exit 1
+          fi

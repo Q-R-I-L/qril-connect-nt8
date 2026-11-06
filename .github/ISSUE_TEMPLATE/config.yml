@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security problem
+    url: https://github.com/Q-R-I-L/qril-connect-nt8/blob/main/SECURITY.md
+    about: Do not open an issue for a vulnerability. Read SECURITY.md first.
+  - name: Question about my setup
+    url: https://github.com/Q-R-I-L
+    about: Pre-release support is limited. See SUPPORT.md for what a useful report contains.
