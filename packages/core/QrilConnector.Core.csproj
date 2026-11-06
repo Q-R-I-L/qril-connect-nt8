@@ -1,0 +1,70 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    QrilConnector.Core — alles, was NICHT von NinjaTrader abhängt:
+    Protokoll, Puffer, Verbindung, Sequenzen, Metriken.
+
+    Ziel-Framework `netstandard2.0`: damit läuft dieselbe Bibliothek im
+    NT8-Add-on (.NET Framework 4.8) UND in den Tests auf Linux (.NET 8).
+    Genau deshalb ist dieser Teil hier kompilierbar und testbar, obwohl es
+    keinen Windows-Host gibt.
+  -->
+  <PropertyGroup>
+    <!-- Zwei Ziele, ein Quelltext:
+         * netstandard2.0 fuer die Tests auf Linux (System.Text.Json aus NuGet)
+         * net48 fuer das NT8-Add-on, das gegen NT8s EIGENE Assemblies bindet
+           (kein zweiter System.Text.Json im Custom-Ordner — sonst kollidiert
+           spaeter der NinjaScript-Compiler des Nutzers) -->
+    <TargetFrameworks>netstandard2.0;net48</TargetFrameworks>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <AssemblyName>QrilConnector.Core</AssemblyName>
+    <RootNamespace>QrilConnector.Core</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'netstandard2.0'">
+    <!-- Nur fuer den Linux-Test-Pfad; Version 8.0.x unterstuetzt netstandard2.0. -->
+    <PackageReference Include="System.Text.Json" Version="8.0.5" />
+  </ItemGroup>
+
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net48'">
+    <!-- Verzeichnis der NT8-Assemblies (bin64 bei neueren, bin bei 8.1.8.x). -->
+    <Nt8Bin Condition="'$(Nt8Bin)' == '' AND Exists('C:\Program Files\NinjaTrader 8\bin64\NinjaTrader.Core.dll')">C:\Program Files\NinjaTrader 8\bin64</Nt8Bin>
+    <Nt8Bin Condition="'$(Nt8Bin)' == ''">C:\Program Files\NinjaTrader 8\bin</Nt8Bin>
+    <!-- NT8 liefert System.Text.Json selbst mit (8.1.8.4 fuehrt 10.0.0.3).
+         Wir binden gegen SEINE Datei: dann braucht das Add-on keine eigene Kopie. -->
+    <Nt8JsonDll Condition="'$(Nt8JsonDll)' == '' AND Exists('C:\Program Files\NinjaTrader 8\bin64\System.Text.Json.dll')">C:\Program Files\NinjaTrader 8\bin64\System.Text.Json.dll</Nt8JsonDll>
+    <Nt8JsonDll Condition="'$(Nt8JsonDll)' == '' AND Exists('C:\Program Files\NinjaTrader 8\bin\System.Text.Json.dll')">C:\Program Files\NinjaTrader 8\bin\System.Text.Json.dll</Nt8JsonDll>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="All" />
+    <Reference Include="System.Text.Json">
+      <HintPath>$(Nt8JsonDll)</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <!-- System.Text.Json (10.x) bindet ReadOnlySpan aus System.Memory; NT8 liefert
+         die Helfer selbst mit. Private=false: sie werden NICHT ins Custom-Verzeichnis
+         kopiert, NT8s eigene laden sie aus seinem bin. -->
+    <Reference Include="System.Memory">
+      <HintPath>$(Nt8Bin)\System.Memory.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="System.Buffers">
+      <HintPath>$(Nt8Bin)\System.Buffers.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="System.Runtime.CompilerServices.Unsafe">
+      <HintPath>$(Nt8Bin)\System.Runtime.CompilerServices.Unsafe.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="System.Text.Encodings.Web">
+      <HintPath>$(Nt8Bin)\System.Text.Encodings.Web.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+
+</Project>
