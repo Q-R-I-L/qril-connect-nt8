@@ -73,8 +73,12 @@ The validator enforces these; a schema cannot:
 
 1. `high >= max(open, close)` and `low <= min(open, close)` and `high >= low`.
 2. Timestamps strictly increase within a dataset file (equal timestamps are duplicates, not ties).
-3. Duplicate identity is `(contract, bar_utc_us)` for bars; for ticks `(contract, price_type, utc_us)`.
-   Two bars with the same time and different prices are a defect, not a tie to break.
+3. Duplicate identity is `(contract, bar_utc_us)` for bars. Two bars with the same time and
+   different prices are a defect, not a tie to break. For ticks the identity is an **exact repeat**
+   of `(contract, price_type, utc_us, price, volume)`: several trades legitimately share one
+   microsecond with different prices or sizes, so a timestamp alone does not make a duplicate.
+   When the source provides a `sequence`, a repeated sequence within the same session day is also
+   a duplicate — sequence numbering may restart per session, and a restart is not a duplicate.
 4. A bar's session alignment matches the calendar for that day, within one timeframe. An exact
    one-hour deviation after a DST change means the timestamps were stamped with a fixed UTC offset.
 5. `volume >= 0`, prices `> 0`, `tick_size > 0`.

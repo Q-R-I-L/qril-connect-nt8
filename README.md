@@ -39,6 +39,7 @@ finds exactly those three and no others.
 |---|---|
 | `qrconnect demo --out DIR` | three synthetic datasets: 60 days, 2 contracts, 3 deliberate defects |
 | `qrconnect export --csv SRC --out DIR --tz ZONE` | partitioned Parquet/CSV + manifest + quality report |
+| `qrconnect export --kind tick --csv SRC --out DIR` | the same for ticks: `last`/`bid`/`ask` with price and volume |
 | `qrconnect validate DIR [--calendar FILE]` | coverage matrix, gaps, duplicates, DST, OHLC and volume checks |
 | `qrconnect verify DIR --reference NT8.csv` | compare against an independent NinjaTrader export |
 | `qrconnect continuous DIR --out DIR2 --rule volume\|calendar` | derived continuous series, never back-adjusted |
@@ -110,7 +111,8 @@ python benchmarks/benchmark.py --rows 500000
 ## What a dataset looks like
 
 ```
-dataset/bars/<instrument>/<contract>/<YYYYMMDD>.parquet
+dataset/bars/<instrument>/<contract>/<YYYYMMDD>.parquet      bars: OHLCV
+dataset/ticks/<instrument>/<contract>/<YYYYMMDD>.parquet     ticks: price_type, price, volume, sequence
 dataset/manifest.json        SHA-256 per file, counts, source, timestamp semantics, requested period
 dataset/checkpoint.json      resumable progress (`--resume`)
 dataset/quality_report.json  cells, findings, evidence

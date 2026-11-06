@@ -26,6 +26,7 @@ from .manifest import verify_manifest
 from .mcp import serve_stdio
 from .model import FAIL, PASS, SCHEMA_VERSION, UNKNOWN, Calendar, UsageError
 from .quality import render_html, render_text, validate_dataset
+from .tick import export_ticks, validate_ticks
 from .verify import compare, load_reference_csv
 
 EXIT_OK = 0
@@ -80,12 +81,19 @@ def cmd_demo(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _is_tick_dataset(dataset: pathlib.Path) -> bool:
+    return (dataset / "ticks").is_dir() and not (dataset / "bars").is_dir()
+
+
 def cmd_validate(args: argparse.Namespace) -> int:
     dataset = pathlib.Path(args.dataset)
     calendar = None
     if args.calendar:
         calendar = Calendar.from_dict(json.loads(pathlib.Path(args.calendar).read_text(encoding="utf-8")))
-    report = validate_dataset(dataset, calendar=calendar, tz=args.tz)
+    if _is_tick_dataset(dataset):
+        report = validate_ticks(dataset, calendar=calendar, tz=args.tz)
+    else:
+        report = validate_dataset(dataset, calendar=calendar, tz=args.tz)
 
     if args.json:
         pathlib.Path(args.json).write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
@@ -150,6 +158,29 @@ def cmd_export(args: argparse.Namespace) -> int:
     calendar = None
     if args.calendar:
         calendar = Calendar.from_dict(json.loads(pathlib.Path(args.calendar).read_text(encoding="utf-8")))
+
+    if args.kind == "tick":
+        tick_manifest = export_ticks(
+            rows,
+            pathlib.Path(args.out),
+            source=source,
+            tz=args.tz,
+            calendar=calendar,
+            start=args.start,
+            end=args.end,
+            resume=args.resume,
+        )
+        report_path = pathlib.Path(args.out) / "quality_report.json"
+        tick_report = json.loads(report_path.read_text(encoding="utf-8"))
+        print(render_text(tick_report))
+        counts = tick_manifest["counts"]
+        print(
+            f"\n{counts['exported_rows']} ticks in {counts['partitions']} partitions "
+            f"({tick_manifest['export_status']})"
+        )
+        print(f"dataset   {pathlib.Path(args.out).resolve()}")
+        print(f"dataset_id {tick_manifest['dataset_id']}   job {tick_manifest['export_job_id']}")
+        return _status_exit(tick_report["summary"]["status"])
 
     request = ExportRequest(
         source=source,
@@ -292,7 +323,13 @@ def build_parser() -> argparse.ArgumentParser:
     p_exp.add_argument("--tz", help="zone of local timestamps in the source")
     p_exp.add_argument("--timeframe", default="1m")
     p_exp.add_argument("--semantics", default="close", choices=["open", "close"])
-    p_exp.add_argument("--format", default="parquet", help="parquet, csv, or parquet,csv")
+    p_exp.add_argument("--format", default="parquet", help="parquet, csv, or parquet,csv (bars only)")
+    p_exp.add_argument(
+        "--kind",
+        default="bar",
+        choices=["bar", "tick"],
+        help="record kind: bars (OHLCV) or ticks (last/bid/ask with price and volume)",
+    )
     p_exp.add_argument("--calendar")
     p_exp.add_argument("--start", help="requested period start (YYYY-MM-DD): coverage is judged against it")
     p_exp.add_argument("--end", help="requested period end (YYYY-MM-DD)")

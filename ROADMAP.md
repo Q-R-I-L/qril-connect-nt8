@@ -31,6 +31,7 @@ manifest, a coverage matrix and a reference comparison instead of a feature list
 - [x] Coverage matrix and gap classification against a session calendar; market closures are not
       gaps; unknown completeness is `UNKNOWN`, never `PASS`
 - [x] Reference comparison against an independent NinjaTrader export (`qrconnect verify`)
+- [x] Tick data export (`--kind tick`): last/bid/ask, exact-repeat duplicate identity, per-day coverage
 - [x] Continuous series as derived data only, forward-only roll, never back-adjusted
 - [x] Read-only loopback API with OpenAPI 3.1 and a mock server; non-loopback bind refused (test)
 - [x] Read-only MCP server (four tools) and three agent skills + `llms.txt`

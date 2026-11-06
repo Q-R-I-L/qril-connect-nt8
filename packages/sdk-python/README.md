@@ -35,6 +35,7 @@ coverage `UNKNOWN`. The demo contains exactly the three defects above; a test as
 | `qrconnect demo --out DIR` | three synthetic datasets: `with_calendar`, `no_calendar`, `clean` |
 | `qrconnect validate DIR [--html FILE]` | quality report; writes `quality_report.json` into the dataset |
 | `qrconnect export --csv FILE --out DIR --tz ZONE` | canonical CSV → partitioned Parquet + manifest + report |
+| `qrconnect export --kind tick --csv FILE --out DIR` | ticks (last/bid/ask) → partitioned Parquet, judged separately |
 | `qrconnect verify DIR --reference NT8.csv --tz ZONE` | compare against an independent NinjaTrader export |
 | `qrconnect continuous DIR --out DIR2 --rule volume\|calendar` | derived continuous series, never back-adjusted |
 | `qrconnect manifest DIR` | recompute every recorded checksum |

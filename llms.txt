@@ -20,6 +20,7 @@ Status: pre-release (`0.1.0.dev0`). The NinjaTrader 8 add-on is not part of this
 - `qrconnect demo --out demo` — three synthetic datasets (60 days, 2 contracts, 3 deliberate defects)
 - `qrconnect validate demo/with_calendar` — quality report; exit `0` PASS, `2` FAIL, `3` UNKNOWN
 - `qrconnect export --csv source.csv --out dataset --tz America/New_York` — partitioned Parquet + manifest
+- `qrconnect export --kind tick --csv ticks.csv --out ticks-ds --tz America/New_York` — ticks (last/bid/ask)
 - `qrconnect verify dataset --reference NT8-export.csv` — compare against an independent NinjaTrader export
 - `qrconnect continuous dataset --out derived --rule volume` — continuous series, forward-only roll, never back-adjusted
 - `qrconnect manifest dataset` — recompute every SHA-256 recorded in the manifest

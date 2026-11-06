@@ -30,6 +30,10 @@ qrconnect export \
   --format parquet          # or csv, or parquet,csv
 ```
 
+For ticks add `--kind tick` and give the source a `price_type` column (`last`, `bid`, `ask`);
+each row then needs `price` and `volume`, and `sequence` if the source has one. Ticks are
+judged separately: a duplicate is an exact repeat of time+price+volume, not a shared timestamp.
+
 `--calendar` is optional, but without it coverage is `UNKNOWN` (see the validate skill).
 `--start/--end` are required for coverage to notice a missing first or last day.
 

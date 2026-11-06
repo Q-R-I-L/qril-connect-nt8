@@ -16,6 +16,11 @@ entries under *Unreleased* are on `main` but not published.
   can exist without a manifest: the writer refuses such a directory (`require_manifest`).
 - **Checkpoint and `--resume`.** Completed partitions are recorded with their checksum and are
   skipped on resume only while that checksum still matches.
+- **Tick data.** `qrconnect export --kind tick` writes `ticks/<instrument>/<contract>/<YYYYMMDD>.parquet`
+  with `price_type` (`last`/`bid`/`ask`), `price`, `volume` and an optional `sequence`. Ticks are judged
+  as ticks: a duplicate is an exact repeat of time+price+volume (several trades legitimately share one
+  microsecond), a repeated `sequence` within the same session is a duplicate, quotes carry no volume,
+  and coverage is per day and price type. `qrconnect validate` recognises a tick dataset by itself.
 - **`qrconnect continuous`.** Derived continuous series with `volume` or `calendar` roll rules,
   forward-only, rolled at a day boundary, never back-adjusted, source untouched (tested), every
   roll recorded with the volumes or the expiry that decided it.
