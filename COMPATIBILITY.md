@@ -13,6 +13,24 @@ says so. Nothing is listed as supported because it "should" work.
 | Add-on target | `net48` | builds against the installed NinjaTrader assemblies |
 | Core library target | `netstandard2.0` + `net48` | builds and self-tests on Linux with .NET SDK 8 |
 
+## History actually present on the reference host
+
+Measured 2026-11-06 on the NinjaTrader host (`vmd210001`), read-only, by counting files. This is
+the shape a future ingest path has to cope with — it is **not** a claim that any of it was read:
+
+| Folder | Files | Size | Layout |
+|---|---|---|---|
+| `db\minute` | 8,339 `.ncd` | 60.0 MB | `<instrument> <MM-YY>\` → one file per contract-day |
+| `db\tick` | 2,142 `.ncd` | 492.5 MB | `<instrument> <MM-YY>\` → per contract-day; tick history is ~8× the size of minute history here |
+| `db\day` | 148 `.ncd` | 0.3 MB |  |
+| `db\cache` | 170 | 54.3 MB |  |
+| `db\messages`, `db\replay`, `db\snapshot` | 0 | 0 | empty on this installation |
+
+Instruments with minute history include `MNQ`, `MES`, `ES`, `CL`, `GC`, `MGC`, `MCL`, `MBT`, `M2K`;
+tick history exists for `ES 12-26`, `MES 12-26`, `MNQ 12-26` and `MNQ 06-26` (501, 501, 501 and 46
+contract-day files). No CSV export exists anywhere under `Documents\NinjaTrader 8` or `C:\qril` —
+the reference window has not been used yet.
+
 ## API surface used
 
 Only members confirmed by reflection on the installed assemblies are used. The

@@ -24,9 +24,18 @@ Last reviewed: 2026-11-06, for `0.1.0.dev0`.
 
 ## Verified against little, stated plainly
 
-- **Reference parity covers one reference export per dataset, not the provider.** `qrconnect
-  verify` proves agreement with a second export of the same period. It does not prove that the
-  local NinjaTrader database is complete relative to the exchange or the data provider.
+- **No NinjaTrader history has been read end-to-end.** The host inventory is recorded in
+  `COMPATIBILITY.md`; not one `.ncd` file was decoded, because nothing in this release reads that
+  format.
+
+- **Reference parity is not closable in 0.1, by construction.** `qrconnect verify` compares a
+  dataset with a *second, independent* export of the same period. In 0.1 the only ingest path is
+  NT8's own CSV export, so a dataset built from that CSV and compared with that CSV agrees with
+  itself: the comparison proves the pipeline is consistent, not that it matches NinjaTrader's
+  storage. Two independent ingest paths are needed — the 0.2 add-on (reads NT8 directly) or an
+  NCD reader (not planned while the format is unspecified). Measured 2026-11-06: the reference
+  host holds 8,339 `.ncd` minute files (60 MB) and 2,142 tick files (492 MB) and no CSV export at
+  all, so even the self-comparison has no input yet.
 - **NinjaTrader 8.1.8.4 is the only version read during development.** See `COMPATIBILITY.md`
   for what is verified and what is expected-but-unverified. No NinjaTrader version is
   "supported" by this release, because no add-on ships here.

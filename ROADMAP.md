@@ -39,8 +39,11 @@ manifest, a coverage matrix and a reference comparison instead of a feature list
 - [x] Packaging: wheel + sdist, install and uninstall verified in a clean venv
 - [x] CI: three operating systems, `mypy --strict`, coverage ≥ 85 %, secret scan, tree hygiene,
       determinism job, SBOM
-- [ ] NT8 reference export window (2 contracts, 5–10 days) to close the reference-parity gate
-      against real data instead of the synthetic fixture
+- [ ] A second, independent ingest path — without it the reference-parity gate cannot close.
+      `verify` needs two exports; 0.1 has one (NT8's CSV). Measured 2026-11-06: the host holds
+      8,339 minute and 2,142 tick `.ncd` files and no CSV at all (see `COMPATIBILITY.md`), so the
+      missing piece is not a data window but the second path: the 0.2 add-on, or an NCD reader
+      after the licensing question is answered.
 
 Release gate for 0.1: an export can be produced, interrupted, resumed and verified by hash; the
 tool says which part of the data it could not judge; and no README claim lacks a test.
