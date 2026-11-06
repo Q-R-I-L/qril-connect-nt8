@@ -9,35 +9,55 @@ Legend: `[ ]` planned · `[~]` in progress · `[x]` done · `[—]` not planned
 ## Now — foundation
 
 - [x] Repository, licence, provenance, contribution and security rules (WP-01)
-- [~] Extraction of the existing Core / add-on / self-test, with provenance and
-      security audit (WP-02)
-- [ ] Canonical data contracts v1: 13 schemas, generated types, negative tests (WP-03)
+- [x] Extraction of the existing Core / add-on / self-test, with provenance and
+      security audit (WP-02) — on the `wp/wp-02-extraction` branch, awaiting approval
+- [x] Canonical data contracts v1: seven schemas plus the rules a schema cannot express
+      (`packages/data-contracts/`). Generated types and the remaining six schemas
+      (execution, order, position, account, job, dataset) are tracked under WP-03.
 - [ ] Data source depth measured per instrument and shown before any export (WP-00)
 
 ## Release 0.1 — "Export that tells you the truth"
 
-The first public release. Narrow on purpose.
+The first public release, and it contains **no NT8 add-on**. Slicing recorded in
+`QRIL-CONNECT-RELEASE-0-ABNAHME-2026-11-06.md`: the only part that can be tested completely and
+repeatedly on a machine without NinjaTrader is the data core, so that is what ships — with a
+manifest, a coverage matrix and a reference comparison instead of a feature list.
+
+- [x] Data contracts before code: seven versioned schemas + `SCHEMA.md`
+- [x] Partitioned CSV/Parquet writer (`bars/<instrument>/<contract>/<YYYYMMDD>`), byte-identical
+      over two runs (test)
+- [x] Export manifest with SHA-256 per file, written before the first data file; `PARTIAL` on abort
+- [x] Checkpoint and `--resume`
+- [x] Coverage matrix and gap classification against a session calendar; market closures are not
+      gaps; unknown completeness is `UNKNOWN`, never `PASS`
+- [x] Reference comparison against an independent NinjaTrader export (`qrconnect verify`)
+- [x] Continuous series as derived data only, forward-only roll, never back-adjusted
+- [x] Read-only loopback API with OpenAPI 3.1 and a mock server; non-loopback bind refused (test)
+- [x] Read-only MCP server (four tools) and three agent skills + `llms.txt`
+- [x] Demo dataset with exactly three deliberate defects, asserted by a test
+- [x] Packaging: wheel + sdist, install and uninstall verified in a clean venv
+- [x] CI: three operating systems, `mypy --strict`, coverage ≥ 85 %, secret scan, tree hygiene,
+      determinism job, SBOM
+- [ ] NT8 reference export window (2 contracts, 5–10 days) to close the reference-parity gate
+      against real data instead of the synthetic fixture
+
+Release gate for 0.1: an export can be produced, interrupted, resumed and verified by hash; the
+tool says which part of the data it could not judge; and no README claim lacks a test.
+
+## Release 0.2 — the add-on
 
 - [ ] NT8 history bridge: job request over the named pipe, block-wise delivery (WP-04)
-- [ ] Local agent: job engine, checkpoint, resume, abort, disk check (WP-05)
-- [ ] CSV writer, Parquet writer, dataset manifest with SHA-256 (WP-06)
-- [ ] Coverage matrix and gap classification against the session calendar,
-      market breaks are not errors, unknown depth is `UNKNOWN` (WP-08)
-- [ ] Local API v1 on loopback with token, read-only endpoints, OpenAPI (WP-07)
 - [ ] Installer, NinjaScript import archive, uninstall, diagnostics (WP-09)
-- [ ] Python quickstart and CLI against a mock server with synthetic data (WP-10)
+- [ ] Installer-free path for the data core, bundled as one executable (`apps/local-agent`)
+- [ ] Decision on the `.ncd` reader, with the licensing question answered in writing first
 
-Release gate: an export can be produced, resumed after a crash, and verified by
-hash, on a fresh Windows machine, in under ten minutes — and the tool says which
-part of that data it could not verify.
-
-## After 0.1
+## After 0.2
 
 - [ ] Execution and trade sync as a standalone export, de-duplicated (WP-12)
-- [ ] Contract and rollover studio, continuous series as derived data only (WP-13)
 - [ ] Control centre UI, twelve areas, dark and light (WP-14)
-- [ ] Python SDK published, plus CLI parity (WP-10)
 - [ ] TypeScript SDK
+- [ ] Streaming exporter: today the pipeline holds the source in memory (~1.8 KB per row),
+      which is fine for a year of one instrument and not fine for a decade of ticks
 
 ## Later — and only with a separate security review
 
@@ -60,6 +80,8 @@ exist yet.
 - [—] An NCD/offline reader built on an undocumented file format, until the
       licensing question is answered in writing. If it ever ships, it ships as a
       separate optional component with its own notice — never in the core.
+      (This is why 0.1 takes NT8's own CSV export as input and does not read
+      `db\minute` or `db\tick` directly. See `KNOWN_LIMITATIONS.md`.)
 - [—] Paid tiers gating features that were promised as free.
 
 ## How items leave this page

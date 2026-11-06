@@ -1,0 +1,53 @@
+# QRIL Connect for NinjaTrader 8
+
+> Open-source bridge between NinjaTrader 8 and external research tooling. The released
+> component is a Python data core: it turns futures history into partitioned Parquet plus a
+> quality report whose verdicts are PASS, FAIL or UNKNOWN — with evidence for every finding.
+> No NinjaTrader installation is needed to run it.
+
+Status: pre-release (`0.1.0.dev0`). The NinjaTrader 8 add-on is not part of this release.
+
+## Start here
+
+- [README](README.md): what the product is, what works today, what deliberately is not included
+- [Known limitations](KNOWN_LIMITATIONS.md): the honest list — read this before relying on a verdict
+- [Roadmap](ROADMAP.md): what is next, and the gates an item must pass to become `[x]`
+- [Compatibility](COMPATIBILITY.md): which NinjaTrader versions and platforms were actually verified
+
+## Commands
+
+- `pip install qril-connect` — Python 3.10+, `pyarrow` is the only runtime dependency
+- `qrconnect demo --out demo` — three synthetic datasets (60 days, 2 contracts, 3 deliberate defects)
+- `qrconnect validate demo/with_calendar` — quality report; exit `0` PASS, `2` FAIL, `3` UNKNOWN
+- `qrconnect export --csv source.csv --out dataset --tz America/New_York` — partitioned Parquet + manifest
+- `qrconnect verify dataset --reference NT8-export.csv` — compare against an independent NinjaTrader export
+- `qrconnect continuous dataset --out derived --rule volume` — continuous series, forward-only roll, never back-adjusted
+- `qrconnect manifest dataset` — recompute every SHA-256 recorded in the manifest
+- `qrconnect serve dataset-root` — read-only loopback API (`/v1/health`, `/v1/datasets`, `/v1/quality/{name}`)
+- `qrconnect mcp dataset-root` — read-only MCP server over stdio (four tools)
+- `qrconnect doctor` — what this installation can and cannot do
+
+## Data contracts
+
+- [Schema reference](packages/data-contracts/SCHEMA.md): the rules a JSON Schema cannot express — OHLC bounds, duplicate identity, session alignment, DST shifts
+- [bar.schema.json](packages/data-contracts/schema/bar.schema.json), [tick.schema.json](packages/data-contracts/schema/tick.schema.json), [contract.schema.json](packages/data-contracts/schema/contract.schema.json), [session.schema.json](packages/data-contracts/schema/session.schema.json), [export_manifest.schema.json](packages/data-contracts/schema/export_manifest.schema.json), [quality_report.schema.json](packages/data-contracts/schema/quality_report.schema.json), [instrument.schema.json](packages/data-contracts/schema/instrument.schema.json)
+
+## Agent skills
+
+- [Export a dataset](skills/qrconnect-export/SKILL.md)
+- [Validate a dataset and report what cannot be proven](skills/qrconnect-validate/SKILL.md)
+- [Turn a dataset into a research-ready or continuous series](skills/qrconnect-dataset/SKILL.md)
+
+## Guarantees that are tested, not claimed
+
+- Two exports of the same input are byte-identical (`tests/test_export.py::test_two_runs_are_bit_identical`)
+- A manifest is written before the first data file, and an interrupted run says `PARTIAL`
+- No calendar means `UNKNOWN`, never `PASS`
+- The API refuses a non-loopback bind and serves no write endpoint
+- The MCP server exposes four read tools and no path arguments
+
+## Licensing boundary
+
+Apache-2.0. NinjaTrader assemblies and market data are never distributed here — see
+[NOTICE](NOTICE) and [TRADEMARKS.md](TRADEMARKS.md). Market data remains subject to the
+licence of whoever produced it.

@@ -34,13 +34,23 @@ coverage `UNKNOWN`. The demo contains exactly the three defects above; a test as
 |---|---|
 | `qrconnect demo --out DIR` | three synthetic datasets: `with_calendar`, `no_calendar`, `clean` |
 | `qrconnect validate DIR [--html FILE]` | quality report; writes `quality_report.json` into the dataset |
-| `qrconnect export --csv FILE --out DIR --tz ZONE` | canonical CSV → Parquet + manifest + report |
+| `qrconnect export --csv FILE --out DIR --tz ZONE` | canonical CSV → partitioned Parquet + manifest + report |
 | `qrconnect verify DIR --reference NT8.csv --tz ZONE` | compare against an independent NinjaTrader export |
+| `qrconnect continuous DIR --out DIR2 --rule volume\|calendar` | derived continuous series, never back-adjusted |
 | `qrconnect manifest DIR` | recompute every recorded checksum |
 | `qrconnect serve DIR --port 8765` | read-only local API, loopback only |
+| `qrconnect mock` | that API over synthetic data, for client development |
+| `qrconnect mcp DIR` | read-only MCP over stdio — four tools, no paths, no writes |
+| `qrconnect doctor` | installation self-check and an honest "what is missing" |
 
 Exit codes are part of the interface: `0` PASS, `1` usage error, `2` FAIL, `3` UNKNOWN.
-A pipeline can therefore refuse to publish a dataset without parsing text.
+A pipeline can therefore refuse to publish a dataset without parsing text. Note that `export`
+returns the verdict of its own quality report: without `--calendar` that is `3`, because
+completeness cannot be judged — not because the export failed.
+
+`export` writes `bars/<instrument>/<contract>/<YYYYMMDD>.parquet`, a manifest **before** the
+first data file, a checkpoint for `--resume`, and refuses to write into a directory that has no
+manifest. An interrupted run leaves `export_status: PARTIAL` behind.
 
 ## What it guarantees
 
@@ -49,10 +59,17 @@ A pipeline can therefore refuse to publish a dataset without parsing text.
 - **`UNKNOWN` is a result.** No calendar → completeness is unknown, never `PASS`.
 - **Evidence with every finding** — file, timestamp, expected value.
 - **Loopback only.** The API refuses a non-loopback bind (test), and has no write endpoint at all.
+- **`PARTIAL` is a status, not a footnote.** An aborted export says so in its manifest and has no
+  quality report; `--resume` finishes what the abort left, skipping only partitions whose
+  checksum still matches.
+- **Continuous means derived.** Roll decisions are recorded, the source dataset's checksums are
+  unchanged afterwards, and nothing is back-adjusted.
 
 ## What it does not do (yet)
 
-- No NinjaTrader add-on, no `.ncd` reader in this release — both follow in 0.2 (see `ROADMAP.md`).
+- No NinjaTrader add-on. It follows in 0.2 (see `ROADMAP.md`).
+- No `.ncd` reader, and none planned while the format is unspecified and the data rights are
+  unclear — use NT8's own CSV export as the input. See `KNOWN_LIMITATIONS.md`.
 - No order entry, no broker login, no account handling. Not planned before 0.3, SIM only.
 - No live tick stream. Not planned at all.
 - No GUI. CLI and API.
@@ -61,7 +78,10 @@ A pipeline can therefore refuse to publish a dataset without parsing text.
 
 ```bash
 pip install -e ".[dev]"
-pytest -q
+pytest -q                                  # 65 tests
+mypy --strict                              # configured in pyproject.toml
+pytest --cov=qril_connect --cov-report=term  # gate: 85 %
+python ../../benchmarks/benchmark.py --rows 500000
 ```
 
 Tests need `pyarrow` only. They run on Linux, macOS and Windows — that is why the data core is

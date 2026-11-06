@@ -19,10 +19,11 @@ import datetime as dt
 import json
 import pathlib
 import random
+from typing import Any
 from zoneinfo import ZoneInfo
 
 from .io_parquet import write_bars_parquet
-from .manifest import build_manifest, new_dataset_id, new_job_id, write_manifest
+from .manifest import build_manifest, new_dataset_id, write_manifest
 from .model import (
     US_PER_HOUR,
     US_PER_MINUTE,
@@ -48,7 +49,7 @@ DEMO_CALENDAR = Calendar(
     source="synthetic, modelled on a regular cash session; not a CME calendar",
 )
 
-CONTRACTS = [
+CONTRACTS: list[dict[str, Any]] = [
     {"contract": "MNQ 12-26", "instrument": "MNQ", "expiry": "2026-12-18", "base": 21_450.0},
     {"contract": "MNQ 03-27", "instrument": "MNQ", "expiry": "2027-03-19", "base": 21_520.0},
 ]
@@ -103,7 +104,7 @@ def _build_one(dataset_dir: pathlib.Path, include_calendar: bool, defects: bool 
 
     start_day = DEMO_END - dt.timedelta(days=DEMO_DAYS)
     days = list(DEMO_CALENDAR.expected_days(start_day, DEMO_END))
-    files: list[dict] = []
+    files: list[dict[str, Any]] = []
     total_rows = 0
     dataset_id = new_dataset_id("MNQ", [c["contract"] for c in CONTRACTS])
 
@@ -162,9 +163,11 @@ def _build_one(dataset_dir: pathlib.Path, include_calendar: bool, defects: bool 
             json.dumps(DEMO_CALENDAR.to_dict(), indent=2) + "\n", encoding="utf-8"
         )
 
+    # Same generator, same bytes: the demo is content-addressed like a real export, so
+    # `qrconnect demo` twice is a bit-identical dataset and CI can assert that.
     manifest = build_manifest(
-        export_job_id=new_job_id(),
-        dataset_id=new_dataset_id("MNQ", [c["contract"] for c in CONTRACTS]),
+        export_job_id=f"job-{dataset_id}-demo",
+        dataset_id=dataset_id,
         source={
             "kind": "synthetic",
             "path": None,

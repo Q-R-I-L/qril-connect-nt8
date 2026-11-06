@@ -74,8 +74,13 @@ def validate_dataset(
     dataset_dir: pathlib.Path,
     calendar: Calendar | None = None,
     tz: str = "America/New_York",
+    rows: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """Run all checks and return a quality report dict (schema quality_report/1.0.0)."""
+    """Run all checks and return a quality report dict (schema quality_report/1.0.0).
+
+    `rows` lets a caller that already holds the bars skip a second read pass; the export
+    pipeline uses it, so an export does not parse its own output to judge it.
+    """
     dataset_dir = pathlib.Path(dataset_dir)
     bars_dir = dataset_dir / "bars"
     if not bars_dir.is_dir():
@@ -92,7 +97,8 @@ def validate_dataset(
             calendar = Calendar.from_dict(json.loads(cal_path.read_text(encoding="utf-8")))
             tz = calendar.timezone
 
-    rows = read_bars_parquet_dir(bars_dir)
+    if rows is None:
+        rows = read_bars_parquet_dir(bars_dir)
     findings: list[Finding] = []
     cells: list[Cell] = []
 

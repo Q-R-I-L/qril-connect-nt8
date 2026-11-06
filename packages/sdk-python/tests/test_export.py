@@ -1,0 +1,175 @@
+"""The export contract: partitions, determinism, a manifest before any data, PARTIAL on abort."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import pathlib
+
+import pytest
+
+from qril_connect.export import (
+    BARS_DIR,
+    COMPLETE,
+    IN_PROGRESS,
+    MANIFEST_NAME,
+    PARTIAL,
+    ExportRequest,
+    ManifestMissingError,
+    export_rows,
+    partition_path,
+    require_manifest,
+)
+from qril_connect.io_parquet import sha256_file
+
+TZ = "America/New_York"
+
+
+def _digests(dataset: pathlib.Path) -> dict[str, str]:
+    return {
+        path.relative_to(dataset / BARS_DIR).as_posix(): sha256_file(path)
+        for path in sorted((dataset / BARS_DIR).rglob("*"))
+        if path.is_file()
+    }
+
+
+def test_layout_is_instrument_contract_day(tmp_path, source_csv):
+    source, rows = source_csv
+    out = tmp_path / "ds"
+    manifest = export_rows(rows, ExportRequest(source=source, out=out, tz=TZ))
+
+    files = sorted(entry["path"] for entry in manifest["files"])
+    assert files == [
+        "MNQ/MNQ_12-26/20260914.parquet",
+        "MNQ/MNQ_12-26/20260915.parquet",
+        "MNQ/MNQ_12-26/20260916.parquet",
+    ]
+    assert manifest["export_status"] == COMPLETE
+    assert manifest["counts"]["exported_rows"] == len(rows)
+    assert all((out / BARS_DIR / name).is_file() for name in files)
+
+
+def test_two_runs_are_bit_identical(tmp_path, source_csv):
+    """Determinism is the reason a checksum in the manifest means anything."""
+    source, rows = source_csv
+    first = tmp_path / "a"
+    second = tmp_path / "b"
+    export_rows(rows, ExportRequest(source=source, out=first, tz=TZ))
+    export_rows(rows, ExportRequest(source=source, out=second, tz=TZ))
+
+    assert _digests(first) == _digests(second)
+    assert json.loads((first / MANIFEST_NAME).read_text())["dataset_id"] == json.loads(
+        (second / MANIFEST_NAME).read_text()
+    )["dataset_id"]
+
+
+def test_manifest_exists_before_the_first_parquet_file(tmp_path, source_csv):
+    """No write path without a manifest: the guard is observed, not asserted in prose."""
+    source, rows = source_csv
+    out = tmp_path / "ds"
+    seen: list[str] = []
+
+    def observe(rel: str) -> None:
+        manifest = out / MANIFEST_NAME
+        assert manifest.is_file(), "a partition was written before the manifest existed"
+        seen.append(json.loads(manifest.read_text())["export_status"])
+
+    export_rows(rows, ExportRequest(source=source, out=out, tz=TZ), on_partition=observe)
+    assert seen, "the callback never ran"
+    assert set(seen) == {IN_PROGRESS}
+
+
+def test_writer_refuses_a_directory_without_manifest(tmp_path):
+    empty = tmp_path / "naked"
+    empty.mkdir()
+    with pytest.raises(ManifestMissingError):
+        require_manifest(empty)
+
+
+def test_aborted_export_is_partial_and_says_so(tmp_path, source_csv):
+    """Gate: an incomplete export must never look successful."""
+    source, rows = source_csv
+    out = tmp_path / "ds"
+    calls = {"n": 0}
+
+    def stop_after_first(rel: str) -> None:
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise KeyboardInterrupt("simulated interruption")
+
+    with pytest.raises(KeyboardInterrupt):
+        export_rows(rows, ExportRequest(source=source, out=out, tz=TZ), on_partition=stop_after_first)
+
+    manifest = json.loads((out / MANIFEST_NAME).read_text())
+    assert manifest["export_status"] == PARTIAL
+    assert manifest["counts"]["exported_rows"] < len(rows)
+    assert "interrupted_by" in manifest
+    assert len(manifest["files"]) == 1
+    assert not (out / "quality_report.json").exists()
+
+
+def test_resume_completes_what_the_abort_left(tmp_path, source_csv):
+    source, rows = source_csv
+    out = tmp_path / "ds"
+    calls = {"n": 0}
+
+    def stop_after_first(rel: str) -> None:
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise RuntimeError("simulated crash")
+
+    with pytest.raises(RuntimeError):
+        export_rows(rows, ExportRequest(source=source, out=out, tz=TZ), on_partition=stop_after_first)
+
+    manifest = export_rows(
+        rows, ExportRequest(source=source, out=out, tz=TZ, resume=True)
+    )
+    assert manifest["export_status"] == COMPLETE
+    assert manifest["counts"]["exported_rows"] == len(rows)
+    assert any(entry.get("skipped") for entry in manifest["files"])
+    assert manifest["counts"]["partitions_written"] == 2
+
+
+def test_csv_and_parquet_in_one_run(tmp_path, source_csv):
+    source, rows = source_csv
+    out = tmp_path / "ds"
+    manifest = export_rows(
+        rows, ExportRequest(source=source, out=out, tz=TZ, formats=("parquet", "csv"))
+    )
+    formats = {entry["format"] for entry in manifest["files"]}
+    assert formats == {"parquet", "csv"}
+    assert (out / BARS_DIR / "MNQ/MNQ_12-26/20260914.csv").is_file()
+
+
+def test_manifest_checksums_match_the_files(tmp_path, exported):
+    manifest = json.loads((exported / MANIFEST_NAME).read_text())
+    for entry in manifest["files"]:
+        assert sha256_file(exported / BARS_DIR / entry["path"]) == entry["sha256"]
+
+
+def test_partition_path_is_stable_and_windows_safe():
+    import datetime as dt
+
+    rel = partition_path("MNQ", "MNQ 12-26", dt.date(2026, 9, 14), "parquet")
+    assert rel == "MNQ/MNQ_12-26/20260914.parquet"
+    assert "\\" not in rel
+
+
+def test_source_hash_is_recorded(tmp_path, source_csv):
+    source, rows = source_csv
+    out = tmp_path / "ds"
+    manifest = export_rows(rows, ExportRequest(source=source, out=out, tz=TZ))
+    expected = hashlib.sha256(pathlib.Path(source).read_bytes()).hexdigest()
+    assert manifest["source"]["source_hash"] == expected
+    assert manifest["source"]["timezone"] == TZ
+
+
+def test_mixed_instruments_are_refused(tmp_path, source_csv):
+    source, rows = source_csv
+    mixed = list(rows) + [
+        dict(rows[0], instrument="MES", contract="MES 12-26")
+    ]
+    from qril_connect.model import UsageError
+
+    with pytest.raises(UsageError):
+        export_rows(mixed, ExportRequest(source=source, out=tmp_path / "mixed", tz=TZ))

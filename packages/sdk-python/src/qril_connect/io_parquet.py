@@ -97,8 +97,9 @@ def write_bars_csv(path: pathlib.Path, bars: Iterable[Bar]) -> dict[str, Any]:
 
 
 def read_bars_parquet(path: pathlib.Path) -> list[dict[str, Any]]:
-    table = pq.read_table(path)
-    return table.to_pylist()
+    table: pa.Table = pq.read_table(path)
+    rows: list[dict[str, Any]] = table.to_pylist()
+    return rows
 
 
 def read_bars_parquet_dir(directory: pathlib.Path) -> list[dict[str, Any]]:

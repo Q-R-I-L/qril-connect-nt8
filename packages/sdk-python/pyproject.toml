@@ -9,19 +9,24 @@ description = "NinjaTrader 8 history to research-ready parquet — with a data q
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "Apache-2.0" }
-authors = [{ name = "QRIL", url = "https://qril.io" }]
-keywords = ["ninjatrader", "futures", "parquet", "market-data", "data-quality", "research"]
+authors = [{ name = "QRIL", email = "connect@qril.io" }]
+keywords = ["ninjatrader", "futures", "parquet", "market-data", "data-quality", "research", "mcp"]
 classifiers = [
   "Development Status :: 3 - Alpha",
   "Intended Audience :: Financial and Insurance Industry",
   "License :: OSI Approved :: Apache Software License",
   "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
   "Topic :: Office/Business :: Financial :: Investment",
+  "Typing :: Typed",
 ]
 dependencies = ["pyarrow>=14"]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.10"]
+dev = ["pytest>=8", "pytest-cov>=5", "ruff>=0.6", "mypy>=1.10"]
 
 [project.scripts]
 qrconnect = "qril_connect.cli:main"
@@ -34,11 +39,42 @@ Issues = "https://github.com/Q-R-I-L/qril-connect-nt8/issues"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+qril_connect = ["py.typed", "openapi.json"]
+
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]
 addopts = "-q"
 
+[tool.coverage.run]
+source = ["qril_connect"]
+omit = ["qril_connect/__main__.py"]
+
+[tool.coverage.report]
+fail_under = 85
+show_missing = true
+skip_covered = false
+exclude_lines = [
+  "pragma: no cover",
+  "if TYPE_CHECKING:",
+  "raise NotImplementedError",
+]
+
 [tool.ruff]
 line-length = 100
 target-version = "py310"
+
+[tool.mypy]
+python_version = "3.10"
+files = ["src/qril_connect"]
+strict = true
+warn_unused_ignores = true
+show_error_codes = true
+
+# pyarrow ships no type information. The alternative — hand-maintained stubs for a
+# 1,000-symbol binding — would be a second source of truth that drifts. The arrow
+# boundary is therefore typed by cast, and the rest of the package is strict.
+[[tool.mypy.overrides]]
+module = ["pyarrow", "pyarrow.*"]
+ignore_missing_imports = true

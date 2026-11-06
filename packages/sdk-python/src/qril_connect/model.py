@@ -75,7 +75,7 @@ def day_in_tz(us: int, tz: str) -> dt.date:
     return from_utc_us(us).astimezone(ZoneInfo(tz)).date()
 
 
-def parse_timeframe(tf: str) -> int:
+def parse_timeframe(tf: str) -> float:
     """Return the timeframe length in minutes. '1m' -> 1, '1h' -> 60, '1d' -> 1440."""
     if not tf or tf[-1] not in "smhd" or not tf[:-1].isdigit():
         raise UsageError(f"unsupported timeframe: {tf!r} (expected e.g. 1m, 5m, 1h, 1d)")

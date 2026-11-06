@@ -26,13 +26,21 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
+        python-version: ["3.10", "3.13"]
+        exclude:
+          # One combination per OS is enough to catch platform behaviour; the
+          # full cross-product only makes the pipeline slower.
+          - os: macos-latest
+            python-version: "3.10"
+          - os: windows-latest
+            python-version: "3.10"
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: ${{ matrix.python-version }}
           cache: pip
           cache-dependency-path: packages/sdk-python/pyproject.toml
 
@@ -44,14 +52,20 @@ jobs:
       - name: Lint
         run: ruff check packages/sdk-python
 
-      - name: Test
-        run: pytest packages/sdk-python -q
+      - name: Types (strict)
+        working-directory: packages/sdk-python
+        run: mypy --strict
+
+      - name: Test with coverage gate
+        working-directory: packages/sdk-python
+        run: pytest -q --cov=qril_connect --cov-report=term:skip-covered --cov-fail-under=85
 
       - name: CLI smoke test (version, demo, validate, manifest)
         shell: bash
         run: |
           set -e
           qrconnect version
+          qrconnect doctor
           qrconnect demo --out "$RUNNER_TEMP/demo"
           qrconnect validate "$RUNNER_TEMP/demo/clean"
           qrconnect manifest "$RUNNER_TEMP/demo/clean"
@@ -61,6 +75,96 @@ jobs:
           code=$?
           set -e
           test "$code" -eq 2 || { echo "::error::expected exit 2 for a defective dataset, got $code"; exit 1; }
+
+  determinism:
+    # A checksum in a manifest is only worth something if two runs of one input agree.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install
+        run: pip install "./packages/sdk-python"
+      - name: Two runs, identical partition checksums
+        run: |
+          set -e
+          qrconnect demo --out /tmp/a > /dev/null
+          qrconnect demo --out /tmp/b > /dev/null
+          ( cd /tmp/a && find . -name '*.parquet' -type f -print0 | sort -z | xargs -0 sha256sum ) > /tmp/a.txt
+          ( cd /tmp/b && find . -name '*.parquet' -type f -print0 | sort -z | xargs -0 sha256sum ) > /tmp/b.txt
+          if ! diff -u /tmp/a.txt /tmp/b.txt; then
+            echo "::error::two runs of the same input produced different parquet bytes"
+            exit 1
+          fi
+          echo "determinism: $(wc -l < /tmp/a.txt) partitions identical"
+
+  package:
+    # "pip install qril-connect" is a promise. Prove the artefact installs, runs and leaves
+    # nothing behind — on a machine that has never seen this repository.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Build wheel and sdist
+        run: |
+          pip install build
+          python -m build --outdir dist ./packages/sdk-python
+          ( cd dist && sha256sum * > sha256sums.txt && cat sha256sums.txt )
+      - name: Install from the wheel in a clean venv
+        run: |
+          set -e
+          python -m venv /tmp/venv
+          /tmp/venv/bin/pip install "dist/qril_connect-0.1.0.dev0-py3-none-any.whl"
+          cd /tmp
+          /tmp/venv/bin/qrconnect version
+          /tmp/venv/bin/qrconnect demo --out /tmp/iso > /dev/null
+          /tmp/venv/bin/qrconnect validate /tmp/iso/clean
+          /tmp/venv/bin/qrconnect manifest /tmp/iso/clean
+          /tmp/venv/bin/python -c "import qril_connect, pathlib; p = pathlib.Path(qril_connect.__file__).parent; assert (p / 'py.typed').exists(); assert (p / 'openapi.json').exists()"
+      - name: Uninstall leaves nothing behind
+        run: |
+          set -e
+          /tmp/venv/bin/pip uninstall -y qril-connect
+          if /tmp/venv/bin/python -c "import qril_connect" 2>/dev/null; then
+            echo "::error::qril_connect is still importable after uninstall"
+            exit 1
+          fi
+          test -z "$(/tmp/venv/bin/pip list | grep -i qril || true)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/*
+          if-no-files-found: error
+
+  sbom:
+    # You cannot audit a dependency you cannot list.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Generate CycloneDX SBOM
+        run: |
+          pip install cyclonedx-bom
+          pip install "./packages/sdk-python"
+          cyclonedx-py environment -o sbom.cdx.json
+          python - <<'PY'
+          import json
+          data = json.load(open("sbom.cdx.json", encoding="utf-8"))
+          components = data.get("components", [])
+          names = sorted(c["name"] for c in components)
+          print(f"{len(components)} components: {', '.join(names[:15])}")
+          if not any(n.lower() == "qril-connect" for n in names):
+              raise SystemExit("the SBOM does not contain the project itself")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sbom
+          path: sbom.cdx.json
 
   contracts:
     # A schema that does not parse is not a contract.
@@ -159,6 +263,13 @@ jobs:
           bad=$(git ls-files | grep -iE '\.(ncd|parquet|duckdb)$' || true)
           if [ -n "$bad" ]; then
             echo "::error::data artefact tracked: $bad"
+            exit 1
+          fi
+      - name: No build output tracked
+        run: |
+          bad=$(git ls-files | grep -E '(^|/)(bin|obj|__pycache__)/' || true)
+          if [ -n "$bad" ]; then
+            echo "::error::build output tracked: $bad"
             exit 1
           fi
       - name: No obvious secrets in file names

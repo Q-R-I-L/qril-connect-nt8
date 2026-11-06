@@ -7,6 +7,7 @@ refused, and under which conventions — so an export stays auditable after the 
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 import json
 import pathlib
 import uuid
@@ -20,10 +21,27 @@ def new_job_id() -> str:
     return f"job-{dt.datetime.now(dt.timezone.utc):%Y%m%dT%H%M%SZ}-{uuid.uuid4().hex[:8]}"
 
 
-def new_dataset_id(instrument: str, contracts: list[str]) -> str:
-    stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%d")
-    joined = "-".join(sorted(contracts)) or "none"
-    return f"{instrument.lower()}-{stamp}-{abs(hash(joined)) % 10_000:04d}"
+def new_dataset_id(
+    instrument: str,
+    contracts: list[str],
+    period: tuple[str, str] | None = None,
+    source_hash: str | None = None,
+) -> str:
+    """Content-derived dataset id.
+
+    Deliberately not clock-based: the same source, instrument, contracts and period must
+    produce the same id on every run, otherwise two exports of one source differ in bytes
+    and a checksum in the manifest proves nothing.
+    """
+    parts = [
+        instrument,
+        *sorted(contracts),
+        period[0] if period else "",
+        period[1] if period else "",
+        source_hash or "",
+    ]
+    digest = hashlib.sha256("\x1f".join(parts).encode("utf-8")).hexdigest()[:12]
+    return f"{instrument.lower()}-{digest}"
 
 
 def build_manifest(

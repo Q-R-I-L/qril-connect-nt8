@@ -31,7 +31,7 @@ def _is_loopback(host: str) -> bool:
         return host in ("localhost",)
 
 
-def _datasets(root: pathlib.Path) -> list[dict[str, Any]]:
+def datasets(root: pathlib.Path) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     if not root.exists():
         return out
@@ -80,7 +80,7 @@ def make_handler(root: pathlib.Path) -> type[BaseHTTPRequestHandler]:
                 self._send({"status": "ok", "tool": "qril-connect", "version": TOOL_VERSION})
                 return
             if path == "/v1/datasets":
-                self._send({"datasets": _datasets(root)})
+                self._send({"datasets": datasets(root)})
                 return
             if path.startswith("/v1/quality/"):
                 name = path.split("/", 3)[3]

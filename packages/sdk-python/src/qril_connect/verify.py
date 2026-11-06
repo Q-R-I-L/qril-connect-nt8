@@ -168,7 +168,7 @@ def _compare_one(
 
     findings: list[dict[str, Any]] = []
     matched: set[int] = set()
-    counter: Counter = Counter()
+    counter: Counter[str] = Counter()
     price_agreements = 0
 
     for ref in reference:

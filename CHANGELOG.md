@@ -6,6 +6,54 @@ entries under *Unreleased* are on `main` but not published.
 
 ## [Unreleased]
 
+### Added — 0.1 completion (data core, still no add-on)
+
+- **Partitioned export.** `qrconnect export` now writes `bars/<instrument>/<contract>/<YYYYMMDD>.parquet`
+  (and `.csv` with `--format csv`), so coverage, resume and verification work per day and per
+  contract instead of per file. Two runs of one input are byte-identical (`tests/test_export.py`).
+- **Manifest before data, `PARTIAL` on abort.** The manifest is written before the first data
+  file, and a run that stops early leaves it saying `PARTIAL` with what was written. No dataset
+  can exist without a manifest: the writer refuses such a directory (`require_manifest`).
+- **Checkpoint and `--resume`.** Completed partitions are recorded with their checksum and are
+  skipped on resume only while that checksum still matches.
+- **`qrconnect continuous`.** Derived continuous series with `volume` or `calendar` roll rules,
+  forward-only, rolled at a day boundary, never back-adjusted, source untouched (tested), every
+  roll recorded with the volumes or the expiry that decided it.
+- **`qrconnect mcp`.** Read-only MCP server over stdio with four tools (`list_datasets`,
+  `get_quality`, `get_manifest`, `read_bars`), no path arguments, no write tool, capped reads.
+- **`qrconnect mock`.** The read-only API over a temporary synthetic dataset, for building API
+  clients without NinjaTrader or market data.
+- **`qrconnect doctor`.** Prints what the installation can and cannot do.
+- **Agent surfaces.** `llms.txt` and three skills under `skills/` (export, validate, move a
+  dataset), each stating the commands, the exit codes and the traps.
+- **`BENCHMARK.md` + `benchmarks/benchmark.py`.** A reproducible benchmark: 500,000 bars export
+  in 30.0 s and validate in 31.5 s on the machine named in the file, including what the numbers
+  do not cover.
+- **`KNOWN_LIMITATIONS.md` and `TRADEMARKS.md`.** The honest list (no `.ncd` reader, no add-on,
+  reference parity only against a second export, memory proportional to input) and the naming
+  boundary (NinjaTrader Group, LLC; exchange marks; QRIL names).
+- **CI gates.** `mypy --strict`, coverage ≥ 85 % (currently 88 %), a determinism job comparing
+  partition checksums across two runs, an SBOM, a wheel/sdist build with a clean-venv install
+  test, and a packaging job that fails if the package cannot be built at all.
+
+### Fixed
+
+- **The package could not be built.** `pyproject.toml` declared `authors = [{ name = …, url = … }]`,
+  which PEP 621 forbids; `python -m build` failed on `get_requires_for_build_sdist`. The wheel and
+  sdist now build, install into a fresh venv and uninstall without leftovers (verified).
+- **Dataset identifiers were not deterministic.** `new_dataset_id` used `hash()`, which changes
+  per process, so two exports of one source differed in bytes. They are now derived from a SHA-256
+  of instrument, contracts, period and source checksum — the premise of a manifest checksum.
+- **`qrconnect export` silently treated local timestamps as UTC** when `--tz` was omitted
+  (`args.tz or "UTC"`). It now refuses a local-time source without an explicit zone, which is the
+  defect this tool exists to prevent.
+- **Checkpoint rewriting was O(n²).** A year of one-minute data rewrote the whole checkpoint per
+  partition; it is now flushed every 25 partitions and once more on exit. Export throughput on the
+  benchmark workload went from 6.4k to 16.7k rows/s.
+- **`quality.py` re-read every partition after an export wrote it.** The exporter now passes the
+  rows it already holds.
+
+
 ### Added — Python data core (0.1.0.dev0)
 
 The research half of the product, runnable today without NinjaTrader:

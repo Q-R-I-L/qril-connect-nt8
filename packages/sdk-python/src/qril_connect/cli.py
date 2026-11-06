@@ -1,7 +1,7 @@
 """Command line interface.
 
 Exit codes are part of the contract, because CI and scripts depend on them:
-  0  clean (PASS)
+  0  clean (PASS, or a completed export)
   1  usage / configuration error
   2  FAIL  — at least one finding the data cannot survive
   3  UNKNOWN — nothing failed, but completeness could not be judged
@@ -14,23 +14,17 @@ import csv
 import json
 import pathlib
 import sys
+import tempfile
 from typing import Any
 
 from . import __version__
 from .api import serve_in_background
+from .continuous import ROLL_RULES, build_continuous
 from .demo import build_demo
-from .io_parquet import write_bars_parquet
-from .manifest import build_manifest, new_dataset_id, new_job_id, verify_manifest, write_manifest
-from .model import (
-    FAIL,
-    PASS,
-    SCHEMA_VERSION,
-    UNKNOWN,
-    Bar,
-    Calendar,
-    UsageError,
-    utc_us,
-)
+from .export import ExportRequest, export_rows
+from .manifest import verify_manifest
+from .mcp import serve_stdio
+from .model import FAIL, PASS, SCHEMA_VERSION, UNKNOWN, Calendar, UsageError
 from .quality import render_html, render_text, validate_dataset
 from .verify import compare, load_reference_csv
 
@@ -47,6 +41,32 @@ def _status_exit(status: str) -> int:
 def cmd_version(_: argparse.Namespace) -> int:
     print(f"qril-connect {__version__} (schema {SCHEMA_VERSION})")
     return EXIT_OK
+
+
+def cmd_doctor(args: argparse.Namespace) -> int:
+    """Print what this installation can and cannot do. Evidence, not marketing."""
+    import importlib.util
+    import platform
+
+    checks: list[tuple[str, bool, str]] = []
+    checks.append(("python >= 3.10", sys.version_info >= (3, 10), platform.python_version()))
+    checks.append(
+        (
+            "pyarrow",
+            importlib.util.find_spec("pyarrow") is not None,
+            getattr(__import__("pyarrow"), "__version__", "missing"),
+        )
+    )
+    checks.append(("zoneinfo", importlib.util.find_spec("zoneinfo") is not None, "stdlib"))
+    root = pathlib.Path(args.root) if args.root else None
+    if root is not None:
+        checks.append(("dataset root exists", root.is_dir(), str(root)))
+    print(f"qril-connect {__version__}  schema {SCHEMA_VERSION}")
+    for name, ok, detail in checks:
+        print(f"  [{'ok' if ok else 'MISSING'}] {name:<20} {detail}")
+    print("\nnot available in this release: NT8 add-on, .ncd reader, order submission,")
+    print("exact-tick live streaming, GUI. See KNOWN_LIMITATIONS.md.")
+    return EXIT_OK if all(ok for _, ok, _ in checks) else EXIT_USAGE
 
 
 def cmd_demo(args: argparse.Namespace) -> int:
@@ -106,130 +126,126 @@ def cmd_verify(args: argparse.Namespace) -> int:
     return _status_exit(result["status"])
 
 
+def _formats(raw: str) -> tuple[str, ...]:
+    wanted = tuple(part.strip() for part in raw.split(",") if part.strip())
+    unknown = [part for part in wanted if part not in ("parquet", "csv")]
+    if unknown or not wanted:
+        raise UsageError(f"--format must be parquet, csv or parquet,csv (got {raw!r})")
+    return wanted
+
+
+def _read_source(path: pathlib.Path) -> list[dict[str, Any]]:
+    with path.open(encoding="utf-8-sig", newline="") as handle:
+        sample = handle.readline()
+        handle.seek(0)
+        delimiter = ";" if sample.count(";") > sample.count(",") else ","
+        return list(csv.DictReader(handle, delimiter=delimiter))
+
+
 def cmd_export(args: argparse.Namespace) -> int:
     source = pathlib.Path(args.csv)
-    rows = list(csv.DictReader(source.open(encoding="utf-8-sig")))
+    rows = _read_source(source)
     if not rows:
         raise UsageError(f"no rows in {source}")
-    has_us = "bar_utc_us" in rows[0]
-    if not has_us and not args.tz:
-        raise UsageError("a source without bar_utc_us needs --tz (IANA zone of the local times)")
     calendar = None
     if args.calendar:
         calendar = Calendar.from_dict(json.loads(pathlib.Path(args.calendar).read_text(encoding="utf-8")))
 
-    job_id = new_job_id()
-    contracts = sorted({row["contract"] for row in rows})
-    dataset_id = new_dataset_id(rows[0]["instrument"], contracts)
-    out = pathlib.Path(args.out)
-    bars_dir = out / "bars"
-    bars_dir.mkdir(parents=True, exist_ok=True)
-
-    bars: list[Bar] = []
-    for row in rows:
-        stamp = (
-            int(row["bar_utc_us"])
-            if has_us
-            else _local_time_us(row.get("time") or row.get("timestamp"), args.tz)
-        )
-        bars.append(
-            Bar(
-                instrument=row["instrument"],
-                contract=row["contract"],
-                timeframe=row.get("timeframe") or args.timeframe,
-                timestamp_semantics=row.get("timestamp_semantics") or args.semantics,
-                bar_utc_us=stamp,
-                open=float(row["open"]),
-                high=float(row["high"]),
-                low=float(row["low"]),
-                close=float(row["close"]),
-                volume=int(float(row["volume"])),
-                is_partial=str(row.get("is_partial", "false")).lower() in ("1", "true", "yes"),
-                session=row.get("session") or None,
-                source=row.get("source") or "csv",
-                dataset_id=dataset_id,
-                export_job_id=job_id,
-            )
-        )
-
-    files: list[dict[str, Any]] = []
-    for contract in contracts:
-        subset = [b for b in bars if b.contract == contract]
-        facts = write_bars_parquet(bars_dir / f"{contract.replace(' ', '_')}.parquet", subset)
-        facts.update({"contract": contract, "timeframe": args.timeframe, "price_type": None})
-        files.append(facts)
-
-    if calendar is not None:
-        (out / "calendar.json").write_text(json.dumps(calendar.to_dict(), indent=2) + "\n", encoding="utf-8")
-
-    report = validate_dataset(out, calendar=calendar, tz=args.tz or "UTC")
-    (out / "quality_report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-
-    manifest = build_manifest(
-        export_job_id=job_id,
-        dataset_id=dataset_id,
-        source={
-            "kind": "csv",
-            "path": str(source),
-            "nt8_version": None,
-            "provider": None,
-            "timezone": args.tz or "UTC",
-            "source_hash": None,
-            "source_files": 1,
-        },
-        timestamp_semantics=args.semantics,
-        files=files,
-        counts={
-            "source_rows": len(rows),
-            "exported_rows": sum(f["rows"] for f in files),
-            "rejected_rows": 0,
-            "duplicate_rows": 0,
-        },
-        coverage={
-            "status": report["summary"]["status"],
-            "cells_total": report["summary"]["cells_total"],
-            "cells_pass": report["summary"]["cells_pass"],
-            "cells_fail": report["summary"]["cells_fail"],
-            "cells_unknown": report["summary"]["cells_unknown"],
-            "calendar": calendar.name if calendar else None,
-        },
-        quality_report="quality_report.json",
-        requested_period={"start": args.start, "end": args.end} if args.start and args.end else None,
+    request = ExportRequest(
+        source=source,
+        out=pathlib.Path(args.out),
+        tz=args.tz,
+        timeframe=args.timeframe,
+        semantics=args.semantics,
+        formats=_formats(args.format),
+        calendar=calendar,
+        start=args.start,
+        end=args.end,
+        resume=args.resume,
+        job_id=args.job_id,
+        dataset_id=args.dataset_id,
     )
-    write_manifest(out, manifest)
+    manifest = export_rows(rows, request)
+    report_path = pathlib.Path(args.out) / "quality_report.json"
+    report = json.loads(report_path.read_text(encoding="utf-8"))
     print(render_text(report))
-    print(f"\ndataset written to {out.resolve()}")
+    counts = manifest["counts"]
+    print(
+        f"\n{counts['exported_rows']} rows in {counts['partitions']} partitions "
+        f"({manifest['export_status']}), formats: {', '.join(manifest['request']['formats'])}"
+    )
+    print(f"dataset   {pathlib.Path(args.out).resolve()}")
+    print(f"dataset_id {manifest['dataset_id']}   job {manifest['export_job_id']}")
     return _status_exit(report["summary"]["status"])
 
 
-def _local_time_us(raw: str | None, tz: str | None) -> int:
-    import datetime as dt
-    from zoneinfo import ZoneInfo
+def cmd_continuous(args: argparse.Namespace) -> int:
+    manifest = build_continuous(
+        pathlib.Path(args.dataset),
+        pathlib.Path(args.out),
+        rule=args.rule,
+        roll_days=args.roll_days,
+        contracts_file=pathlib.Path(args.contracts) if args.contracts else None,
+        tz=args.tz,
+        timeframe=args.timeframe,
+    )
+    derived = manifest["derived"]
+    print(f"derived series  {manifest['dataset_id']}")
+    print(f"rule            {derived['rule']} (roll at {derived['roll_at']})")
+    print(f"contracts       {', '.join(derived['contracts'])}")
+    print(f"rows            {manifest['counts']['exported_rows']}")
+    for roll in derived["rolls"]:
+        print(f"  roll {roll['day']}  {roll['from']} -> {roll['to']}  ({roll['reason']})")
+    print(f"back-adjusted   {derived['back_adjusted']}")
+    print(f"\nwritten to {pathlib.Path(args.out).resolve()}")
+    return EXIT_OK
 
-    if not raw:
-        raise UsageError("row without bar_utc_us and without a time column")
-    if tz is None:
-        raise UsageError("--tz is required for local timestamps")
-    text = raw.strip().replace("T", " ")
-    for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y%m%d%H%M%S"):
-        try:
-            naive = dt.datetime.strptime(text, fmt)
-        except ValueError:
-            continue
-        return utc_us(naive.replace(tzinfo=ZoneInfo(tz)))
-    raise UsageError(f"unrecognised timestamp {raw!r}")
+
+def _address(server: Any) -> str:
+    host = server.server_address[0]
+    port = server.server_address[1]
+    return f"http://{host!s}:{port!s}"
 
 
 def cmd_serve(args: argparse.Namespace) -> int:
-    server, _thread = serve_in_background(pathlib.Path(args.root), args.host, args.port)
-    host, port = server.server_address[:2]
-    print(f"qril-connect API on http://{host}:{port}  (read-only, loopback)")
+    server, thread = serve_in_background(pathlib.Path(args.root), args.host, args.port)
+    print(f"qril-connect API on {_address(server)}  (read-only, loopback)")
     print("endpoints: /v1/health  /v1/datasets  /v1/quality/<name>  /v1/openapi.json")
     try:
-        _thread.join()
+        thread.join()
     except KeyboardInterrupt:
         server.shutdown()
     return EXIT_OK
+
+
+def cmd_mock(args: argparse.Namespace) -> int:
+    """Serve a synthetic dataset so an API client can be built without NinjaTrader."""
+    with tempfile.TemporaryDirectory(prefix="qrconnect-mock-") as tmp:
+        paths = build_demo(pathlib.Path(tmp))
+        for path in paths.values():
+            validate_dataset(path)
+        server, thread = serve_in_background(pathlib.Path(tmp), args.host, args.port)
+        print(f"mock server on {_address(server)}  (synthetic data, deleted on exit)")
+        print(f"datasets: {', '.join(sorted(paths))}")
+        try:
+            thread.join()
+        except KeyboardInterrupt:
+            server.shutdown()
+    return EXIT_OK
+
+
+def cmd_mcp(args: argparse.Namespace) -> int:
+    return serve_stdio(pathlib.Path(args.root))
+
+
+def cmd_manifest(args: argparse.Namespace) -> int:
+    problems = verify_manifest(pathlib.Path(args.dataset))
+    if not problems:
+        print("manifest OK: every recorded checksum matches")
+        return EXIT_OK
+    for problem in problems:
+        print(f"FAIL {problem}")
+    return EXIT_FAIL
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -242,6 +258,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_version = sub.add_parser("version", help="print version and schema version")
     p_version.set_defaults(func=cmd_version)
+
+    p_doctor = sub.add_parser("doctor", help="check this installation and state what is missing")
+    p_doctor.add_argument("--root", help="optional dataset root to check")
+    p_doctor.set_defaults(func=cmd_doctor)
 
     p_demo = sub.add_parser("demo", help="generate the synthetic demo dataset (no NinjaTrader needed)")
     p_demo.add_argument("--out", default="qril-connect-demo")
@@ -266,22 +286,45 @@ def build_parser() -> argparse.ArgumentParser:
     p_ver.add_argument("--json")
     p_ver.set_defaults(func=cmd_verify)
 
-    p_exp = sub.add_parser("export", help="export a canonical CSV to parquet, with manifest and report")
+    p_exp = sub.add_parser("export", help="export a canonical CSV to a partitioned dataset, with manifest")
     p_exp.add_argument("--csv", required=True)
     p_exp.add_argument("--out", required=True)
     p_exp.add_argument("--tz", help="zone of local timestamps in the source")
     p_exp.add_argument("--timeframe", default="1m")
     p_exp.add_argument("--semantics", default="close", choices=["open", "close"])
+    p_exp.add_argument("--format", default="parquet", help="parquet, csv, or parquet,csv")
     p_exp.add_argument("--calendar")
     p_exp.add_argument("--start", help="requested period start (YYYY-MM-DD): coverage is judged against it")
     p_exp.add_argument("--end", help="requested period end (YYYY-MM-DD)")
+    p_exp.add_argument("--resume", action="store_true", help="skip partitions already recorded in the checkpoint")
+    p_exp.add_argument("--job-id", help="override the derived export job id")
+    p_exp.add_argument("--dataset-id", help="override the derived dataset id")
     p_exp.set_defaults(func=cmd_export)
+
+    p_cont = sub.add_parser("continuous", help="derive a continuous series from a dataset (never back-adjusted)")
+    p_cont.add_argument("dataset")
+    p_cont.add_argument("--out", required=True)
+    p_cont.add_argument("--rule", default="volume", choices=list(ROLL_RULES))
+    p_cont.add_argument("--roll-days", type=int, default=5, help="calendar rule: sessions before expiry")
+    p_cont.add_argument("--contracts", help="contracts.json with {contract, expiry} for the calendar rule")
+    p_cont.add_argument("--tz", default="America/New_York")
+    p_cont.add_argument("--timeframe")
+    p_cont.set_defaults(func=cmd_continuous)
 
     p_serve = sub.add_parser("serve", help="read-only local API (loopback only)")
     p_serve.add_argument("root", help="directory containing datasets")
     p_serve.add_argument("--host", default="127.0.0.1")
     p_serve.add_argument("--port", type=int, default=8765)
     p_serve.set_defaults(func=cmd_serve)
+
+    p_mock = sub.add_parser("mock", help="serve synthetic data for API client development")
+    p_mock.add_argument("--host", default="127.0.0.1")
+    p_mock.add_argument("--port", type=int, default=0)
+    p_mock.set_defaults(func=cmd_mock)
+
+    p_mcp = sub.add_parser("mcp", help="read-only MCP server over stdio (for agents)")
+    p_mcp.add_argument("root", help="directory containing datasets")
+    p_mcp.set_defaults(func=cmd_mcp)
 
     p_man = sub.add_parser("manifest", help="recompute every checksum recorded in a manifest")
     p_man.add_argument("dataset")
@@ -290,21 +333,11 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def cmd_manifest(args: argparse.Namespace) -> int:
-    problems = verify_manifest(pathlib.Path(args.dataset))
-    if not problems:
-        print("manifest OK: every recorded checksum matches")
-        return EXIT_OK
-    for problem in problems:
-        print(f"FAIL {problem}")
-    return EXIT_FAIL
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     try:
-        return args.func(args)
+        return int(args.func(args))
     except UsageError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_USAGE
