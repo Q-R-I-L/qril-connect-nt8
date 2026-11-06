@@ -1,6 +1,6 @@
 # GitHub connection setup — QRIL Connect for NinjaTrader 8
 
-Status: prepared; connection verified, first push pending
+Status: connection verified, repository private, first push done (2026-11-06)
 Stand: 2026-11-06
 
 ## 1. Namespace
@@ -94,3 +94,31 @@ repository — a deploy key can never change settings.
 
 Nothing in this setup enables GitHub Actions, Pages, packages, or any paid or
 automatic publication.
+
+## 8. If git says "Repository not found" but SSH greets you
+
+This cost half a day once, so it is written down.
+
+Symptom: `ssh -T` answers `Hi <owner>/<repo>! You've successfully authenticated`
+— and every `ls-remote`, `fetch` or `push` answers `ERROR: Repository not found.`
+The remote, the key and the URL are all correct.
+
+Cause: **new organisations have deploy keys disabled by default.** GitHub's
+documentation: *"By default, new organizations are configured to disallow the
+creation of deploy keys in repositories"*, and disabling that policy *"will result
+in existing deploy keys being disabled in all repositories in the organization"*.
+A disabled key still authenticates — the SSH layer knows it — but the git service
+refuses access, and it refuses without disclosing whether the repository exists.
+
+Fix: Organisation → Settings → **Member privileges → Deploy keys → Enabled**. Then
+verify in the repository that the key still exists and still has write access; a
+key removed by the policy has to be added again.
+
+Two traps around this:
+
+- `ERROR: Repository not found` is **not** proof that a repository is missing.
+- `GET /repos/<owner>/<repo>` returning 404 is the correct answer for a **private**
+  repository, so it proves nothing either. The unambiguous check is the public web
+  page: `curl -o /dev/null -w '%{http_code}' https://github.com/<owner>/<repo>` —
+  404 while a known public repository answers 200 means private.
+
