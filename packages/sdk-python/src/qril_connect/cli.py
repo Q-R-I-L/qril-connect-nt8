@@ -56,6 +56,7 @@ from .releasebundle import render as render_release_bundle
 from .report import render_html
 from .rollover import render as render_rollover
 from .rollover import report as rollover_report
+from .snapshots import read_accounts_csv, read_positions_csv, write_accounts, write_positions
 from .source import iter_csv
 from .tick import export_ticks, validate_ticks
 from .verify import compare, load_reference_csv
@@ -572,6 +573,52 @@ def cmd_executions(args: argparse.Namespace) -> int:
     return _status_exit(summary["status"])
 
 
+def cmd_positions(args: argparse.Namespace) -> int:
+    """Import a broker position snapshot and write it as a dataset with manifest."""
+    source = pathlib.Path(args.csv)
+    rows = read_positions_csv(source, tz=args.tz)
+    report = write_positions(
+        pathlib.Path(args.out), rows, source_path=source, tz=args.tz, job_id=args.job_id
+    )
+    summary = report["summary"]
+    print(f"dataset   {pathlib.Path(args.out).resolve()}")
+    print(f"dataset_id {report['dataset_id']}   job {report['import_job_id']}")
+    print(f"status    {summary['status']}   completeness {summary['completeness']}")
+    print(
+        f"positions {summary['positions']} written, {summary['duplicates_collapsed']} duplicates collapsed, "
+        f"{summary['conflicts']} conflicting, {summary['invalid_rows']} refused"
+    )
+    print(f"accounts  {summary['accounts']}")
+    if report["findings"]:
+        print()
+        for finding in report["findings"]:
+            print(f"{finding['code']:<30} {finding['severity']:<6} {finding['detail']}")
+    return _status_exit(summary["status"])
+
+
+def cmd_accounts(args: argparse.Namespace) -> int:
+    """Import broker account snapshots and write them as a dataset with manifest."""
+    source = pathlib.Path(args.csv)
+    rows = read_accounts_csv(source, tz=args.tz)
+    report = write_accounts(
+        pathlib.Path(args.out), rows, source_path=source, tz=args.tz, job_id=args.job_id
+    )
+    summary = report["summary"]
+    print(f"dataset   {pathlib.Path(args.out).resolve()}")
+    print(f"dataset_id {report['dataset_id']}   job {report['import_job_id']}")
+    print(f"status    {summary['status']}   completeness {summary['completeness']}")
+    print(
+        f"snapshots {summary['snapshots']} written, {summary['duplicates_collapsed']} duplicates collapsed, "
+        f"{summary['conflicts']} conflicting, {summary['invalid_rows']} refused"
+    )
+    print(f"accounts  {summary['accounts']}")
+    if report["findings"]:
+        print()
+        for finding in report["findings"]:
+            print(f"{finding['code']:<30} {finding['severity']:<6} {finding['detail']}")
+    return _status_exit(summary["status"])
+
+
 def cmd_roll_plan(args: argparse.Namespace) -> int:
     """Show what the roll rule decides, before a derived series is written."""
     plan = roll_plan(
@@ -944,6 +991,34 @@ def build_parser() -> argparse.ArgumentParser:
         help="write native fills only, without the derived round-trip series",
     )
     p_exec.set_defaults(func=cmd_executions)
+
+    p_pos = sub.add_parser(
+        "positions",
+        help="import a broker position snapshot (CSV) as a dataset, with manifest and report",
+    )
+    p_pos.add_argument("--csv", required=True, help="position snapshot CSV as the broker or NT8 reports it")
+    p_pos.add_argument("--out", required=True, help="dataset directory to write")
+    p_pos.add_argument(
+        "--tz",
+        default=None,
+        help="zone for timestamps that carry no offset; without it such a row is refused, never guessed",
+    )
+    p_pos.add_argument("--job-id", default=None, help="import job id recorded in the manifest")
+    p_pos.set_defaults(func=cmd_positions)
+
+    p_acc = sub.add_parser(
+        "accounts",
+        help="import broker account snapshots (CSV) as a dataset, with manifest and report",
+    )
+    p_acc.add_argument("--csv", required=True, help="account snapshot CSV as the broker or NT8 reports it")
+    p_acc.add_argument("--out", required=True, help="dataset directory to write")
+    p_acc.add_argument(
+        "--tz",
+        default=None,
+        help="zone for timestamps that carry no offset; without it such a row is refused, never guessed",
+    )
+    p_acc.add_argument("--job-id", default=None, help="import job id recorded in the manifest")
+    p_acc.set_defaults(func=cmd_accounts)
 
     p_rec = sub.add_parser(
         "reconcile",

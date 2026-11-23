@@ -16,7 +16,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 SCHEMA_VERSION = "1.0.0"
-RULESET_VERSION = "1.1.0"
+RULESET_VERSION = "1.2.0"
 TOOL_NAME = "qril-connect"
 TOOL_VERSION = "0.1.0.dev0"
 

@@ -252,6 +252,76 @@ RULES: dict[str, Rule] = {
         "Two statement rows share the same key. One of them is not a fill, or the statement is not "
         "de-duplicated; either way it cannot be matched one-to-one.",
     ),
+    "SNAPSHOT_ROW_REJECTED": Rule(
+        "SNAPSHOT_ROW_REJECTED",
+        ERROR,
+        "Snapshot row refused",
+        "A position or account row lacks a field its schema requires. It is counted and named "
+        "instead of written, because a required field has no honest placeholder — and because a "
+        "position that quietly vanishes from an export is more dangerous than a refused export.",
+        since="1.2.0",
+    ),
+    "SNAPSHOT_IN_FUTURE": Rule(
+        "SNAPSHOT_IN_FUTURE",
+        ERROR,
+        "Snapshot timestamped in the future",
+        "The moment the snapshot claims to describe lies more than five minutes ahead. That is a "
+        "wrong zone or a clock skew — either way the timestamp is not the moment it names.",
+        since="1.2.0",
+    ),
+    "SNAPSHOT_DUPLICATE": Rule(
+        "SNAPSHOT_DUPLICATE",
+        ERROR,
+        "Two account snapshots for one moment",
+        "Account rows share `(account_id, as_of_utc_us)`. Identical rows are collapsed and counted; "
+        "rows that disagree mean one of them is not a snapshot of that moment, and the surviving "
+        "one is a choice rather than a fact.",
+        since="1.2.0",
+    ),
+    "POSITION_DUPLICATE_SNAPSHOT": Rule(
+        "POSITION_DUPLICATE_SNAPSHOT",
+        ERROR,
+        "Two position snapshots for one moment",
+        "Position rows share `(account_id, contract, as_of_utc_us)`. Collapsing them changes the "
+        "position count only if they were identical; if they disagree, the export keeps one and "
+        "loses the other, which must be seen rather than resolved silently.",
+        since="1.2.0",
+    ),
+    "POSITION_SIGN_CONFLICT": Rule(
+        "POSITION_SIGN_CONFLICT",
+        ERROR,
+        "Reported direction contradicts the sign",
+        "`market_position` says long while the quantity is negative, or the other way round. The "
+        "schema keeps both fields on purpose: a disagreement between a sign and a flag is a defect "
+        "worth stopping for, not something a reader should resolve by preferring one.",
+        since="1.2.0",
+    ),
+    "POSITION_FLAT_WITH_PRICE": Rule(
+        "POSITION_FLAT_WITH_PRICE",
+        WARN,
+        "Flat position carries a price",
+        "A flat position (quantity 0) still reports an average price. The schema wants null there, "
+        "so the source is quoting a stale average; any P&L computed from it starts from a price "
+        "that is no longer held.",
+        since="1.2.0",
+    ),
+    "ACCOUNT_VALUES_EMPTY": Rule(
+        "ACCOUNT_VALUES_EMPTY",
+        WARN,
+        "No account measure in the snapshot",
+        "The row names an account and a moment but carries none of the known measures. Nothing "
+        "failed, but there is nothing to judge: the verdict is UNKNOWN rather than PASS.",
+        since="1.2.0",
+    ),
+    "ACCOUNT_MODE_UNKNOWN": Rule(
+        "ACCOUNT_MODE_UNKNOWN",
+        INFO,
+        "Simulation or live not reported",
+        "The source does not state whether the account is simulated. The record says null and the "
+        "consumer must treat it as live — the safe direction, because a simulation misread as live "
+        "only causes caution, while the reverse causes real orders.",
+        since="1.2.0",
+    ),
 }
 
 

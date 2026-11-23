@@ -33,6 +33,10 @@ Last reviewed: 2026-11-23, for `0.1.0.dev0`.
   no DataVault import API in this release. `qrconnect pair` refuses rather than guessing a handshake.
 - **Reconciliation reads statements as CSV, not as PDF.** A broker that only offers a PDF statement
   needs the CSV export or a converted copy; the tool does not guess at a layout it cannot parse.
+- **Positions and accounts are imports, not a sync.** `qrconnect positions` / `accounts` write what a
+  CSV snapshot says at one moment. There is no live pull from NT8, no subscription, and
+  `completeness` stays `unverified`: the file cannot prove that every open position is in it — only
+  the broker can. A `PASS` here means the rows are internally consistent, not that the set is complete.
 - **No cloud, no registration, no telemetry.** The tool makes no network call.
 - **The job queue has no scheduler and no write API.** `qrconnect jobs run` is the only worker: there
   is no cron-like schedule, no `POST /v1/jobs`, no cancel over HTTP, and one worker per state
