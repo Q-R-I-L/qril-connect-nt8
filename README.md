@@ -49,6 +49,7 @@ finds exactly those three and no others.
 | `qrconnect verify DIR --reference NT8.csv` | compare against an independent NinjaTrader export |
 | `qrconnect roll-plan DIR [--rule volume\|calendar]` | which contract is active when, the roll day and its evidence — writes nothing |
 | `qrconnect continuous DIR --out DIR2 --rule volume\|calendar` | derived continuous series, never back-adjusted |
+| `qrconnect rollover --dataset DIR [--max-gap-points N]` | the seams of a continuous series: declared rolls checked against the files, volumes on both sides, unadjusted gap |
 | `qrconnect executions --csv SRC --out DIR [--tz ZONE]` | import fills, collapse duplicates, write native records to `executions/` and FIFO round-trips to `trades/` (one dataset, two trees) |
 | `qrconnect reconcile --dataset DIR --statement CSV [--key COLS] [--report FILE]` | compare the fills with the broker's statement: matched, differing, missing on either side — a report, never a repair |
 | `qrconnect jobs submit --csv SRC --out DIR --tz ZONE [--kind tick]` | validate the request and put it in the queue; nothing is exported yet |

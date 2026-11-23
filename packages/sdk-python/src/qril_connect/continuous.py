@@ -118,6 +118,10 @@ def _roll_by_volume(
                     "day": day.isoformat(),
                     "from": active,
                     "to": best,
+                    # The volumes that decided the roll are part of the record: a later report can
+                    # then say whether the roll went into thin volume without re-reading the source.
+                    "volume_from": contract_day_volume[active].get(day, 0),
+                    "volume_to": contract_day_volume[best][day],
                     "reason": (
                         f"volume: {best} {contract_day_volume[best][day]} > "
                         f"{active} {contract_day_volume[active].get(day, 0)}"
@@ -163,6 +167,8 @@ def _roll_by_calendar(
                 "day": roll_day.isoformat(),
                 "from": current,
                 "to": following,
+                "volume_from": contract_day_volume[current].get(roll_day, 0),
+                "volume_to": contract_day_volume[following].get(roll_day, 0),
                 "reason": (
                     f"calendar: {roll_days} session(s) before expiry {expiry.isoformat()}"
                     f" ({timezone})"

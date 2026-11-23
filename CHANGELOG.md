@@ -34,6 +34,23 @@ entries under *Unreleased* are on `main` but not published.
   installed wheel in a clean venv (demo 4 s, `validate demo/clean` → PASS, exit 0).
 - Publication to PyPI remains gated (Rule 8); the artefact and the install path are verified, the
   upload is not performed.
+### Added — the rollover report: the seam of a continuous series (WP-13, second half)
+
+- **`qrconnect rollover --dataset DIR [--max-gap-points N] [--report FILE]`** reads the rolls
+  `continuous` recorded and checks them against the partitions. A declared roll whose day or
+  contract the files do not show, two contracts covering one day, and a series with several
+  contracts but no declared roll are **failures** — the manifest is derived data too.
+- **The seam is printed, not adjusted away.** Every roll lists from/to, the volumes on both sides
+  and the unadjusted price gap in points and per cent: this series is never back-adjusted, so the
+  gap is the data, and naming it is what makes the claim checkable.
+- **A calendar roll into less volume is `UNKNOWN`, not silence** (`ROLL_INTO_THIN_VOLUME`): the rule
+  is "N sessions before expiry", so it is not a defect, but the days after the roll are thinner than
+  the series suggests.
+- `continuous` now records the volumes that decided each roll in the manifest, so the report does
+  not have to re-read the source dataset to explain a seam.
+- 8 tests. Suite 271 → 279. End-to-end on the demo dataset: 44 days, 2 contracts, one roll on
+  2026-09-09, gap +9.00 points, exit 0.
+
 ### Added — the release bundle: installer, uninstaller, NinjaScript sources (WP-09, second half)
 
 - **`qrconnect release-bundle --out DIR [--wheel W] [--commit SHA]`** builds

@@ -78,6 +78,11 @@ tool says which part of the data it could not judge; and no README claim lacks a
       metadata, redacted paths and a token scan that refuses to write if the scan finds a hit
       (`wp/wp-09-support-bundle`)
 - [ ] Installer, NinjaScript import archive, uninstall (WP-09, second half)
+      open.
+- [x] Rollover report (WP-13, second half): `qrconnect rollover` checks the declared rolls against
+      the files (double-covered days, manifest drift), prints each seam with both volumes and the
+      unadjusted gap, and flags a calendar roll into thin volume. The GUI half is part of WP-14.
+- [ ] Installer, NinjaScript import archive, uninstall, diagnostics (WP-09)
 - [ ] Installer-free path for the data core, bundled as one executable (`apps/local-agent`)
 - [ ] Decision on the `.ncd` reader, with the licensing question answered in writing first
 
