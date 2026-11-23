@@ -190,11 +190,24 @@ namespace QrilConnector.Core
             return e > p ? json.Substring(p, e - p) : string.Empty;
         }
 
+        /// <summary>Obergrenze der je Instrument einzeln gemeldeten Zeilen.</summary>
+        /// <remarks>
+        /// Der Block reist in <c>hello</c>/<c>heartbeat</c> mit und faellt damit unter
+        /// <see cref="Protocol.MaxFrameBytes"/> (262 144 B). Gemessen: 1 605
+        /// Instrumente = <b>287 525 B</b> — jeder Sitzungsaufbau brach in
+        /// <c>Frame.ToJson()</c> ab, das Geraet kam in eine 2,5-s-Reconnect-Schleife
+        /// (1 450 Sitzungen/h). Die Einzelzeilen sind Diagnose, nicht Buchhaltung:
+        /// die Summen bleiben vollstaendig, die aktivsten 200 Instrumente werden
+        /// genannt, der Rest als Zahl.
+        /// </remarks>
+        private const int MaxInstrumente = 200;
+
         public JsonObject ToJson()
         {
             var arten = new JsonObject();
             var instrumente = new JsonObject();
             long gesendet = 0, erfasst = 0, verworfen = 0, bestaetigt = 0;
+            int gesamt;
             lock (_sync)
             {
                 foreach (KeyValuePair<string, Zaehler> kv in _arten)
@@ -205,8 +218,14 @@ namespace QrilConnector.Core
                     verworfen += kv.Value.Verworfen;
                     bestaetigt += kv.Value.Bestaetigt;
                 }
-                foreach (KeyValuePair<string, Zaehler> kv in _instrumente)
-                    instrumente[kv.Key] = Eintrag(kv.Value);
+                //: Gedeckelt und nach Aktivitaet sortiert: die Zeilen sind Diagnose,
+                //: und ein Frame ueber MaxFrameBytes ist kein gueltiger Frame. Die
+                //: Auswahl ist damit deterministisch (Aktivitaet, dann Reihenfolge).
+                var sortiert = new List<KeyValuePair<string, Zaehler>>(_instrumente);
+                sortiert.Sort((a, b) => Aktivitaet(b.Value).CompareTo(Aktivitaet(a.Value)));
+                gesamt = sortiert.Count;
+                for (int i = 0; i < sortiert.Count && i < MaxInstrumente; i++)
+                    instrumente[sortiert[i].Key] = Eintrag(sortiert[i].Value);
                 verworfen += _verworfenOhneArt;
             }
             return new JsonObject
@@ -215,6 +234,8 @@ namespace QrilConnector.Core
                 ["seit"] = Protocol.Time(StartUtc),
                 ["arten"] = arten,
                 ["instrumente"] = instrumente,
+                ["instrumente_gesamt"] = gesamt,
+                ["instrumente_weitere"] = Math.Max(0, gesamt - MaxInstrumente),
                 ["summe"] = new JsonObject
                 {
                     ["erfasst"] = erfasst,
@@ -225,6 +246,9 @@ namespace QrilConnector.Core
                 }
             };
         }
+
+        private static long Aktivitaet(Zaehler z) =>
+            z.Erfasst + z.Gesendet + z.Verworfen + z.Gepuffert;
 
         private static JsonObject Eintrag(Zaehler z) => new JsonObject
         {

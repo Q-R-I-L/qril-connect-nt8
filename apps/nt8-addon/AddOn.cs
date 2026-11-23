@@ -65,6 +65,13 @@ namespace QrilConnector.Nt8
             new Dictionary<string, Dictionary<string, decimal>>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, DateTime> _kontoPublish =
             new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
+        //: Zuletzt gesehener Verbindungszustand je Konto. Ein Wechsel (z. B.
+        //: ``Connected`` nach einem Reconnect) ist ein NEUER autoritativer
+        //: Stand und wird sofort gemeldet — nicht erst, wenn NT8 zufaellig das
+        //: naechste AccountItem feuert. Ohne diesen Anlass blieb der Kasten
+        //: nach Pairing/Reconnect leer.
+        private readonly Dictionary<string, string> _kontoStatus =
+            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         private readonly object _kontoLock = new object();
         public const string ConfigPath = @"C:\qril\connector.json";
 
@@ -565,9 +572,17 @@ namespace QrilConnector.Nt8
                     _kontoItems[konto] = items;
                 }
                 items[item] = wert;
+                // Zustandswechsel = Initial-Snapshot: beim Binden/Reconnect wird
+                // der vorhandene Kasten EINMAL sofort gemeldet (die Drossel unten
+                // gilt nur fuer Folgeitems). ``status`` geht unveraendert mit;
+                // die Gegenstelle entscheidet, ob sie den Stand bestaetigt.
+                string vorher;
+                bool statusWechsel = !_kontoStatus.TryGetValue(konto, out vorher)
+                                     || !string.Equals(vorher, status, StringComparison.OrdinalIgnoreCase);
+                if (statusWechsel) _kontoStatus[konto] = status ?? string.Empty;
                 DateTime letzte;
                 _kontoPublish.TryGetValue(konto, out letzte);
-                senden = (DateTime.UtcNow - letzte).TotalMilliseconds >= 1000;
+                senden = statusWechsel || (DateTime.UtcNow - letzte).TotalMilliseconds >= 1000;
                 if (senden)
                 {
                     _kontoPublish[konto] = DateTime.UtcNow;

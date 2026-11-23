@@ -655,6 +655,57 @@ namespace QrilConnector.SelfTest
             Check("veraltete Frames ohne Art in der Summe",
                   z.ToJson()["summe"]!["verworfen"]!.GetValue<long>() == 6426);
 
+            // Deckel gegen uebergrosse Frames (Befund 19.11.2026: 1 605 Instrumente
+            // = 287 525 B, jeder Sitzungsaufbau brach in Frame.ToJson() ab und das
+            // Geraet lief in eine Reconnect-Schleife). Die Einzelzeilen sind
+            // Diagnose, die Summen sind Buchhaltung.
+            var viele = new Integritaet();
+            for (int i = 0; i < 2000; i++)
+                viele.ErfasstUndGepuffert("trade", "Globex:INST " + i.ToString("D4"), true);
+            JsonObject voll = viele.ToJson();
+            Check("Instrumentenzeilen gedeckelt", voll["instrumente"]!.AsObject().Count == 200);
+            Check("Summe bleibt trotz Deckel vollstaendig",
+                  voll["summe"]!["erfasst"]!.GetValue<long>() == 2000);
+            Check("Rest wird als Zahl genannt",
+                  voll["instrumente_gesamt"]!.GetValue<int>() == 2000 &&
+                  voll["instrumente_weitere"]!.GetValue<int>() == 1800);
+
+            var helloBody = new JsonObject
+            {
+                ["device_id"] = "dev_test",
+                ["integritaet"] = voll,
+                ["instrumente"] = new JsonArray("Globex:NQ 12-26")
+            };
+            string hello = new Frame(Protocol.Hello, helloBody, deviceId: "dev_test").ToJson();
+            int helloBytes = System.Text.Encoding.UTF8.GetByteCount(hello);
+            Check("hello mit 2 000 Instrumenten bleibt unter MaxFrameBytes",
+                  helloBytes <= Protocol.MaxFrameBytes);
+
+            // Ohne Deckel waere genau dieser Frame zu gross — der Nachweis, dass der
+            // Deckel die Ursache trifft und nicht nur die Zeilenzahl. Nachgebaut mit
+            // der Zeilenform, die der Zaehler vor dem Deckel geschrieben hat.
+            var ungedeckelt = new JsonObject();
+            for (int i = 0; i < 2000; i++)
+            {
+                ungedeckelt["Globex:INST " + i.ToString("D4")] = new JsonObject
+                {
+                    ["erfasst"] = 1, ["gepuffert"] = 1, ["gesendet"] = 0,
+                    ["bestaetigt"] = 0, ["verworfen"] = 0, ["verworfen_voll"] = 0,
+                    ["verworfen_veraltet"] = 0, ["letzte_seq_bestaetigt"] = 0
+                };
+            }
+            var rohBody = new JsonObject { ["device_id"] = "dev_test", ["integritaet"] = new JsonObject { ["instrumente"] = ungedeckelt } };
+            bool zuGross = false;
+            try
+            {
+                new Frame(Protocol.Hello, rohBody).ToJson();
+            }
+            catch (InvalidOperationException)
+            {
+                zuGross = true;
+            }
+            Check("ungedeckelter Block sprengt MaxFrameBytes", zuGross);
+
             // Am echten Client: Publizieren zaehlt, ohne dass gesendet wurde.
             string dir = Path.Combine(Path.GetTempPath(), "qril_integ_" + Guid.NewGuid().ToString("N"));
             var opt = new ConnectorOptions
