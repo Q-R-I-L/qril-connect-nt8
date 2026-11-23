@@ -14,6 +14,11 @@ with a server, and says plainly where the other half is missing:
 - **No transport.** There is no endpoint contract yet, so `pair` refuses instead of inventing a
   handshake. A test proves that the commands which should not touch the network do not — by
   replacing the socket layer, not by reading the code.
+- **Membership is the gate.** The QRIL connection exists for registered qril.io members: a pairing
+  record without an account is not created, an endpoint that is not qril.io (or a subdomain) is
+  refused, and `prepare` — the step that turns a dataset into something the DataVault would accept —
+  requires an active member pairing. The tool cannot verify a membership offline; it refuses to
+  pretend it did, and reports the state as *unverified until the QRIL API answers*.
 - **Staging instead of uploading.** `prepare` writes what a DataVault import would need: the
   dataset's identity, its files with checksums, and a manifest excerpt — metadata only unless the
   operator asks for the data. Nothing is sent, and the README it writes says so in the first line.
@@ -37,6 +42,12 @@ from .model import SCHEMA_VERSION, TOOL_VERSION, UsageError
 PAIRING_FILE = "pairing.json"
 STATE_ENV = "QRCONNECT_STATE"
 SCOPES = ("datasets:read",)
+# One federation target: pairing is a qril.io membership feature, not a generic remote.
+ALLOWED_HOST = "qril.io"
+MEMBER_ONLY = (
+    "the QRIL connection is available to registered qril.io members only; "
+    "an account and a token issued by qril.io are required"
+)
 # A pairing that never expires is a credential nobody rotates. 90 days, renewable by pairing again.
 DEFAULT_TTL_DAYS = 90
 
@@ -66,16 +77,28 @@ def _now() -> dt.datetime:
     return dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
 
 
-def _check_endpoint(endpoint: str) -> str:
+def _check_endpoint(endpoint: str, *, dev: bool = False) -> tuple[str, str]:
+    """Return (endpoint, endpoint_kind). Only qril.io, or loopback for development."""
+    from urllib.parse import urlparse
+
     value = endpoint.strip().rstrip("/")
     if not value:
         raise UsageError("an endpoint is required")
-    if not value.startswith(("https://", "http://127.0.0.1")):
+    parsed = urlparse(value)
+    host = (parsed.hostname or "").lower()
+    if parsed.scheme == "http" and host in ("127.0.0.1", "localhost") and dev:
+        return value, "local-dev"
+    if parsed.scheme != "https":
         # A pairing token over plain HTTP to a remote host is a credential on the wire.
         raise UsageError(
-            f"refusing {value!r}: pairing needs https:// (plain http is accepted only on 127.0.0.1)"
+            f"refusing {value!r}: pairing needs https:// (http is accepted only on loopback with --dev)"
         )
-    return value
+    if not (host == ALLOWED_HOST or host.endswith("." + ALLOWED_HOST)):
+        raise UsageError(
+            f"refusing {value!r}: the QRIL connection talks to {ALLOWED_HOST} only. "
+            + MEMBER_ONLY
+        )
+    return value, "qril.io"
 
 
 def read_token_file(path: pathlib.Path) -> str:
@@ -93,12 +116,17 @@ def adopt(
     *,
     endpoint: str,
     token: str,
+    account_id: str,
     scopes: tuple[str, ...] = ("datasets:read",),
     ttl_days: int = DEFAULT_TTL_DAYS,
+    dev: bool = False,
     state: pathlib.Path | None = None,
 ) -> dict[str, Any]:
-    """Store an out-of-band token. Explicit, scoped, expiring — and not an upload."""
-    endpoint = _check_endpoint(endpoint)
+    """Store an out-of-band token for a registered member. Scoped, expiring, not an upload."""
+    account = account_id.strip()
+    if len(account) < 3 or any(character.isspace() for character in account):
+        raise UsageError("an account id is required: pairing is a qril.io membership feature")
+    endpoint, endpoint_kind = _check_endpoint(endpoint, dev=dev)
     unknown = [scope for scope in scopes if scope not in SCOPES]
     if unknown:
         raise UsageError(
@@ -116,6 +144,9 @@ def adopt(
         "schema_version": SCHEMA_VERSION,
         "pairing_format": 1,
         "endpoint": endpoint,
+        "endpoint_kind": endpoint_kind,
+        "account_id": account,
+        "membership": "local-dev" if endpoint_kind == "local-dev" else "unverified",
         "device_id": f"dev-{hashlib.sha256(os.urandom(16)).hexdigest()[:12]}",
         "scopes": sorted(set(scopes)),
         "token": token,
@@ -183,6 +214,9 @@ def status(*, state: pathlib.Path | None = None) -> dict[str, Any]:
         "state_dir": str(path.parent),
         "path": str(path),
         "endpoint": record.get("endpoint"),
+        "endpoint_kind": record.get("endpoint_kind"),
+        "account_id": record.get("account_id"),
+        "membership": record.get("membership") or "unverified",
         "device_id": record.get("device_id"),
         "scopes": record.get("scopes"),
         "token_fingerprint": record.get("token_fingerprint"),
@@ -208,6 +242,27 @@ def revoke(*, state: pathlib.Path | None = None) -> dict[str, Any]:
         "issued, revoke it in the QRIL account as well."
     )
     return result
+
+
+def require_member(
+    *, state: pathlib.Path | None = None, purpose: str = "the QRIL DataVault"
+) -> dict[str, Any]:
+    """Refuse unless an active, non-development pairing exists. The local membership gate."""
+    record = status(state=state)
+    if not record.get("paired"):
+        problem = record.get("problem")
+        raise UsageError(
+            f"{MEMBER_ONLY}. For {purpose} nothing can be staged without an active pairing"
+            + (f" ({problem})" if problem else "")
+            + " — run `qrconnect pair adopt --endpoint https://api.qril.io --account ID "
+            "--token-file FILE`."
+        )
+    if record.get("membership") == "local-dev":
+        raise UsageError(
+            f"{purpose} requires a member pairing; this record points at a local development "
+            "endpoint and cannot be used for it."
+        )
+    return record
 
 
 # ── staging for a DataVault import ───────────────────────────────────────────
@@ -240,8 +295,10 @@ def prepare(
     out: pathlib.Path,
     *,
     include_data: bool = False,
+    state: pathlib.Path | None = None,
 ) -> dict[str, Any]:
-    """Write the staging directory. Metadata only unless `include_data`; never a network call."""
+    """Stage a dataset for the QRIL DataVault. Members only; metadata unless `include_data`."""
+    pairing = require_member(state=state)
     dataset = pathlib.Path(dataset)
     out = pathlib.Path(out)
     manifest_path = dataset / "manifest.json"
@@ -291,6 +348,8 @@ def prepare(
         "quality_report": (dataset / "quality_report.json").exists(),
         "data_included": include_data,
         "intended_for": "QRIL DataVault (import contract not fixed in this release)",
+        "account_id": pairing.get("account_id"),
+        "membership": pairing.get("membership"),
         "sent": False,
     }
 
@@ -333,6 +392,14 @@ def render_status(status_record: dict[str, Any]) -> list[str]:
         lines.append(f"transport {status_record['transport']}")
         return lines
     lines.append(f"endpoint  {status_record['endpoint']}")
+    lines.append(f"account   {status_record.get('account_id') or '—'}")
+    membership = status_record.get("membership") or "unverified"
+    if membership == "local-dev":
+        lines.append("member    local development pairing — not usable for the DataVault")
+    elif membership == "unverified":
+        lines.append("member    unverified until the QRIL API answers (no transport in this release)")
+    else:
+        lines.append(f"member    {membership}")
     lines.append(f"device    {status_record['device_id']}")
     lines.append(f"scopes    {', '.join(status_record.get('scopes') or [])}")
     lines.append(f"token     sha256:{status_record.get('token_fingerprint')} (value not printed)")

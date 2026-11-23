@@ -26,10 +26,12 @@ This project touches three things that need care:
 
 ## The optional QRIL connection
 
-Off by default. A fresh install holds no endpoint and no token, and no command contacts a QRIL
-installation. `qrconnect pair adopt` stores a token supplied out of band in the user state directory
-(mode 600) with an expiry and scopes from an allowlist that contains `datasets:read` only — a token
-that could move money cannot be stored here. `pair status` prints a fingerprint, never the value.
+Off by default, and members only. A fresh install holds no endpoint and no token, and no command
+contacts a QRIL installation. `qrconnect pair adopt` requires a registered account id, accepts only
+`qril.io` (or a subdomain) over https, and stores the token supplied out of band in the user state
+directory (mode 600) with an expiry and scopes from an allowlist that contains `datasets:read` only —
+a token that could move money cannot be stored here. `qril-prepare` refuses without an active member
+pairing, so the DataVault path cannot be used by an unpaired installation. `pair status` prints a fingerprint, never the value.
 `pair revoke` deletes the record without a network and states that the server was not notified.
 Uploading is a separate act (`qril-prepare` writes a staging directory and sends nothing).
 

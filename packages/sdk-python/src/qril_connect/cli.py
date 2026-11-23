@@ -540,8 +540,10 @@ def cmd_pair(args: argparse.Namespace) -> int:
         record = qril_adopt(
             endpoint=args.endpoint,
             token=token,
+            account_id=args.account,
             scopes=tuple(args.scope or ["datasets:read"]),
             ttl_days=args.ttl_days,
+            dev=args.dev,
             state=pathlib.Path(args.state) if args.state else None,
         )
         for line in render_pairing(record):
@@ -557,9 +559,12 @@ def cmd_pair(args: argparse.Namespace) -> int:
 
 
 def cmd_qril_prepare(args: argparse.Namespace) -> int:
-    """Stage one dataset for a DataVault import: metadata and checksums, no upload."""
+    """Stage one dataset for the DataVault. Registered members only; no upload."""
     summary = qril_prepare(
-        pathlib.Path(args.dataset), pathlib.Path(args.out), include_data=args.include_data
+        pathlib.Path(args.dataset),
+        pathlib.Path(args.out),
+        include_data=args.include_data,
+        state=pathlib.Path(args.state) if args.state else None,
     )
     for line in render_prepare(summary):
         print(line)
@@ -779,8 +784,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_ps = pair_sub.add_parser("status", help="print the pairing state; a fingerprint, never the token")
     p_ps.add_argument("--state", help="state directory holding pairing.json (default: user state)")
     p_pa = pair_sub.add_parser("adopt", help="store a token obtained out of band, scoped and expiring")
-    p_pa.add_argument("--endpoint", required=True, help="https:// endpoint of the QRIL installation")
+    p_pa.add_argument("--endpoint", required=True, help="https://api.qril.io (qril.io and subdomains only)")
+    p_pa.add_argument("--account", required=True, help="the registered qril.io account id")
     p_pa.add_argument("--token-file", required=True, help="file holding the token (mode 600 recommended)")
+    p_pa.add_argument("--dev", action="store_true", help="allow loopback http for local development")
     p_pa.add_argument(
         "--scope",
         action="append",
@@ -799,6 +806,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_qp.add_argument("--dataset", required=True, help="dataset written by this tool")
     p_qp.add_argument("--out", required=True, help="staging directory (must be empty or absent)")
     p_qp.add_argument("--include-data", action="store_true", help="copy the partitions, verifying checksums")
+    p_qp.add_argument("--state", help="state directory holding pairing.json (default: user state)")
     p_qp.set_defaults(func=cmd_qril_prepare)
 
     p_ro = sub.add_parser(

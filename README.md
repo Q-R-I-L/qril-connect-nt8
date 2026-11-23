@@ -57,7 +57,7 @@ finds exactly those three and no others.
 | `qrconnect doctor` | what this installation can and cannot do |
 | `qrconnect support-bundle --out FILE [--root DIR] [--state DIR]` | one ZIP for a bug report: doctor output, dataset/job metadata, **redacted** paths and token, no data rows |
 | `qrconnect release-bundle --out DIR [--wheel W] [--commit SHA]` | the download: wheel, per-user install/uninstall scripts, NinjaScript sources, `SHA256SUMS`, manifest — reproducible |
-| `qrconnect pair status \| adopt --endpoint URL --token-file FILE \| revoke` | the optional QRIL connection: off by default, a scoped expiring record, revocation that works offline; the exchange itself is not implemented |
+| `qrconnect pair status \| adopt --endpoint https://api.qril.io --account ID --token-file FILE \| revoke` | the optional QRIL connection for registered qril.io members: off by default, scoped, expiring, revocable offline; the exchange itself is not implemented |
 | `qrconnect qril-prepare --dataset DIR --out DIR [--include-data]` | stage one dataset for a QRIL DataVault import: identity, checksums, manifest excerpt — nothing is sent |
 
 The intended 0.1 workflow, since the add-on is not here yet:
