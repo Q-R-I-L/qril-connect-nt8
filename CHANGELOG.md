@@ -6,6 +6,22 @@ entries under *Unreleased* are on `main` but not published.
 
 ## [Unreleased]
 
+### Added — support bundle (WP-09, first half): a diagnostic file that cannot leak
+
+- **`qrconnect support-bundle --out FILE [--root DIR] [--state DIR] [--token-file F]`** writes one ZIP
+  with `doctor.txt`, dataset metadata (names, counts, statuses — **not one row of market data**), job
+  metadata reduced to basenames, and `redactions.json` saying what was replaced and how often. It is
+  the file a user is asked to attach to a public issue, which makes it the file that must not carry a
+  token, a home directory or a Windows profile path.
+- **The scan runs on the bytes, not on the intention.** Every member is searched for the token value
+  after redaction; a hit raises `RedactionError` and nothing is written. The end-to-end test hides a
+  token inside a *dataset name*, so the redaction is proven against real content and not against a
+  value that occurs nowhere.
+- **The bundle is reproducible**: no timestamp, fixed ZIP entry dates, a sha256 per member in
+  `bundle.json` — two bundles of one installation are byte-identical, so "changed" means the state
+  changed rather than the file being regenerated.
+- 11 tests. Suite 217 → 228.
+
 ### Added — source depth before an export (WP-00)
 
 - **`qrconnect depth --csv SRC [--tz ZONE] [--start D] [--end D] [--json FILE]`** answers "what do I

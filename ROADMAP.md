@@ -63,10 +63,13 @@ tool says which part of the data it could not judge; and no README claim lacks a
 - [x] Agent job engine: queue, checkpoint, resume, cancel, disk check (WP-05) — on
       `wp/wp-05-job-engine`. A killed worker is `INTERRUPTED`, not lost; a cancelled job stops
       between partitions with a `PARTIAL` manifest; resume skips the partitions whose checksum
-      matches. No scheduler and no API endpoint for the queue yet, deliberately: the agent has to
-      be the only writer before anything asynchronous can queue work into it.
+      matches. No scheduler, and no write path into the queue: the agent has to be the only writer
+      before anything asynchronous can submit or cancel work.
 - [ ] NT8 history bridge: job request over the named pipe, block-wise delivery (WP-04)
-- [ ] Installer, NinjaScript import archive, uninstall, diagnostics (WP-09)
+- [x] Diagnostics half of WP-09: `qrconnect support-bundle` — a reproducible ZIP with dataset and job
+      metadata, redacted paths and a token scan that refuses to write if the scan finds a hit
+      (`wp/wp-09-support-bundle`)
+- [ ] Installer, NinjaScript import archive, uninstall (WP-09, second half)
 - [ ] Installer-free path for the data core, bundled as one executable (`apps/local-agent`)
 - [ ] Decision on the `.ncd` reader, with the licensing question answered in writing first
 

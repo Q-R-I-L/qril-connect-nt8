@@ -66,9 +66,9 @@ out of scope
 | OB-05 Trade & Execution Sync | **partial** | `qrconnect executions` imports fills, collapses duplicates (counting them), separates accounts, derives FIFO round-trips as a marked derived tree (WP-12) | live sync from NT8 (needs the add-on), corrections/reconciliation against a broker statement, positions/account snapshots as exports |
 | OB-06 Quote Monitor | **none** | snapshot publishing exists inside the connector | product surface, freshness display, staleness marking |
 | OB-07 Order & Execution Gateway | **partial, unshipped** | bracket submission + `OrderGuard` (S1–S6 closed), fail-closed default | policy source, cancel/modify under the guard, SIM matrix run, reconciliation, no build exposes it |
-| OB-08 Local API Gateway | **partial** | loopback-only read API `/v1/health`, `/v1/datasets`, `/v1/quality/{name}`, OpenAPI 3.1, mock server, **bearer token on every path** (WP-07) | manifest/ticks endpoints, jobs API, event stream, explicit pairing flow |
+| OB-08 Local API Gateway | **partial, strong** | loopback-only read API `/v1/health`, `/v1/datasets`, `/v1/datasets/{name}/manifest`, `/v1/quality/{name}`, `/v1/jobs`, `/v1/jobs/{id}`, OpenAPI 3.1, mock server, **bearer token on every path** (WP-07, both halves) | write endpoints (submit/cancel), ticks endpoint, event stream, explicit pairing flow |
 | OB-09 Developer SDK | **partial** | Python SDK + `qrconnect` CLI (13 commands incl. `jobs`), OpenAPI, demo datasets, MCP server (4 tools), `llms.txt`, 3 skills | published package, TypeScript SDK, importer examples |
-| OB-10 Diagnostics & Support Center | **partial** | `qrconnect doctor`, exit codes as an interface, `KNOWN_LIMITATIONS.md` | support bundles with redaction, log viewer, resource usage, config validation |
+| OB-10 Diagnostics & Support Center | **partial, strong** | `qrconnect doctor`, exit codes as an interface, `KNOWN_LIMITATIONS.md`, **`support-bundle`**: reproducible ZIP, metadata only, token/path redaction scanned on the bytes with a refusing guard (WP-09) | log viewer, resource usage, config validation |
 | OB-11 Optional QRIL Integration | **none** | — | whole feature, and it must stay off by default |
 
 Sections §6 (chart terminal hand-over), §7 (SI-LE registration), §10 (UI), §11 (installer), §13
@@ -196,9 +196,9 @@ data), FS (full-stack), QA (quality/security), PD (product/docs).
 | **03** | six missing schemas + negative tests — **done, generated types open** | — | data-contracts | 48 tests: one reference record per schema plus mutations that must be refused. Open: generated language types | BE |
 | **04** | NT8 history bridge: job request over pipe, block delivery | 03, A1, A5 | add-on, core | an export of one contract-day from a live NT8, byte-identical over two runs | TL |
 | **05** | agent job engine: queue, checkpoint, resume, abort, disk check — **done** | — (A2 answered: state in `~/.local/state/qril-connect/jobs`) | agent, CLI | measured: `SIGKILL` after partition 27/30 → job `INTERRUPTED`, manifest `PARTIAL` after `jobs recover`, resume writes the 5 partitions the checkpoint missed; 22 tests | BE |
-| **07** | API v1 + token/pairing, jobs and manifest endpoints | 05, A3 | agent | a request without a token is 401; a non-loopback bind is refused (both tested) | BE/QA |
+| **07** | API v1 + token + jobs/manifest endpoints — **read half done** | 05 | agent | a request without a token is 401 on every path incl. the new ones; a non-loopback bind is refused; write endpoints deliberately absent | BE/QA |
 | **08** | rule registry + HTML report — **done** | — | agent | every emitted code is registered, hostile strings stay text, the page references nothing outside itself | BE |
-| **09** | installer, NinjaScript archive, uninstall, diagnostics bundle | 05, A4 | FS | fresh Windows VM: install → export → uninstall leaves no residue | FS |
+| **09** | installer, NinjaScript archive, uninstall, diagnostics bundle — **diagnostics half done** | 05 | FS | bundle: no token, no home path, no data rows, byte-identical over two runs (tested); open: installer, archive, uninstall, real-VM run | FS |
 | **10** | Python SDK published, CLI parity | 07 | sdk | `pip install qril-connect` from a clean venv, quickstart under 10 minutes | BE |
 | **11** | Windows acceptance (net48 build, reconnect, ≤10 min export) | 04, 09 | all | a dated transcript per §17.3 critical case | QA |
 | **12** | execution/trade sync — **CSV path done**, live path open | 03 | agent, add-on | partial fills become their own chunks, duplicates counted, derived tree separated (16 tests). Open: live sync from NT8, reconciliation against a broker statement | TL/BE |
