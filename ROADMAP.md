@@ -106,7 +106,10 @@ tool says which part of the data it could not judge; and no README claim lacks a
 
 - [ ] Order gateway, SIM only: account allowlist, quantity and notional limits,
       kill switch, dry run, audit trail, reconciliation (WP-15)
-- [ ] Optional QRIL pairing: explicit, revocable, off by default (WP-16)
+- [~] Optional QRIL pairing (WP-16), **local half shipped**: off by default, a scoped and expiring
+      record, revocation that works offline, and a staging directory for a DataVault import
+      (`qrconnect qril-prepare`). Open: the exchange itself — endpoint contract, revoke route and
+      the import API on the QRIL side.
 
 Live order submission is not on this roadmap. It requires a review that does not
 exist yet.
