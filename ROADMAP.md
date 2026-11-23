@@ -120,9 +120,14 @@ tool says which part of the data it could not judge; and no README claim lacks a
       (`packages/sdk-typescript/src/contracts.ts`, re-derived from the schemas by
       `node scripts/check.mjs` — no toolchain, no hand-written mapping). Open: a client
       (types only today)
-- [ ] Streaming validator: memory is ~1.3 KB per row (636 MB at 500k bars) because the report
-      holds its rows. The CSV reader is streamed already; the report pass is what has to change
-      before a decade of ticks fits on a laptop
+- [x] Streaming validator: the report used to hold every row (~1.3 KB/row, 636 MB at 500k bars).
+      `validate_dataset` now folds one partition at a time and keeps a session summary instead —
+      92.6 MB at 500k bars and 89.4 MB at 150k, measured on one fixed input, with report equality
+      asserted in `tests/test_streaming_validate.py`. The exporter folds its partitions while
+      writing them (140.4 instead of 218.5 MB at 150k bars)
+- [ ] Streaming export: the bar list is still held before sorting and partitioning (310 MB at
+      500k bars). Doing the same to the write path needs an external sort — that is the next block,
+      not the report
 
 ## Later — and only with a separate security review
 

@@ -11,6 +11,7 @@ is not a finding.
 
 from __future__ import annotations
 
+import dataclasses
 import datetime as dt
 import json
 import pathlib
@@ -19,7 +20,7 @@ from collections.abc import Iterable
 from typing import Any
 
 from . import rules
-from .io_parquet import read_bars_parquet_dir, sha256_file
+from .io_parquet import iter_bars_parquet_dir, sha256_file
 from .model import (
     ERROR,
     FAIL,
@@ -81,16 +82,138 @@ def _group(bars: Iterable[dict[str, Any]]) -> dict[tuple[str, str, str], list[di
     return groups
 
 
+@dataclasses.dataclass
+class _SessionStat:
+    """What coverage needs from one calendar session: a count and the two edge stamps."""
+
+    rows: int = 0
+    min_stamp: int = 0
+    max_stamp: int = 0
+    semantics: str = "close"
+
+    def add(self, stamp: int, semantics: str) -> None:
+        if self.rows == 0 or stamp < self.min_stamp:
+            self.min_stamp = stamp
+            self.semantics = semantics
+        if self.rows == 0 or stamp > self.max_stamp:
+            self.max_stamp = stamp
+        self.rows += 1
+
+
+@dataclasses.dataclass
+class _DayStat:
+    """The same summary for bars the calendar does not place in any session."""
+
+    rows: int = 0
+    min_stamp: int = 0
+    max_stamp: int = 0
+
+    def add(self, stamp: int) -> None:
+        if self.rows == 0 or stamp < self.min_stamp:
+            self.min_stamp = stamp
+        if self.rows == 0 or stamp > self.max_stamp:
+            self.max_stamp = stamp
+        self.rows += 1
+
+
+@dataclasses.dataclass
+class _Scan:
+    """The only per-contract state a judged dataset needs: summaries, not rows.
+
+    Days and sessions grow with the calendar, not with the number of bars, which is the whole
+    point: a decade of ticks has ~2,500 days per contract and hundreds of millions of rows.
+    """
+
+    instrument: str
+    contract: str
+    timeframe: str
+    record_findings: list[Finding] = dataclasses.field(default_factory=list)
+    duplicate_findings: list[Finding] = dataclasses.field(default_factory=list)
+    day_rows: dict[dt.date, int] = dataclasses.field(default_factory=dict)
+    session_day_rows: dict[dt.date, int] = dataclasses.field(default_factory=dict)
+    sessions: dict[tuple[dt.date, int], _SessionStat] = dataclasses.field(default_factory=dict)
+    outside: dict[dt.date, _DayStat] = dataclasses.field(default_factory=dict)
+
+
+def fold_partition(
+    scans: dict[tuple[str, str, str], _Scan],
+    chunk: list[dict[str, Any]],
+    calendar: Calendar | None,
+    tz: str,
+) -> None:
+    """Fold one partition of rows into the per-contract summaries.
+
+    The record checks (duplicate timestamp, ordering, OHLC, price sanity) are local to a
+    partition — a duplicated bar is a duplicated row *in the same file*, because the layout is
+    contract by day — so they run per chunk and nothing has to be kept afterwards.
+    """
+    for key, group in _group(chunk).items():
+        scan = scans.get(key)
+        if scan is None:
+            scan = scans[key] = _Scan(instrument=key[0], contract=key[1], timeframe=key[2])
+        for finding in _check_records(group, key[0], key[1], tz):
+            if finding.code == "DUPLICATE_RECORD":
+                scan.duplicate_findings.append(finding)
+            else:
+                scan.record_findings.append(finding)
+        for bar in group:
+            stamp = bar["bar_utc_us"]
+            local_day = day_in_tz(stamp, tz)
+            scan.day_rows[local_day] = scan.day_rows.get(local_day, 0) + 1
+            if calendar is None:
+                continue
+            found = calendar.session_for(stamp)
+            if found is None:
+                stat = scan.outside.get(local_day)
+                if stat is None:
+                    stat = scan.outside[local_day] = _DayStat()
+                stat.add(stamp)
+            else:
+                session_key = (found[0], found[1])
+                session = scan.sessions.get(session_key)
+                if session is None:
+                    session = scan.sessions[session_key] = _SessionStat()
+                session.add(stamp, bar["timestamp_semantics"])
+                scan.session_day_rows[found[0]] = scan.session_day_rows.get(found[0], 0) + 1
+
+
+def _scan_dataset(
+    bars_dir: pathlib.Path, calendar: Calendar | None, tz: str
+) -> dict[tuple[str, str, str], _Scan]:
+    """Stream the dataset one partition at a time; peak memory is one file, not the dataset."""
+    scans: dict[tuple[str, str, str], _Scan] = {}
+    for _path, chunk in iter_bars_parquet_dir(bars_dir):
+        fold_partition(scans, chunk, calendar, tz)
+    return scans
+
+
+def _scan_rows(
+    rows: Iterable[dict[str, Any]], calendar: Calendar | None, tz: str
+) -> dict[tuple[str, str, str], _Scan]:
+    """The same summaries for a caller that already holds the bars (the export pipeline)."""
+    scans: dict[tuple[str, str, str], _Scan] = {}
+    for group in _group(rows).values():
+        fold_partition(scans, group, calendar, tz)
+    return scans
+
+
 def validate_dataset(
     dataset_dir: pathlib.Path,
     calendar: Calendar | None = None,
     tz: str = "America/New_York",
     rows: list[dict[str, Any]] | None = None,
+    *,
+    scans: dict[tuple[str, str, str], _Scan] | None = None,
 ) -> dict[str, Any]:
     """Run all checks and return a quality report dict (schema quality_report/1.0.0).
 
-    `rows` lets a caller that already holds the bars skip a second read pass; the export
-    pipeline uses it, so an export does not parse its own output to judge it.
+    Three ways in, one verdict:
+
+    * nothing given — the dataset is streamed partition by partition (the normal path);
+    * `rows` — a caller that holds the bars skips the read, at the cost of the memory;
+    * `scans` — the summaries a writer already folded while writing. The export pipeline uses
+      this: it has each partition in memory exactly once, so it folds it there and never reads
+      its own output back.
     """
     dataset_dir = pathlib.Path(dataset_dir)
     bars_dir = dataset_dir / "bars"
@@ -108,12 +231,12 @@ def validate_dataset(
             calendar = Calendar.from_dict(json.loads(cal_path.read_text(encoding="utf-8")))
             tz = calendar.timezone
 
-    if rows is None:
-        rows = read_bars_parquet_dir(bars_dir)
+    if scans is None:
+        scans = _scan_dataset(bars_dir, calendar, tz) if rows is None else _scan_rows(rows, calendar, tz)
     findings: list[Finding] = []
     cells: list[Cell] = []
 
-    if not rows:
+    if not scans:
         findings.append(
             _finding("MISSING_DAY", ERROR, "dataset contains no rows", evidence=str(bars_dir))
         )
@@ -128,7 +251,7 @@ def validate_dataset(
             )
         )
 
-    groups = _group(rows)
+    groups = scans
     requested: tuple[dt.date, dt.date] | None = None
     period = manifest.get("requested_period") or {}
     if period.get("start") and period.get("end"):
@@ -139,13 +262,11 @@ def validate_dataset(
             )
         except ValueError:
             requested = None
-    for (instrument, contract, timeframe), group in sorted(groups.items()):
-        findings.extend(_check_records(group, instrument, contract, tz))
-        cells.extend(
-            _coverage_cells(
-                group, instrument, contract, timeframe, calendar, tz, findings, requested=requested
-            )
-        )
+    for key in sorted(groups):
+        scan = groups[key]
+        findings.extend(scan.record_findings)
+        findings.extend(scan.duplicate_findings)
+        cells.extend(_coverage_cells(scan, calendar, tz, findings, requested=requested))
 
     # A day with a record-level error is not PASS, whatever the coverage logic concluded.
     error_days = {(f.contract, f.day) for f in findings if f.severity == ERROR and f.day}
@@ -318,10 +439,7 @@ def _check_records(
 
 
 def _coverage_cells(
-    group: list[dict[str, Any]],
-    instrument: str,
-    contract: str,
-    timeframe: str,
+    scan: _Scan,
     calendar: Calendar | None,
     tz: str,
     findings: list[Finding],
@@ -335,15 +453,17 @@ def _coverage_cells(
     day-keyed validator would call it either outside the session or a missing day. The old
     day-keyed version did exactly that, which is why the templates in
     `packages/data-contracts/calendars/` could not be used for anything.
+
+    The input is the summary the scan kept (`_Scan`), not the rows: a count and the edge stamps
+    per session. Every question below is answered by those, which is why the validator's memory
+    does not grow with the number of bars.
     """
     cells: list[Cell] = []
-    by_day: dict[dt.date, list[dict[str, Any]]] = defaultdict(list)
-    for bar in group:
-        by_day[day_in_tz(bar["bar_utc_us"], tz)].append(bar)
+    instrument, contract, timeframe = scan.instrument, scan.contract, scan.timeframe
+    by_day = scan.day_rows
 
     if calendar is None:
         for day in sorted(by_day):
-            bars = by_day[day]
             cells.append(
                 Cell(
                     instrument=instrument,
@@ -351,7 +471,7 @@ def _coverage_cells(
                     day=day.isoformat(),
                     expected="unknown",
                     status=PASS,
-                    rows=len(bars),
+                    rows=by_day[day],
                     timeframe=timeframe,
                     reason="presence only: no calendar, completeness unknown",
                 )
@@ -369,15 +489,8 @@ def _coverage_cells(
             )
         return cells
 
-    ordered = sorted(group, key=lambda bar: bar["bar_utc_us"])
-    sessions: dict[tuple[dt.date, int], list[dict[str, Any]]] = defaultdict(list)
-    outside: dict[dt.date, list[dict[str, Any]]] = defaultdict(list)
-    for bar in ordered:
-        found = calendar.session_for(bar["bar_utc_us"])
-        if found is None:
-            outside[day_in_tz(bar["bar_utc_us"], tz)].append(bar)
-        else:
-            sessions[(found[0], found[1])].append(bar)
+    sessions = scan.sessions
+    outside = scan.outside
 
     tf_us = int(parse_timeframe(timeframe) * US_PER_MINUTE)
     if requested is not None:
@@ -392,21 +505,22 @@ def _coverage_cells(
         first = last = min(by_day) if by_day else dt.date.today()
 
     def rows_on(day: dt.date) -> int:
-        return sum(len(bars) for (session_day, _), bars in sessions.items() if session_day == day)
+        return scan.session_day_rows.get(day, 0)
 
     # A whole day stamped with a fixed UTC offset after a DST change lands one hour outside its
     # session. That is a named defect (TIME_SHIFT_DST), not "bars outside the session": the
     # difference decides whether a user looks at their exporter's zone handling or at their data.
     shifted_days: dict[dt.date, int] = {}
-    for stray_day, strays in outside.items():
+    for stray_day, stat in outside.items():
         bounds = calendar.sessions_for(stray_day)
         if len(bounds) != 1:
             continue
         start_us, end_us = bounds[0]
-        stamps = [bar["bar_utc_us"] for bar in strays]
         for direction in (US_PER_HOUR, -US_PER_HOUR):
-            if all(start_us + direction <= stamp <= end_us + direction for stamp in stamps):
-                if _dst_transition_before(min(stamps), calendar.timezone):
+            # "Every stamp inside the shifted window" is a range test, so the two edge stamps
+            # answer it exactly: nothing else has to be remembered from the day.
+            if start_us + direction <= stat.min_stamp and stat.max_stamp <= end_us + direction:
+                if _dst_transition_before(stat.min_stamp, calendar.timezone):
                     shifted_days[stray_day] = direction
                 break
 
@@ -416,7 +530,8 @@ def _coverage_cells(
         holiday = calendar.holidays.get(day)
 
         if not sessions_today:
-            bars = outside.get(day, [])
+            stray = outside.get(day)
+            stray_rows = stray.rows if stray else 0
             closed = holiday is not None and holiday.kind == "closed"
             if closed:
                 cells.append(
@@ -425,15 +540,15 @@ def _coverage_cells(
                         contract=contract,
                         day=day.isoformat(),
                         expected="optional",
-                        status=UNKNOWN if bars else PASS,
-                        rows=len(bars),
+                        status=UNKNOWN if stray_rows else PASS,
+                        rows=stray_rows,
                         timeframe=timeframe,
                         reason="market closed per calendar — not a data gap"
-                        if not bars
+                        if not stray_rows
                         else "bars exist on a day the calendar marks closed",
                     )
                 )
-            elif bars:
+            elif stray_rows:
                 cells.append(
                     Cell(
                         instrument=instrument,
@@ -441,17 +556,17 @@ def _coverage_cells(
                         day=day.isoformat(),
                         expected="optional",
                         status=UNKNOWN,
-                        rows=len(bars),
+                        rows=stray_rows,
                         timeframe=timeframe,
                         reason="day outside the calendar (weekend) but data exists",
                     )
                 )
-            if bars:
+            if stray_rows:
                 findings.append(
                     _finding(
                         "UNEXPECTED_DAY",
                         WARN,
-                        f"{contract}: {len(bars)} bars on a day the calendar marks closed",
+                        f"{contract}: {stray_rows} bars on a day the calendar marks closed",
                         instrument=instrument,
                         contract=contract,
                         day=day.isoformat(),
@@ -483,8 +598,8 @@ def _coverage_cells(
             continue
 
         for start_us, end_us in sessions_today:
-            bars = sessions.get((day, start_us), [])
-            if not bars:
+            session = sessions.get((day, start_us))
+            if session is None or session.rows == 0:
                 if day in shifted_days:
                     direction = shifted_days[day]
                     cells.append(
@@ -542,17 +657,18 @@ def _coverage_cells(
                 )
                 continue
 
-            stamps = sorted(bar["bar_utc_us"] for bar in bars)
-            expected_first = start_us + (tf_us if bars[0]["timestamp_semantics"] == "close" else 0)
+            first_stamp = session.min_stamp
+            last_stamp = session.max_stamp
+            expected_first = start_us + (tf_us if session.semantics == "close" else 0)
             expected_last = end_us
-            first_delta = stamps[0] - expected_first
-            last_delta = stamps[-1] - expected_last
+            first_delta = first_stamp - expected_first
+            last_delta = last_stamp - expected_last
             expected_rows = max(1, (end_us - start_us) // tf_us)
 
             status = PASS
             reason: str | None = None
             if abs(first_delta) > tf_us // 2 or abs(last_delta) > tf_us // 2:
-                transition = _dst_transition_before(stamps[0], calendar.timezone)
+                transition = _dst_transition_before(first_stamp, calendar.timezone)
                 if transition and abs(abs(first_delta) - US_PER_HOUR) < tf_us:
                     status = FAIL
                     reason = "session shifted by one hour across a DST change: timestamps were probably stamped with a fixed UTC offset"
@@ -564,9 +680,9 @@ def _coverage_cells(
                             instrument=instrument,
                             contract=contract,
                             day=day.isoformat(),
-                            utc_us=stamps[0],
+                            utc_us=first_stamp,
                             evidence=(
-                                f"first={from_utc_us(stamps[0]).isoformat()} expected={from_utc_us(expected_first).isoformat()} "
+                                f"first={from_utc_us(first_stamp).isoformat()} expected={from_utc_us(expected_first).isoformat()} "
                                 f"zone={calendar.timezone}"
                             ),
                         )
@@ -585,13 +701,13 @@ def _coverage_cells(
                             instrument=instrument,
                             contract=contract,
                             day=day.isoformat(),
-                            utc_us=stamps[0],
+                            utc_us=first_stamp,
                             evidence=f"expected {from_utc_us(expected_first).isoformat()} .. {from_utc_us(expected_last).isoformat()}",
                         )
                     )
-            elif len(stamps) < expected_rows * 0.95:
-                status = FAIL if len(stamps) < expected_rows * 0.5 else UNKNOWN
-                reason = f"{len(stamps)} of ~{expected_rows} bars present"
+            elif session.rows < expected_rows * 0.95:
+                status = FAIL if session.rows < expected_rows * 0.5 else UNKNOWN
+                reason = f"{session.rows} of ~{expected_rows} bars present"
                 findings.append(
                     _finding(
                         "SESSION_GAP",
@@ -611,27 +727,26 @@ def _coverage_cells(
                     day=day.isoformat(),
                     expected="required",
                     status=status,
-                    rows=len(bars),
+                    rows=session.rows,
                     timeframe=timeframe,
                     reason=reason,
                 )
             )
 
-        strays = [] if day in shifted_days else outside.get(day, [])
-        if strays:
-            stamps_out = sorted(bar["bar_utc_us"] for bar in strays)
+        stray_stat = None if day in shifted_days else outside.get(day)
+        if stray_stat is not None and stray_stat.rows:
             findings.append(
                 _finding(
                     "OUTSIDE_SESSION",
                     "error",
-                    f"{contract} {day.isoformat()}: {len(strays)} bars outside every calendar session",
+                    f"{contract} {day.isoformat()}: {stray_stat.rows} bars outside every calendar session",
                     instrument=instrument,
                     contract=contract,
                     day=day.isoformat(),
-                    utc_us=stamps_out[0],
+                    utc_us=stray_stat.min_stamp,
                     evidence=(
-                        f"first={from_utc_us(stamps_out[0]).isoformat()} "
-                        f"last={from_utc_us(stamps_out[-1]).isoformat()} calendar={calendar.name}"
+                        f"first={from_utc_us(stray_stat.min_stamp).isoformat()} "
+                        f"last={from_utc_us(stray_stat.max_stamp).isoformat()} calendar={calendar.name}"
                     ),
                 )
             )

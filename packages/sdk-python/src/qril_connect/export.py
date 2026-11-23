@@ -43,7 +43,7 @@ from .model import (
     day_in_tz,
     utc_us,
 )
-from .quality import validate_dataset
+from .quality import fold_partition, validate_dataset
 
 COMPLETE = "COMPLETE"
 PARTIAL = "PARTIAL"
@@ -286,6 +286,10 @@ def export_rows(
     checkpoint = _read_checkpoint(request.out) if request.resume else {"partitions": {}}
     done: dict[str, Any] = dict(checkpoint.get("partitions", {}))
     files: list[dict[str, Any]] = []
+    # The quality summaries are folded here, while each partition is in memory anyway: the
+    # report then needs neither a second copy of the rows nor a read of the files it just wrote.
+    report_tz = request.calendar.timezone if request.calendar else (request.tz or "UTC")
+    scans: dict[tuple[str, str, str], Any] = {}
 
     try:
         for (part_instrument, part_contract, day), subset in sorted(
@@ -340,6 +344,7 @@ def export_rows(
                     _write_checkpoint(request.out, checkpoint)
                 if on_partition is not None:
                     on_partition(rel)
+            fold_partition(scans, [bar.as_row() for bar in subset], request.calendar, report_tz)
     except BaseException as exc:
         # Includes KeyboardInterrupt: a run that stops early leaves a manifest that says so.
         manifest["export_status"] = PARTIAL
@@ -357,16 +362,12 @@ def export_rows(
     manifest["counts"]["partitions_written"] = len([f for f in files if not f.get("skipped")])
     manifest["export_status"] = COMPLETE
 
-    # The report needs rows as dicts; the bar objects are not needed past this point, and
-    # holding both representations at once is the largest avoidable block of memory here.
-    report_rows = [bar.as_row() for bar in bars]
-    del bars
+    # The report is built from the summaries folded during the write, so the export never holds
+    # two representations of the same rows and never parses its own output back.
     report = validate_dataset(
-        request.out,
-        calendar=request.calendar,
-        tz=request.calendar.timezone if request.calendar else (request.tz or "UTC"),
-        rows=report_rows,
+        request.out, calendar=request.calendar, tz=report_tz, scans=scans
     )
+    del bars, scans
     (request.out / "quality_report.json").write_text(
         json.dumps(report, indent=2) + "\n", encoding="utf-8"
     )

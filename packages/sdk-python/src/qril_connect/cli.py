@@ -74,6 +74,23 @@ EXIT_UNKNOWN = 3
 SOURCE_DIR = "source"
 
 
+def _repo_root_for(schema_dir: pathlib.Path) -> pathlib.Path:
+    """The checkout a schema directory belongs to.
+
+    `<repo>/packages/data-contracts/schema` is the layout, so the root is three parents up. This
+    exists because `qrconnect types --check` otherwise resolves `packages/...` against the current
+    directory — run it from `packages/sdk-python` and it reports both bindings missing while they
+    sit right there. If the schema directory does not look like the repository layout (someone
+    passed `--schemas` pointing elsewhere), fall back to the current directory as before.
+    """
+    parents = schema_dir.resolve().parents
+    if len(parents) > 2:
+        repo = parents[2]
+        if (repo / "packages/sdk-python/src/qril_connect").is_dir():
+            return repo
+    return pathlib.Path(".")
+
+
 def _status_exit(status: str) -> int:
     return {PASS: EXIT_OK, FAIL: EXIT_FAIL, UNKNOWN: EXIT_UNKNOWN}.get(status, EXIT_UNKNOWN)
 
@@ -730,13 +747,13 @@ def cmd_site(args: argparse.Namespace) -> int:
 
 def cmd_types(args: argparse.Namespace) -> int:
     """Generate (or check) the language bindings for the data contracts."""
-    root = pathlib.Path(args.root)
     try:
         schema_dir = find_schema_dir(pathlib.Path(args.schemas) if args.schemas else None)
         schemas = load_schemas(schema_dir)
     except (FileNotFoundError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_USAGE
+    root = pathlib.Path(args.root) if args.root else _repo_root_for(schema_dir)
     if args.check:
         problems = check_outputs(root, schemas)
         for line in problems:
@@ -1084,7 +1101,9 @@ def build_parser() -> argparse.ArgumentParser:
         "types",
         help="generate (or --check) the Python and TypeScript bindings for the data contracts",
     )
-    p_types.add_argument("--root", default=".", help="repository root (default: current directory)")
+    p_types.add_argument(
+        "--root", help="repository root (default: the checkout the schemas were found in)"
+    )
     p_types.add_argument("--schemas", help="schema directory (default: found next to the package)")
     p_types.add_argument(
         "--check",
