@@ -184,6 +184,19 @@ def test_cli_check_passes_for_the_repository() -> None:
     assert main(["types", "--check", "--root", str(REPO)]) == 0
 
 
+def test_cli_check_finds_the_repository_root_without_being_told(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """`--root` defaults to the checkout the schemas live in, not to the current directory.
+
+    Run from `packages/sdk-python` the old default resolved `packages/...` twice and reported both
+    bindings missing while they sat in the tree — a false failure that looks like stale code.
+    """
+    monkeypatch.chdir(REPO / "packages/sdk-python")
+    assert main(["types", "--check"]) == 0
+    assert "both bindings match" in capsys.readouterr().out
+
+
 def test_cli_check_fails_for_a_stale_tree(tmp_path: pathlib.Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["types", "--check", "--root", str(tmp_path)]) == 1
     assert "missing:" in capsys.readouterr().out

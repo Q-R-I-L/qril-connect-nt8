@@ -32,6 +32,15 @@ entries under *Unreleased* are on `main` but not published.
 - 40 new/returned tests in the streaming path, the suite is 417, `mypy --strict` clean over 31
   modules, `ruff` clean.
 
+### Fixed — `qrconnect types --check` no longer fails depending on where you stand
+
+- The repository root defaulted to the current directory, so running the gate from
+  `packages/sdk-python` resolved `packages/sdk-python/src/…` a second time and reported both
+  bindings missing while they sat in the tree — a false red that reads like stale code. `--root`
+  now defaults to the checkout the schemas were found in, with the current directory as the
+  fallback for a `--schemas` path that is not this layout. One test pins it (`--check` from a
+  subdirectory exits 0).
+
 ### Added — the contracts now have typed bindings, generated, in two languages (WP-03)
 
 - **`qrconnect types`** writes `qril_connect/contracts.py` and `packages/sdk-typescript/src/contracts.ts`
