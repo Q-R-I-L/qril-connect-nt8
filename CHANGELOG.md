@@ -6,6 +6,19 @@ entries under *Unreleased* are on `main` but not published.
 
 ## [Unreleased]
 
+### Added — a release process and a content plan that are checked like code (WP-18)
+
+- **`docs/RELEASE-PROCESS.md`** writes down how this repository cuts a release: version rule
+  (`RULESET_VERSION` minor/major), changelog, the smoke commands, the artefacts, the user-side
+  verification, tagging, and rollback. A test parses every `qrconnect …` in that document and refuses
+  an unknown command — a process that points at a command the tool does not have is worse than none.
+- **`docs/CONTENT-PLAN.md`** names ten articles, each answering a question a NinjaTrader user
+  actually searches, and each allowed to cite only claim ids that exist in `website/claims.json`.
+  A test enforces that mapping, so an article cannot promise a capability the site cannot prove.
+- Both documents state what is deliberately not written: anything needing a feature this release
+  does not have appears only as `planned` with no evidence.
+- 2 tests. Suite 332 → 334.
+
 ### Added — the public site is generated from claims, not from prose (WP-17)
 
 - **`qrconnect site --out DIR [--check]`** builds five self-contained pages (overview, features,

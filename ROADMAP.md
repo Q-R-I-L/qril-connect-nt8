@@ -91,6 +91,9 @@ tool says which part of the data it could not judge; and no README claim lacks a
 - [~] Launch artefacts (WP-17): the site is generated from `website/claims.json` and refuses to
       build a shipped claim without a test or a run behind it; CI runs the gate. Open: screenshots,
       product video, interactive demo, and the real download link once a release exists.
+- [~] Release process and content plan (WP-18): documented, and both are machine-checked — the
+      process may only name real CLI commands, the content plan may only cite existing claims.
+      Open: the monthly cadence itself, which starts with the first published release.
 - [ ] TypeScript SDK
 - [ ] Streaming validator: memory is ~1.3 KB per row (636 MB at 500k bars) because the report
       holds its rows. The CSV reader is streamed already; the report pass is what has to change
