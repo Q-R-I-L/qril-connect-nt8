@@ -60,7 +60,7 @@ out of scope
 | Module | State | What exists | What is missing |
 |---|---|---|---|
 | OB-01 Connection Center | **none** | — | no GUI, no NT8 version detection, no pairing UI |
-| OB-02 Historical Data Studio | **partial** | CSV → partitioned Parquet/CSV, manifest with SHA-256, checkpoint/resume, abort, tick/minute/day kinds, deterministic output | **the NT8 side**: no history request, no in-app export, no batch/scheduled jobs, no GUI |
+| OB-02 Historical Data Studio | **partial (strong)** | CSV → partitioned Parquet/CSV, manifest with SHA-256, checkpoint/resume, abort, tick/minute/day kinds, deterministic output; **pipe pull (protocol 1)**: `qrconnect history` receives blocks from the add-on and exports them in one step, with sequence-, count- and stream-hash verification and `truncated` → `UNKNOWN` (WP-04 agent half) | **the C# side of the pipe** (`BarsRequest` in the add-on), in-app export, batch/scheduled jobs, GUI |
 | OB-03 Data Integrity Laboratory | **partial (strong)** | coverage matrix, gap classification vs. session calendar, duplicates, DST shifts, OHLC/volume checks, `PASS`/`FAIL`/`UNKNOWN` with evidence, reference comparison command, **rule registry with descriptions** and a **self-contained, fully escaped HTML report** (WP-08) | integrity of a *second* ingest path; per-dataset rule-version history |
 | OB-04 Contract & Rollover Studio | **partial (strong)** | delivery month parsing, `continuous` with volume/calendar roll, forward-only, never back-adjusted, source untouched (tested); **trading-hours templates** (ETH/RTH 2026, halts and half days) session-keyed coverage and `qrconnect roll-plan` (WP-13) | GUI |
 | OB-05 Trade & Execution Sync | **partial** | `qrconnect executions` imports fills, collapses duplicates (counting them), separates accounts, derives FIFO round-trips as a marked derived tree (WP-12) | live sync from NT8 (needs the add-on), corrections/reconciliation against a broker statement, positions/account snapshots as exports |
@@ -92,7 +92,7 @@ Open, and blocking before WP-04 starts coding:
 
 | # | Open decision | Why it blocks | Owner |
 |---|---|---|---|
-| A1 | Pipe protocol framing for history blocks (`hist.request` / `hist.block` / `hist.done`) vs. reusing `Frame` | defines both sides' contract; changes later break the SDK | Technical Lead |
+| A1 | ~~Pipe protocol framing for history blocks vs. reusing `Frame`~~ — **decided 2026-11-23**: JSON lines, add-on greets first, contiguous `seq`, `hist.done` as the only success, optional `rows_sha256` (see `ARCHITECTURE.md`, implemented in `history.py`) | closed; the C# side implements exactly this | Technical Lead |
 | A2 | Where the job state lives (`%LOCALAPPDATA%\QRIL Connect\jobs`) and its schema | resume, abort and installer all depend on it | Backend |
 | A3 | Token/pairing mechanism for the local API | OB-08 gate; "loopback only" is not authentication | Security |
 | A4 | Whether the agent ships as a bundled executable (PyInstaller/Nuitka) and how it is signed | installer size, AV false positives, upgrade path | Full-Stack |
@@ -194,7 +194,7 @@ data), FS (full-stack), QA (quality/security), PD (product/docs).
 | **00** | depth per instrument shown before export — **done** | — | agent | `qrconnect depth` prints rows, days with data, first/last day and rows/day per contract, with `completeness UNKNOWN` and a pointer to `validate` (7 tests, synthetic source); the run on the real host is still to be recorded | BE |
 | **02b** | re-sync NT8 fixes made after extraction | 02 | add-on, core | self-test 132/132 + net48 build on host — **done on Linux, host build open** | TL |
 | **03** | six missing schemas + negative tests — **done, generated types open** | — | data-contracts | 48 tests: one reference record per schema plus mutations that must be refused. Open: generated language types | BE |
-| **04** | NT8 history bridge: job request over pipe, block delivery | 03, A1, A5 | add-on, core | an export of one contract-day from a live NT8, byte-identical over two runs | TL |
+| **04** | NT8 history bridge — **agent half done, C# half open** | 03, A1 (decided), A5 | add-on, core | agent: protocol 1 over the pipe, `qrconnect history` pulls and exports in one step, sequence/count/hash refused on mismatch, `truncated` → `UNKNOWN` (35 tests, stand-in add-on; unix-socket transport on POSIX). Open: the C# `BarsRequest` side and an export of one contract-day from a live NT8, byte-identical over two runs | TL |
 | **05** | agent job engine: queue, checkpoint, resume, abort, disk check — **done** | — (A2 answered: state in `~/.local/state/qril-connect/jobs`) | agent, CLI | measured: `SIGKILL` after partition 27/30 → job `INTERRUPTED`, manifest `PARTIAL` after `jobs recover`, resume writes the 5 partitions the checkpoint missed; 22 tests | BE |
 | **07** | API v1 + token/pairing, jobs and manifest endpoints — **done** | 05, A3 | agent | a request without a token is 401; a non-loopback bind is refused; `/v1/jobs`, `/v1/jobs/{id}` and `/v1/datasets/{name}/manifest` tested including the id/path refusal; the UI pairs via a single-use 120 s code for an HttpOnly cookie | BE/QA |
 | **08** | rule registry + HTML report — **done** | — | agent | every emitted code is registered, hostile strings stay text, the page references nothing outside itself | BE |
@@ -246,7 +246,7 @@ that cannot be tested on this Linux host, which is why the estimate carries a wi
 
 | Level | Statement |
 |---|---|
-| What is genuinely done | Python data core (**248 tests** on `integration/0.2`, mypy `--strict` clean, wheel builds and installs clean), C# core + guards (132 self-test checks), governance, provenance/licence audit, NT8 fixes re-synced, job engine, source depth, trading-hours templates + session-keyed coverage, roll plan, read-only API with single-use-paired control centre, support bundle |
+| What is genuinely done | Python data core (**374 tests** on `integration/0.2`, mypy `--strict` clean, ruff pinned and green, coverage 89 %, wheel builds and installs clean), pipe protocol 1 with the agent half of the NT8 history bridge, C# core + guards (132 self-test checks), governance, provenance/licence audit, NT8 fixes re-synced, job engine, source depth, trading-hours templates + session-keyed coverage, roll plan, read-only API with single-use-paired control centre, support bundle |
 | What is one step away | 0.1 as a *CSV-front-ended* export with an auditable quality report: the export, the verdict, the UI, the queue and the wheel exist; what is missing is the Windows acceptance run and the release decision |
 | What makes it a product rather than a converter | the NT8 history bridge (WP-04/05) and the installer (WP-09) |
 | What makes it competitive | the integrity laboratory (partly done), execution sync, the UI |

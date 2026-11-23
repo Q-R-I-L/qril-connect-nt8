@@ -68,6 +68,30 @@ agent: job created (instrument, contract, type, range)
 Checkpoint before acknowledge: a block is only marked done after it is on disk.
 A restart resumes from the last written block, never from the last requested one.
 
+### Protocol 1: framing decided, and why
+
+The open decision in the readiness assessment was "reuse `Frame` or use JSON lines". Decided
+2026-11-23, implemented in `packages/sdk-python/src/qril_connect/history.py`:
+
+- **One JSON object per line, UTF-8.** The order path already uses `Frame` with sequence numbers
+  and decimal strings; a second binary framing would be a second thing to get wrong, and a line
+  protocol is readable with `tail -f` on the pipe. Prices still travel as **decimal strings** — the
+  JSON framing does not relax that rule.
+- **The add-on greets first.** `hello` carries the protocol version, the add-on version and the
+  NT8 version; a mismatch stops the pull rather than being negotiated silently.
+- **`seq` is contiguous from 0.** A gap is refused, not skipped.
+- **`hist.done` is the only successful ending.** EOF before it is a failure — a closed pipe is not a
+  finished transfer.
+- **`hist.done` may carry `rows_sha256`.** The agent computes the same hash over the canonical rows
+  and refuses on a mismatch, so a block that changed on the way is caught instead of exported.
+- **A frame is capped at 4 MiB and a block at the requested row count.** An unbounded block is a
+  memory bug on the agent side, not a bigger dataset.
+- **`truncated` is recorded, not smoothed.** NT8 returns what the platform holds; when that is less
+  than was asked for, the pull ends in `UNKNOWN`.
+
+The add-on side (WP-04, C#) must implement exactly this and nothing else; the tests in
+`packages/sdk-python/tests/test_history.py` are the acceptance for the framing.
+
 ## Job state: the queue is the agent's memory
 
 A request becomes a record in the state directory (`~/.local/state/qril-connect/jobs`, or

@@ -10,6 +10,7 @@ Exit codes are part of the contract, because CI and scripts depend on them:
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import pathlib
 import sys
@@ -27,7 +28,9 @@ from .depth import measure as measure_depth
 from .depth import render as render_depth
 from .diagnostics import build_bundle, doctor_lines
 from .executions import read_executions_csv, write_executions
-from .export import ExportRequest, export_rows
+from .export import MANIFEST_NAME, ExportRequest, export_rows
+from .history import PRICE_FIELDS, HistoryError, HistoryRequest, open_pipe, pull
+from .history import render_summary as render_history_summary
 from .jobs import (
     JOB_COMPLETE,
     JobError,
@@ -62,6 +65,11 @@ EXIT_OK = 0
 EXIT_USAGE = 1
 EXIT_FAIL = 2
 EXIT_UNKNOWN = 3
+
+#: Where a pipe pull keeps the rows it received, inside the dataset. The raw source is
+#: kept on purpose: `verify`, `depth` and a later re-export can all be run against it,
+#: and a dataset whose source is gone cannot be reproduced.
+SOURCE_DIR = "source"
 
 
 def _status_exit(status: str) -> int:
@@ -161,6 +169,90 @@ def cmd_depth(args: argparse.Namespace) -> int:
 
 def _template_dir() -> pathlib.Path:
     return pathlib.Path(__file__).with_name("templates") / "calendars"
+
+
+def cmd_history(args: argparse.Namespace) -> int:
+    """Pull history from the add-on over the pipe, and export it in one step."""
+    request = HistoryRequest(
+        instrument=args.instrument,
+        contract=args.contract,
+        start=args.start,
+        end=args.end,
+        kind=args.kind,
+        timeframe=args.timeframe,
+        tz=args.tz,
+        max_rows_per_block=args.max_rows,
+    )
+    out = pathlib.Path(args.out) if args.out else None
+    staging: pathlib.Path | None = None
+    if out is not None:
+        out.mkdir(parents=True, exist_ok=True)
+        staging = out / SOURCE_DIR / _source_name(request)
+        staging.parent.mkdir(parents=True, exist_ok=True)
+
+    try:
+        channel = open_pipe(args.pipe, timeout=args.timeout)
+        stream = pull(channel, request)
+    except HistoryError as exc:
+        raise UsageError(str(exc)) from None
+    columns = ["bar_utc_us", "instrument", "contract", *PRICE_FIELDS, "volume", "is_partial", "source"]
+    written = 0
+    try:
+        handle = staging.open("w", encoding="utf-8", newline="") if staging else None
+        try:
+            writer = csv.DictWriter(handle, fieldnames=columns) if handle else None
+            if writer:
+                writer.writeheader()
+            for row in stream:
+                written += 1
+                if writer:
+                    writer.writerow({name: row.get(name, "") for name in columns})
+        finally:
+            if handle:
+                handle.close()
+    except HistoryError as exc:
+        raise UsageError(str(exc)) from None
+    finally:
+        stream.close()
+
+    summary = stream.summary.as_dict()
+    summary["rows_written"] = written
+    print(render_history_summary(summary, request))
+    if args.json:
+        pathlib.Path(args.json).write_text(json.dumps(summary, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+    if out is None:
+        # A measurement run: nothing was exported, and the exit code says whether the
+        # stream was complete. `UNKNOWN` when the add-on said it delivered less than asked.
+        return EXIT_UNKNOWN if summary["truncated"] else EXIT_OK
+
+    assert staging is not None  # set above whenever `out` is set
+    manifest = export_rows(
+        iter_csv(staging),
+        ExportRequest(
+            source=staging,
+            out=out,
+            tz=None,
+            timeframe=args.timeframe,
+            formats=tuple(args.formats.split(",")),
+            source_kind="pipe",
+            nt8_version=(summary["hello"] or {}).get("nt_version"),
+            job_id=args.job_id,
+            dataset_id=args.dataset_id,
+            notes={"history": summary},
+        ),
+    )
+    print()
+    print(f"dataset   {manifest['dataset_id']}")
+    print(f"rows      {manifest['counts']['exported_rows']}")
+    print(f"manifest  {out / MANIFEST_NAME}")
+    return EXIT_UNKNOWN if summary["truncated"] else EXIT_OK
+
+
+def _source_name(request: HistoryRequest) -> str:
+    safe_instrument = request.instrument.replace(" ", "_").replace("/", "_")
+    safe_contract = request.contract.replace(" ", "_").replace("/", "_")
+    return f"{safe_instrument}_{safe_contract}_{request.start}_{request.end}.csv"
 
 
 def cmd_calendar(args: argparse.Namespace) -> int:
@@ -753,6 +845,27 @@ def build_parser() -> argparse.ArgumentParser:
     p_depth.add_argument("--end", help="measure only up to this local date (YYYY-MM-DD)")
     p_depth.add_argument("--json", help="also write the measurement here")
     p_depth.set_defaults(func=cmd_depth)
+
+    p_hist = sub.add_parser(
+        "history",
+        help="pull history from the NT8 add-on over the named pipe (no CSV step)",
+    )
+    p_hist.add_argument("--pipe", required=True, help="pipe name (e.g. qril-connect) or full path")
+    p_hist.add_argument("--instrument", required=True, help="root symbol, e.g. ES")
+    p_hist.add_argument("--contract", required=True, help="full contract, e.g. 'ES 12-26'")
+    p_hist.add_argument("--start", required=True, help="first exchange day (YYYY-MM-DD)")
+    p_hist.add_argument("--end", required=True, help="last exchange day (YYYY-MM-DD)")
+    p_hist.add_argument("--kind", default="minute", choices=["minute", "tick", "day"])
+    p_hist.add_argument("--timeframe", default="1m", help="timeframe to record in the dataset")
+    p_hist.add_argument("--tz", default="UTC", help="IANA zone for day partitions")
+    p_hist.add_argument("--max-rows", type=int, default=5000, help="rows per block the agent accepts")
+    p_hist.add_argument("--timeout", type=float, default=30.0, help="connect timeout in seconds")
+    p_hist.add_argument("--out", help="dataset directory; without it the pull only measures")
+    p_hist.add_argument("--formats", default="parquet", help="parquet, csv or both")
+    p_hist.add_argument("--job-id", help="job id to record in the manifest")
+    p_hist.add_argument("--dataset-id", help="dataset id to record in the manifest")
+    p_hist.add_argument("--json", help="write the pull summary here")
+    p_hist.set_defaults(func=cmd_history)
 
     p_cal = sub.add_parser("calendar", help="show the sessions a trading-hours template claims")
     p_cal.add_argument("file", nargs="?", help="calendar JSON, or a shipped template name")
