@@ -29,7 +29,7 @@ entries under *Unreleased* are on `main` but not published.
 - Ruleset `1.2.0` adds eight codes (`SNAPSHOT_ROW_REJECTED`, `SNAPSHOT_IN_FUTURE`, `SNAPSHOT_DUPLICATE`,
   `POSITION_DUPLICATE_SNAPSHOT`, `POSITION_SIGN_CONFLICT`, `POSITION_FLAT_WITH_PRICE`,
   `ACCOUNT_VALUES_EMPTY`, `ACCOUNT_MODE_UNKNOWN`); the registry test now covers `snapshots.py` in both
-  directions. 15 tests; the suite is 429 on `wp/wp-05b-position-accounts`, `mypy --strict` clean over
+  directions. 16 tests; the suite is 434 after merging `integration/0.2`, `mypy --strict` clean over
   32 modules, `ruff` clean, coverage 90 %.
 
 ### Changed — the validator streams, so memory no longer follows the row count
