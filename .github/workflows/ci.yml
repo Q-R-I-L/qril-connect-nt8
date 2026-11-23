@@ -60,6 +60,9 @@ jobs:
         working-directory: packages/sdk-python
         run: pytest -q --cov=qril_connect --cov-report=term:skip-covered --cov-fail-under=85
 
+      - name: Claims gate (every shipped site claim has evidence)
+        run: qrconnect site --check --root .
+
       - name: CLI smoke test (version, demo, validate, manifest)
         shell: bash
         run: |

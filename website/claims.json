@@ -1,0 +1,222 @@
+{
+  "version": 1,
+  "note": "Every shipped claim names the test that proves it, or a command a reader can run. The site refuses to build otherwise.",
+  "claims": [
+    {
+      "id": "deterministic-export",
+      "group": "Historical data",
+      "status": "shipped",
+      "text": "Two exports of the same source are byte-identical, so a manifest checksum means something.",
+      "evidence": {
+        "kind": "test",
+        "ref": "packages/sdk-python/tests/test_integrity.py::test_two_exports_are_byte_identical"
+      }
+    },
+    {
+      "id": "tick-export",
+      "group": "Historical data",
+      "status": "shipped",
+      "text": "Ticks are a first-class record kind (last/bid/ask with size), and two runs are bit-identical.",
+      "evidence": {
+        "kind": "test",
+        "ref": "packages/sdk-python/tests/test_tick.py::test_two_runs_are_bit_identical"
+      }
+    },
+    {
+      "id": "source-depth",
+      "group": "Historical data",
+      "status": "shipped",
+      "text": "Before an export, the source is measured per contract: rows, days with data, and the span.",
+      "evidence": {
+        "kind": "test",
+        "ref": "packages/sdk-python/tests/test_depth.py::test_depth_counts_rows_days_and_span"
+      }
+    },
+    {
+      "id": "manifest-tamper",
+      "group": "Data integrity",
+      "status": "shipped",
+      "text": "A changed partition is detected against the manifest checksum instead of being exported silently.",
+      "evidence": {
+        "kind": "test",
+        "ref": "packages/sdk-python/tests/test_integrity.py::test_manifest_verifies_and_detects_tampering"
+      }
+    },
+    {
+      "id": "coverage-unknown",
+      "group": "Data integrity",
+      "status": "shipped",
+      "text": "Without a session calendar, completeness is reported as UNKNOWN — never as PASS.",
+      "evidence": {
+        "kind": "test",
+        "ref": "packages/sdk-python/tests/test_tick.py::test_without_calendar_coverage_is_unknown"
+      }
+    },
+    {
+      "id": "holiday-is-not-a-gap",
+      "group": "Data integrity",
+      "status": "shipped",
+      "text": "A market holiday is a closed day, not a data gap: missing sessions fail, closed ones pass.",
+      "evidence": {
+        "kind": "test",
+        "ref": "packages/sdk-python/tests/test_tick.py::test_with_calendar_missing_day_fails_and_holiday_passes"
+      }
+    },
+    {
+      "id": "report-escapes",
+      "group": "Data integrity",
+      "status": "shipped",
+      "text": "The HTML quality report escapes every value taken from the data, so a hostile contract name stays text.",
+      "evidence": {
+        "kind": "test",
+        "ref": "packages/sdk-python/tests/test_report.py::test_hostile_strings_are_escaped_not_executed"
+      }
+    },
+    {
+      "id": "execution-dedup",
+      "group": "Trades & executions",
+      "status": "shipped",
+      "text": "Duplicate fills are collapsed and counted; the same id with different content is a conflict, never a silent overwrite.",
+      "evidence": {
+        "kind": "test",
+        "ref": "packages/sdk-python/tests/test_executions.py::test_the_same_id_with_different_content_is_a_conflict_not_a_dropped_row"
+      }
+    },
+    {
+      "id": "reconcile-statement",
+      "group": "Trades & executions",
+      "status": "shipped",
+      "text": "A fill the broker's statement lists and the dataset lacks fails the reconciliation — the dataset is compared, never repaired.",
+      "evidence": {
+        "kind": "test",
+        "ref": "packages/sdk-python/tests/test_reconcile.py::test_a_fill_the_statement_lists_and_the_dataset_lacks_fails"
+      }
+    },
+    {
+      "id": "reconcile-command",
+      "group": "Trades & executions",
+      "status": "shipped",
+      "text": "Reconciliation is repeatable by a reader: one command, one report, exit code as the verdict.",
+      "evidence": {
+        "kind": "run",
+        "ref": "qrconnect reconcile --dataset DIR --statement CSV --tz UTC --report recon.json"
+      }
+    },
+    {
+      "id": "halt-truncates-session",
+      "group": "Contracts & rollover",
+      "status": "shipped",
+      "text": "A trading halt truncates the session that opened the day before, instead of inventing a close.",
+      "evidence": {
+        "kind": "test",
+        "ref": "packages/sdk-python/tests/test_calendars.py::test_a_halt_truncates_the_session_that_opened_the_day_before"
+      }
+    },
+    {
+      "id": "half-day",
+      "group": "Contracts & rollover",
+      "status": "shipped",
+      "text": "A half day ends the previous evening's session and opens none of its own.",
+      "evidence": {
+        "kind": "test",
+        "ref": "packages/sdk-python/tests/test_calendars.py::test_a_half_day_ends_the_previous_session_and_opens_none"
+      }
+    },
+    {
+      "id": "continuous-not-adjusted",
+      "group": "Contracts & rollover",
+      "status": "shipped",
+      "text": "A continuous series is forward-only and never back-adjusted; the source dataset is left untouched.",
+      "evidence": {
+        "kind": "test",
+        "ref": "packages/sdk-python/tests/test_continuous.py::test_not_back_adjusted_and_source_untouched"
+      }
+    },
+    {
+      "id": "rollover-seam",
+      "group": "Contracts & rollover",
+      "status": "shipped",
+      "text": "Declared rolls are checked against the files: a roll the data does not show fails the report.",
+      "evidence": {
+        "kind": "test",
+        "ref": "packages/sdk-python/tests/test_rollover.py::test_a_manifest_that_names_a_roll_the_files_do_not_show_fails"
+      }
+    },
+    {
+      "id": "api-token-every-path",
+      "group": "Local API & control centre",
+      "status": "shipped",
+      "text": "Every API path needs a bearer token, including health; the token is a mode-600 file outside any dataset.",
+      "evidence": {
+        "kind": "test",
+        "ref": "packages/sdk-python/tests/test_api.py::test_every_path_needs_a_token"
+      }
+    },
+    {
+      "id": "ui-pairing-code",
+      "group": "Local API & control centre",
+      "status": "shipped",
+      "text": "The control centre is opened by a single-use pairing code that becomes an HttpOnly, SameSite=Strict cookie.",
+      "evidence": {
+        "kind": "test",
+        "ref": "packages/sdk-python/tests/test_ui.py::test_a_pairing_code_is_single_use_and_sets_an_httponly_cookie"
+      }
+    },
+    {
+      "id": "ui-self-contained",
+      "group": "Local API & control centre",
+      "status": "shipped",
+      "text": "The pages load nothing: no script, no font, no CDN, no telemetry.",
+      "evidence": {
+        "kind": "test",
+        "ref": "packages/sdk-python/tests/test_ui.py::test_the_pages_reference_nothing_outside_themselves"
+      }
+    },
+    {
+      "id": "bundle-reproducible",
+      "group": "Installation & support",
+      "status": "shipped",
+      "text": "Two release bundles built from the same inputs are byte-identical.",
+      "evidence": {
+        "kind": "test",
+        "ref": "packages/sdk-python/tests/test_releasebundle.py::test_two_builds_of_the_same_inputs_are_byte_identical"
+      }
+    },
+    {
+      "id": "uninstall-keeps-datasets",
+      "group": "Installation & support",
+      "status": "shipped",
+      "text": "The uninstaller removes the environment and leaves datasets alone — asserted, not promised.",
+      "evidence": {
+        "kind": "test",
+        "ref": "packages/sdk-python/tests/test_releasebundle.py::test_the_uninstaller_says_out_loud_that_datasets_survive"
+      }
+    },
+    {
+      "id": "no-network-by-default",
+      "group": "Installation & support",
+      "status": "shipped",
+      "text": "No command contacts the network unless you ask it to; a socket-level test enforces that for the core commands.",
+      "evidence": {
+        "kind": "test",
+        "ref": "packages/sdk-python/tests/test_qril.py::test_the_commands_that_must_not_touch_the_network_do_not"
+      }
+    },
+    {
+      "id": "support-bundle-metadata-only",
+      "group": "Installation & support",
+      "status": "shipped",
+      "text": "A support bundle carries metadata and redacted paths — not one row of market data.",
+      "evidence": {
+        "kind": "test",
+        "ref": "packages/sdk-python/tests/test_diagnostics.py::test_the_bundle_contains_only_metadata_members"
+      }
+    },
+    {
+      "id": "order-routing",
+      "group": "Installation & support",
+      "status": "planned",
+      "text": "SIM order routing, after a separate security review."
+    }
+  ]
+}

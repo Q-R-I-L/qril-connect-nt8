@@ -88,6 +88,9 @@ tool says which part of the data it could not judge; and no README claim lacks a
       Light mode shipped (same page, token swap, contrast asserted). Open: the remaining areas
       (live quotes, order/SIM, reconciliation), and a history/graph view — every one of them needs
       a data source this release does not have.
+- [~] Launch artefacts (WP-17): the site is generated from `website/claims.json` and refuses to
+      build a shipped claim without a test or a run behind it; CI runs the gate. Open: screenshots,
+      product video, interactive demo, and the real download link once a release exists.
 - [ ] TypeScript SDK
 - [ ] Streaming validator: memory is ~1.3 KB per row (636 MB at 500k bars) because the report
       holds its rows. The CSV reader is streamed already; the report pass is what has to change

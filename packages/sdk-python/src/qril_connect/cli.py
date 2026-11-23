@@ -55,6 +55,8 @@ from .rollover import report as rollover_report
 from .source import iter_csv
 from .tick import export_ticks, validate_ticks
 from .verify import compare, load_reference_csv
+from .website import build as build_site
+from .website import render as render_site
 
 EXIT_OK = 0
 EXIT_USAGE = 1
@@ -521,6 +523,19 @@ def cmd_release_bundle(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def cmd_site(args: argparse.Namespace) -> int:
+    """Build the public site; refuse when a shipped claim has no evidence."""
+    summary = build_site(
+        pathlib.Path(args.out) if args.out else pathlib.Path("."),
+        root=pathlib.Path(args.root),
+        claims_path=pathlib.Path(args.claims) if args.claims else None,
+        check_only=args.check,
+    )
+    for line in render_site(summary):
+        print(line)
+    return EXIT_OK
+
+
 def cmd_pair(args: argparse.Namespace) -> int:
     """The optional QRIL connection. Local half only: no handshake exists in this release."""
     command = getattr(args, "pair_command", None)
@@ -775,6 +790,16 @@ def build_parser() -> argparse.ArgumentParser:
     p_cont.add_argument("--tz", default="America/New_York")
     p_cont.add_argument("--timeframe")
     p_cont.set_defaults(func=cmd_continuous)
+
+    p_site = sub.add_parser(
+        "site",
+        help="build the public site from the repository; every shipped claim must have evidence",
+    )
+    p_site.add_argument("--out", help="output directory (omit with --check)")
+    p_site.add_argument("--root", default=".", help="repository root (default: current directory)")
+    p_site.add_argument("--claims", help="claims file (default: website/claims.json under --root)")
+    p_site.add_argument("--check", action="store_true", help="validate the claims without writing pages")
+    p_site.set_defaults(func=cmd_site)
 
     p_pair = sub.add_parser(
         "pair",

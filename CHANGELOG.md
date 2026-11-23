@@ -6,6 +6,25 @@ entries under *Unreleased* are on `main` but not published.
 
 ## [Unreleased]
 
+### Added — the public site is generated from claims, not from prose (WP-17)
+
+- **`qrconnect site --out DIR [--check]`** builds five self-contained pages (overview, features,
+  download, limitations, roadmap) from the repository. The stylesheet is the control centre's, so
+  dark and light mode behave the same; no script, no font, no CDN, no telemetry, inline CSP.
+- **A shipped claim without evidence stops the build.** `website/claims.json` binds every public
+  statement to a test (`file.py::test_name` — the file must exist and define that test) or to a
+  command a reader can run (`qrconnect …`). A `planned` claim must carry **no** evidence, so a
+  roadmap item cannot dress itself as shipped; a duplicate or unknown status stops the build too.
+- **The failure message names the claim**, not just a line number: "the site was not built; these
+  claims have no evidence: …".
+- Deterministic output: no build timestamp, fixed page set; two builds produce identical bytes, and
+  a test compares them.
+- The claims gate is a CI step (`qrconnect site --check --root .`) next to lint, types and the
+  coverage gate — so an unsupported sentence cannot reach the published site.
+- 14 tests. Suite 318 → 332.
+- Open, and named on the page: screenshots, the 60–90 s product video, the interactive demo and the
+  real download link need a published release.
+
 ### Added — the optional QRIL connection, local half (WP-16)
 
 - **Nothing is on by default.** A fresh install has no endpoint, no token and no request; the only
