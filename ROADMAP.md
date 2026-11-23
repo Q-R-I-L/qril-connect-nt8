@@ -85,8 +85,9 @@ tool says which part of the data it could not judge; and no README claim lacks a
       repair). Live sync from the add-on is still open.
 - [~] Control centre UI (WP-14): **first slice shipped** — read-only `/ui` with overview,
       datasets, dataset detail, jobs and limits, paired by a single-use code and a session cookie.
-      Open: the remaining areas (live quotes, order/SIM, reconciliation), light theme, and a
-      history/graph view — every one of them needs a data source this release does not have.
+      Light mode shipped (same page, token swap, contrast asserted). Open: the remaining areas
+      (live quotes, order/SIM, reconciliation), and a history/graph view — every one of them needs
+      a data source this release does not have.
 - [ ] TypeScript SDK
 - [ ] Streaming validator: memory is ~1.3 KB per row (636 MB at 500k bars) because the report
       holds its rows. The CSV reader is streamed already; the report pass is what has to change

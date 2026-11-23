@@ -17,12 +17,11 @@ What the pages refused to do, deliberately:
 
 from __future__ import annotations
 
-import datetime as dt
 import html
 from typing import Any
 
 STYLE = """
-:root { color-scheme: dark; --bg:#0d1117; --panel:#161b22; --line:#30363d; --fg:#e6edf3;
+:root { color-scheme: dark light; --bg:#0d1117; --panel:#161b22; --line:#30363d; --fg:#e6edf3;
         --muted:#8b949e; --ok:#3fb950; --warn:#d29922; --bad:#f85149; --accent:#58a6ff; }
 * { box-sizing: border-box; }
 body { margin:0; background:var(--bg); color:var(--fg);
@@ -49,6 +48,13 @@ code, .mono { font-family:"SF Mono", ui-monospace, Menlo, Consolas, monospace; f
 .ok { color:var(--ok); } .warn { color:var(--warn); } .bad { color:var(--bad); }
 .muted { color:var(--muted); } a { color:var(--accent); }
 .note { color:var(--muted); font-size:12.5px; margin-top:10px; }
+
+/* Light mode is a token swap, not a second stylesheet: the same page has to pass the same
+   contrast floor in both schemes, and a test computes it rather than trusting the palette. */
+@media (prefers-color-scheme: light) {
+  :root { --bg:#ffffff; --panel:#f6f8fa; --line:#d0d7de; --fg:#1f2328; --muted:#59636e;
+          --ok:#116329; --warn:#7d4e00; --bad:#a40e26; --accent:#0550ae; }
+}
 """
 
 
@@ -68,6 +74,7 @@ def _page(title: str, body: str, *, active: str) -> str:
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
 <title>QRIL Connect — {_e(title)}</title>
 <style>{STYLE}</style>
 </head><body>
