@@ -6,6 +6,23 @@ entries under *Unreleased* are on `main` but not published.
 
 ## [Unreleased]
 
+### Added — rule registry and a report you can hand to someone else (WP-08)
+
+- **`rules.py`: every finding code with its meaning**, and both emitters (`quality.py`, `tick.py`)
+  now refuse a code that is not registered. That guard immediately found three tick-only codes
+  nobody had documented (`DUPLICATE_TICK`, `DUPLICATE_SEQUENCE`, `QUOTE_WITH_VOLUME`) and one
+  severity that differed between the two contexts — recorded, not "fixed" by guessing.
+  Severity stays per site (a closed-day row is fatal for bars, advisory for ticks); the registry
+  fixes the vocabulary, which is what users filter on.
+- **The HTML report moved to `report.py` and escapes everything.** The previous version interpolated
+  contract names, finding details and the dataset id straight into markup — and those values come
+  from third-party data, so a `<script>` in a contract name was stored XSS in a file the user opens.
+  The new page escapes every value, contains no script, no external stylesheet, no image and no
+  `http(s)://` reference, and appends an appendix that explains each code that actually fired.
+- **9 new tests** (`tests/test_report.py`) and **6 registry tests** (`tests/test_rules.py`): hostile
+  strings stay text, the page references nothing outside itself, the output is byte-identical over two
+  renders, every emitted code is registered and every registered rule is emitted. Suite 141 → 155.
+
 
 ### Added — API token (WP-07, part 1)
 
@@ -45,7 +62,6 @@ entries under *Unreleased* are on `main` but not published.
 - One defect the tests caught while being written, now documented inside the test: JSON Schema
   accepts `1.0` as an integer, so only a fractional value proves the timestamp defect — the first
   version of that assertion was a test that could not fail.
-
 
 ### Added — 0.1 completion (data core, still no add-on)
 

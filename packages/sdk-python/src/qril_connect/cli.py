@@ -26,7 +26,8 @@ from .export import ExportRequest, export_rows
 from .manifest import verify_manifest
 from .mcp import serve_stdio
 from .model import FAIL, PASS, SCHEMA_VERSION, UNKNOWN, Calendar, UsageError
-from .quality import render_html, render_text, validate_dataset
+from .quality import render_text, validate_dataset
+from .report import render_html
 from .tick import export_ticks, validate_ticks
 from .verify import compare, load_reference_csv
 

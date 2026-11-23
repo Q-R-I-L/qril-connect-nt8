@@ -40,7 +40,7 @@ finds exactly those three and no others.
 | `qrconnect demo --out DIR` | three synthetic datasets: 60 days, 2 contracts, 3 deliberate defects |
 | `qrconnect export --csv SRC --out DIR --tz ZONE` | partitioned Parquet/CSV + manifest + quality report |
 | `qrconnect export --kind tick --csv SRC --out DIR` | the same for ticks: `last`/`bid`/`ask` with price and volume |
-| `qrconnect validate DIR [--calendar FILE]` | coverage matrix, gaps, duplicates, DST, OHLC and volume checks |
+| `qrconnect validate DIR [--calendar FILE] [--html FILE]` | coverage matrix, gaps, duplicates, DST, OHLC and volume checks; `--html` writes one self-contained, fully escaped report page |
 | `qrconnect verify DIR --reference NT8.csv` | compare against an independent NinjaTrader export |
 | `qrconnect continuous DIR --out DIR2 --rule volume\|calendar` | derived continuous series, never back-adjusted |
 | `qrconnect manifest DIR` | recompute every SHA-256 recorded in the manifest |

@@ -1,0 +1,167 @@
+"""The rule registry: every finding code this tool can emit, with its meaning.
+
+Why a registry and not a set of string literals: a code is part of the output contract. A user reads
+`TIME_SHIFT_DST` on a report, an agent quotes it in a bug report, and a filter matches it in a
+dashboard. A typo that quietly produces a new code breaks all three. `quality.py` therefore goes
+through `finding()` below, which refuses a code that is not registered here.
+
+Adding a rule is a **minor** version bump of `RULESET_VERSION`; changing the meaning of an existing
+code is a **major** bump, because every report ever produced becomes ambiguous otherwise.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from .model import ERROR, INFO, RULESET_VERSION, WARN
+
+
+@dataclass(frozen=True)
+class Rule:
+    code: str
+    severity: str
+    title: str
+    description: str
+    since: str = "1.0.0"
+
+
+RULES: dict[str, Rule] = {
+    "MISSING_DAY": Rule(
+        "MISSING_DAY",
+        ERROR,
+        "Session day absent",
+        "The session calendar expects a trading session on that day and the dataset has no rows for "
+        "it. A day the calendar does not expect is never reported with this code.",
+    ),
+    "UNEXPECTED_DAY": Rule(
+        "UNEXPECTED_DAY",
+        ERROR,
+        "Rows on a non-session day",
+        "The dataset contains rows for a day the calendar marks as closed. Either the calendar is "
+        "wrong or the data belongs to another session; both are worth stopping for.",
+    ),
+    "SESSION_GAP": Rule(
+        "SESSION_GAP",
+        ERROR,
+        "Gap inside a session",
+        "The day's first and last bar leave a hole larger than the timeframe allows. Market-wide "
+        "halts are not modelled in ruleset 1.0.0 and appear as gaps as well.",
+    ),
+    "OUTSIDE_SESSION": Rule(
+        "OUTSIDE_SESSION",
+        WARN,
+        "Row outside the session window",
+        "A bar's timestamp falls outside the session the calendar defines for that day. A single "
+        "minute of tolerance is applied at both edges.",
+    ),
+    "TIME_SHIFT_DST": Rule(
+        "TIME_SHIFT_DST",
+        ERROR,
+        "Timestamps shifted by a fixed offset",
+        "The first bar of a day sits one whole hour off the expected session start after a daylight "
+        "saving change: the source stamped wall-clock times with a fixed UTC offset.",
+    ),
+    "DUPLICATE_RECORD": Rule(
+        "DUPLICATE_RECORD",
+        ERROR,
+        "Duplicate rows",
+        "Bars share `(contract, bar_utc_us)`, or ticks repeat `(contract, price_type, utc_us, price, "
+        "volume)` exactly. A repeated timestamp alone is not a duplicate: several trades legitimately "
+        "share one microsecond.",
+    ),
+    "NON_MONOTONIC_TIME": Rule(
+        "NON_MONOTONIC_TIME",
+        ERROR,
+        "Time runs backwards",
+        "Timestamps inside one file do not strictly increase. Ordering is part of the format, not a "
+        "detail the reader can repair.",
+    ),
+    "ROW_COUNT_MISMATCH": Rule(
+        "ROW_COUNT_MISMATCH",
+        ERROR,
+        "Manifest does not match the file",
+        "The manifest states a row count or checksum that the partition does not reproduce. This is "
+        "the defect the manifest exists for.",
+    ),
+    "OHLC_INCONSISTENT": Rule(
+        "OHLC_INCONSISTENT",
+        ERROR,
+        "Impossible OHLC",
+        "`high < max(open, close)`, `low > min(open, close)` or `high < low`. A schema cannot express "
+        "this; a validator must.",
+    ),
+    "INVALID_PRICE": Rule(
+        "INVALID_PRICE",
+        ERROR,
+        "Price not usable",
+        "A price that is not a positive number. Not judged as zero, because zero is its own defect "
+        "(`ZERO_PRICE`) and deserves its own line in a report.",
+    ),
+    "ZERO_PRICE": Rule(
+        "ZERO_PRICE",
+        ERROR,
+        "Price is zero",
+        "A stored price of 0 is never a market price. It is a placeholder that survived into the data, "
+        "and it silently flattens every return computed from it.",
+    ),
+    "NEGATIVE_VOLUME": Rule(
+        "NEGATIVE_VOLUME",
+        ERROR,
+        "Negative volume",
+        "Volume below zero. A corrector may need it, a dataset never should.",
+    ),
+    "CALENDAR_MISSING": Rule(
+        "CALENDAR_MISSING",
+        INFO,
+        "No session calendar supplied",
+        "Completeness cannot be judged, so every coverage cell is UNKNOWN. This is a statement about "
+        "what the tool can see, not a defect in the data.",
+    ),
+    "COVERAGE_UNKNOWN": Rule(
+        "COVERAGE_UNKNOWN",
+        WARN,
+        "Coverage not judged",
+        "Days are present but completeness was not judged, because no calendar covers them. Present "
+        "is not the same as complete.",
+    ),
+    "DUPLICATE_TICK": Rule(
+        "DUPLICATE_TICK",
+        ERROR,
+        "Duplicate tick",
+        "Two ticks repeat `(contract, price_type, utc_us, price, volume)` exactly. A shared timestamp "
+        "alone is not a duplicate: several trades legitimately print in one microsecond.",
+    ),
+    "DUPLICATE_SEQUENCE": Rule(
+        "DUPLICATE_SEQUENCE",
+        ERROR,
+        "Sequence number repeated",
+        "The source's own sequence number appears twice within one session day. Sequence numbering may "
+        "restart per session, and a restart is not a duplicate.",
+    ),
+    "QUOTE_WITH_VOLUME": Rule(
+        "QUOTE_WITH_VOLUME",
+        WARN,
+        "Quote carries volume",
+        "A `bid` or `ask` tick has a non-zero volume. A quote has no traded size; the value either "
+        "belongs to a trade that was mislabelled or to a provider that reuses the field.",
+    ),
+}
+
+
+def describe(code: str) -> Rule:
+    """The rule behind a code. Unknown codes are an error, here and everywhere."""
+    try:
+        return RULES[code]
+    except KeyError:  # pragma: no cover - defensive, exercised by the registry test
+        raise KeyError(f"unregistered finding code {code!r}") from None
+
+
+def codes() -> tuple[str, ...]:
+    return tuple(sorted(RULES))
+
+
+def severity_of(code: str) -> str:
+    return describe(code).severity
+
+
+__all__ = ["RULES", "RULESET_VERSION", "Rule", "codes", "describe", "severity_of"]
