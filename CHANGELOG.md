@@ -6,6 +6,30 @@ entries under *Unreleased* are on `main` but not published.
 
 ## [Unreleased]
 
+### Added — data contracts v2 (WP-03): the six missing records
+
+- **`execution`, `order`, `position`, `account_snapshot`, `export_job`, `dataset_manifest`** — the
+  records a trade/research pipeline needs and that were absent from the seven v1 schemas. Design
+  rules held throughout: `null` is not `0` (`commission: null` = not reported, `0` = reported zero,
+  with `commission_source` required), every state list is closed (`order.state` includes `unclear`
+  so a lost confirmation is a recorded fact instead of a retry), and timestamps stay integer
+  microseconds.
+- **Native vs. derived is now a contract, not a convention** (`SCHEMA.md`): a fill is never replaced
+  by a round-trip, a position is a reported snapshot and not the sum of the tool's own fills, and
+  `export_manifest` (one export run) is a different record from `dataset_manifest` (the dataset as a
+  citable object).
+- **Research state is separate from validation** (`dataset_manifest`): `quality.status` starts at
+  `UNKNOWN`, and `research.status` only moves by a human decision that names its purpose. `holdout`
+  is `null` when nobody stated it.
+- **48 negative tests** (`packages/sdk-python/tests/test_contracts.py`): one valid reference record
+  per schema plus mutations that must be refused — missing `schema_version`, an invented property, an
+  unknown enum value, `0` or a negative quantity where direction is `side`, a fee with no origin, a
+  float in a microsecond field, a checkpoint without a checksum, a dataset that claims `PASS` with a
+  status nobody defined. Suite 93 → 141.
+- One defect the tests caught while being written, now documented inside the test: JSON Schema
+  accepts `1.0` as an integer, so only a fractional value proves the timestamp defect — the first
+  version of that assertion was a test that could not fail.
+
 ### Added — 0.1 completion (data core, still no add-on)
 
 - **Partitioned export.** `qrconnect export` now writes `bars/<instrument>/<contract>/<YYYYMMDD>.parquet`

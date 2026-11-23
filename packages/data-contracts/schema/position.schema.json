@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://qril.io/schema/qril-connect/position/1.0.0.json",
+  "title": "Position snapshot",
+  "description": "A position as the broker reported it at one moment. A position the tool derived from its own executions is a different record and must not be written here: reconstructed state is not a source of truth when the broker already has one.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "account_id", "instrument", "contract", "as_of_utc_us", "quantity", "source"],
+  "properties": {
+    "schema_version": { "const": "1.0.0" },
+    "account_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "instrument": { "type": "string", "pattern": "^[A-Z0-9]{1,6}$" },
+    "contract": { "type": "string", "minLength": 1, "maxLength": 32 },
+    "as_of_utc_us": { "type": "integer", "minimum": 0, "description": "The moment the snapshot describes. Required, because a position without a time is an anecdote." },
+    "quantity": { "type": "number", "description": "Signed: positive long, negative short, 0 flat. Sign is the direction, so a separate field would be a second truth." },
+    "average_price": { "type": ["number", "null"], "description": "null when flat or not reported. Never 0 as a stand-in." },
+    "unrealized_pnl": { "type": ["number", "null"], "description": "As reported; null if the source does not provide it. A computed value belongs to a derived record with its own price basis." },
+    "market_position": { "enum": ["long", "short", "flat", "unknown"], "description": "Redundant on purpose where the source reports it: a sign/flag disagreement is a defect worth seeing." },
+    "source": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "dataset_id": { "type": ["string", "null"] },
+    "import_job_id": { "type": ["string", "null"] }
+  }
+}
