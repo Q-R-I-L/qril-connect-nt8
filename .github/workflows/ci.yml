@@ -198,6 +198,16 @@ jobs:
               print("\n".join(bad)); sys.exit(1)
           PY
 
+      - name: Generated bindings match the schemas (Python and TypeScript)
+        # A contract that is only written down in JSON is documentation for whoever reads it.
+        # These two checks are the build's guarantee that the shipped types still say the same
+        # thing — one derived from the generator, one derived independently in plain Node.
+        run: |
+          set -e
+          pip install "./packages/sdk-python"
+          qrconnect types --check --root .
+          node packages/sdk-typescript/scripts/check.mjs
+
   dotnet:
     # Only meaningful once the extracted core is on this ref. Until the extraction PR
     # lands, main has no csproj; failing here would be a false red build.

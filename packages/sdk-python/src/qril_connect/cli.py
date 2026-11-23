@@ -23,6 +23,7 @@ from .api import serve_in_background
 from .calendars import render as render_calendar
 from .calendars import summarise as summarise_calendar
 from .continuous import ROLL_RULES, build_continuous, roll_plan
+from .contractsgen import check_outputs, find_schema_dir, load_schemas, write_outputs
 from .demo import build_demo
 from .depth import measure as measure_depth
 from .depth import render as render_depth
@@ -680,6 +681,34 @@ def cmd_site(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def cmd_types(args: argparse.Namespace) -> int:
+    """Generate (or check) the language bindings for the data contracts."""
+    root = pathlib.Path(args.root)
+    try:
+        schema_dir = find_schema_dir(pathlib.Path(args.schemas) if args.schemas else None)
+        schemas = load_schemas(schema_dir)
+    except (FileNotFoundError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_USAGE
+    if args.check:
+        problems = check_outputs(root, schemas)
+        for line in problems:
+            print(line)
+        if problems:
+            print(
+                f"{len(problems)} binding(s) no longer match {schema_dir} — run `qrconnect types` "
+                "and commit the result",
+                file=sys.stderr,
+            )
+            return EXIT_USAGE
+        print(f"{len(schemas)} schemas, both bindings match")
+        return EXIT_OK
+    written = write_outputs(root, schemas)
+    for path in written:
+        print(f"wrote {path} ({len(schemas)} schemas)")
+    return EXIT_OK
+
+
 def cmd_pair(args: argparse.Namespace) -> int:
     """The optional QRIL connection. Local half only: no handshake exists in this release."""
     command = getattr(args, "pair_command", None)
@@ -975,6 +1004,19 @@ def build_parser() -> argparse.ArgumentParser:
     p_site.add_argument("--claims", help="claims file (default: website/claims.json under --root)")
     p_site.add_argument("--check", action="store_true", help="validate the claims without writing pages")
     p_site.set_defaults(func=cmd_site)
+
+    p_types = sub.add_parser(
+        "types",
+        help="generate (or --check) the Python and TypeScript bindings for the data contracts",
+    )
+    p_types.add_argument("--root", default=".", help="repository root (default: current directory)")
+    p_types.add_argument("--schemas", help="schema directory (default: found next to the package)")
+    p_types.add_argument(
+        "--check",
+        action="store_true",
+        help="compare the checked-in bindings with the schemas; exit 1 when they are stale",
+    )
+    p_types.set_defaults(func=cmd_types)
 
     p_pair = sub.add_parser(
         "pair",

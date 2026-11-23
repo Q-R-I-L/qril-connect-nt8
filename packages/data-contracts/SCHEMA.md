@@ -44,6 +44,23 @@ decision that names its purpose. A dataset used for hold-out evaluation must say
 are computed — `holdout` is `null` when nobody stated it, which is not the same as `false`.
 
 
+## Typed bindings are generated, not written
+
+```bash
+qrconnect types              # regenerate qril_connect/contracts.py and packages/sdk-typescript/src/contracts.ts
+qrconnect types --check      # exit 1 when either binding no longer matches these schemas
+```
+
+The schemas above are the only source. A hand-written second copy of a contract drifts the first
+time somebody edits one side, and the drift is invisible until a consumer decodes a field that
+moved. The generator therefore carries the rules that matter: `required` decides required,
+`["string", "null"]` keeps the `null`, `enum` becomes a closed literal, a nested object becomes its
+own declaration, and a type the generator does not understand is rendered as `Any`/`unknown` —
+visible in review, never guessed.
+
+The generated files are checked in, because a consumer should not need a build step to read the
+contract; `--check` keeps them honest.
+
 ## Versioning
 
 `"schema_version": "1.0.0"` is required and const in every schema. Semver applies:

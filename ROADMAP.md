@@ -18,8 +18,9 @@ deliverable): what exists, what is missing, what blocks a release and in which o
       trigger, cap on the per-instrument counter block (WP-02b) — `wp/wp-02b-nt8-resync`,
       core self-test 132/132 green, `net48` build on the host still open
 - [x] Canonical data contracts: thirteen schemas plus the rules a schema cannot express
-      (`packages/data-contracts/`), with 48 negative tests (WP-03). Generated language types are
-      still open — a consumer hand-writes the mapping today.
+      (`packages/data-contracts/`), with 48 negative tests (WP-03), and **generated** Python and
+      TypeScript bindings (`qrconnect types`; `--check` fails the build when a schema changed
+      without regenerating them)
 - [x] Data source depth measured per instrument and shown before any export (WP-00):
       `qrconnect depth --csv … --tz …` prints rows, days with data, first/last day and
       rows/day per contract, and states `completeness UNKNOWN` unless `validate` judges it.

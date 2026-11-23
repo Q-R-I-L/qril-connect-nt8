@@ -30,6 +30,7 @@ Status: pre-release (`0.1.0.dev0`). The NinjaTrader 8 add-on is not part of this
 - `qrconnect mcp dataset-root` — read-only MCP server over stdio (four tools)
 - `qrconnect doctor` — what this installation can and cannot do
 - `qrconnect support-bundle --out report.zip [--root DIR] [--state DIR]` — a reproducible ZIP for bug reports: metadata only, tokens and paths redacted, refuses to write if the scan finds the token
+- `qrconnect types [--check]` — generate the Python and TypeScript bindings from the JSON Schemas; `--check` exits `1` when a binding is stale
 
 ## Data contracts
 
