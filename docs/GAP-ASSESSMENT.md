@@ -66,7 +66,7 @@ out of scope
 | OB-05 Trade & Execution Sync | **none** | schemas missing | whole feature |
 | OB-06 Quote Monitor | **none** | snapshot publishing exists inside the connector | product surface, freshness display, staleness marking |
 | OB-07 Order & Execution Gateway | **partial, unshipped** | bracket submission + `OrderGuard` (S1–S6 closed), fail-closed default | policy source, cancel/modify under the guard, SIM matrix run, reconciliation, no build exposes it |
-| OB-08 Local API Gateway | **partial** | loopback-only read API: `/v1/health`, `/v1/datasets`, `/v1/quality/{name}`, OpenAPI 3.1, mock server | **no token/pairing**, no manifest/ticks endpoints, no jobs API, no event stream |
+| OB-08 Local API Gateway | **partial** | loopback-only read API `/v1/health`, `/v1/datasets`, `/v1/quality/{name}`, OpenAPI 3.1, mock server, **bearer token on every path** (WP-07) | manifest/ticks endpoints, jobs API, event stream, explicit pairing flow |
 | OB-09 Developer SDK | **partial** | Python SDK + `qrconnect` CLI (11 commands), OpenAPI, demo datasets, MCP server (4 tools), `llms.txt`, 3 skills | published package, TypeScript SDK, importer examples |
 | OB-10 Diagnostics & Support Center | **partial** | `qrconnect doctor`, exit codes as an interface, `KNOWN_LIMITATIONS.md` | support bundles with redaction, log viewer, resource usage, config validation |
 | OB-11 Optional QRIL Integration | **none** | — | whole feature, and it must stay off by default |
@@ -76,6 +76,11 @@ Sections §6 (chart terminal hand-over), §7 (SI-LE registration), §10 (UI), §
 LICENSE/NOTICE/PROVENANCE/THIRD_PARTY_NOTICES/SUPPORT/ROADMAP/ARCHITECTURE/COMPATIBILITY/
 KNOWN_LIMITATIONS/TRADEMARKS, issue and PR templates, CI with `mypy --strict`, coverage gate,
 determinism job, SBOM, gitleaks, tree hygiene.
+
+One CI finding from this assessment: `ruff>=0.6` is unpinned, and ruff 0.17.6 (measured 2026-11-23)
+reports **38 style items across `main`** in files nobody touched — so the lint job cannot be green
+today and any real regression would hide behind that noise. Fix as its own small package (pin the
+linter, then clean or configure), not inside a feature branch.
 
 ## 4. Architecture: what is decided, what is open
 
@@ -142,7 +147,7 @@ Additional finding from this assessment, not in the WP-02 list:
 
 | # | Finding | Severity |
 |---|---|---|
-| S10 | the local API has **no token and no pairing**; it relies on loopback binding alone (enforced in code and tested) | P1 — blocks the OB-08 gate in a multi-user or proxied environment |
+| S10 | the local API had **no token and no pairing**; it relied on loopback binding alone (enforced in code and tested) | P1 | **closed (WP-07)** — bearer token on every path, 0600, outside the dataset; an explicit pairing flow remains a product task |
 
 ## 8. Data contracts for QRIL and SI-LE
 
