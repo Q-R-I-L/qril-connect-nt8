@@ -63,6 +63,7 @@ finds exactly those three and no others.
 | `qrconnect release-bundle --out DIR [--wheel W] [--commit SHA]` | the download: wheel, per-user install/uninstall scripts, NinjaScript sources, `SHA256SUMS`, manifest — reproducible |
 | `qrconnect pair status \| adopt --endpoint https://api.qril.io --account ID --token-file FILE \| revoke` | the optional QRIL connection for registered qril.io members: off by default, scoped, expiring, revocable offline; the exchange itself is not implemented |
 | `qrconnect qril-prepare --dataset DIR --out DIR [--include-data]` | stage one dataset for a QRIL DataVault import: identity, checksums, manifest excerpt — nothing is sent |
+| `qrconnect site --out DIR [--check]` | build the public site from `website/claims.json`; a shipped claim without a test or a run behind it stops the build |
 
 The intended 0.1 workflow, since the add-on is not here yet:
 
