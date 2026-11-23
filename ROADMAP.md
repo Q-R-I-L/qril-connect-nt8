@@ -81,12 +81,14 @@ tool says which part of the data it could not judge; and no README claim lacks a
 - [x] Diagnostics half of WP-09: `qrconnect support-bundle` — a reproducible ZIP with dataset and job
       metadata, redacted paths and a token scan that refuses to write if the scan finds a hit
       (`wp/wp-09-support-bundle`)
-- [ ] Installer, NinjaScript import archive, uninstall (WP-09, second half)
-      open.
+- [~] Installer, NinjaScript import archive, uninstall (WP-09, second half): `qrconnect
+      release-bundle` writes `install.ps1`/`install.sh`, `uninstall.ps1`/`uninstall.sh`, the
+      NinjaScript sources, the wheel and `SHA256SUMS` — 17 members, built and inspected at
+      `integration/0.2` on 2026-11-23. Open: a real Windows run; no host has executed the
+      PowerShell path yet.
 - [x] Rollover report (WP-13, second half): `qrconnect rollover` checks the declared rolls against
       the files (double-covered days, manifest drift), prints each seam with both volumes and the
       unadjusted gap, and flags a calendar roll into thin volume. The GUI half is part of WP-14.
-- [ ] Installer, NinjaScript import archive, uninstall, diagnostics (WP-09)
 - [ ] Installer-free path for the data core, bundled as one executable (`apps/local-agent`)
 - [ ] Decision on the `.ncd` reader, with the licensing question answered in writing first
 
