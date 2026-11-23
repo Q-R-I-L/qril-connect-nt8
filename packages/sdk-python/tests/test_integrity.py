@@ -69,19 +69,24 @@ def test_api_refuses_non_loopback_bind(tmp_path):
 
 def test_api_serves_health_and_datasets(tmp_path):
     build_demo(tmp_path)
-    server = make_server(tmp_path, host="127.0.0.1", port=0)
+    server = make_server(tmp_path, host="127.0.0.1", port=0, token_file=tmp_path.parent / "api-token-integrity")
     host, port = server.server_address[:2]
     import threading
 
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
+    auth = {"Authorization": f"Bearer {server.auth_token}"}
     try:
-        with urllib.request.urlopen(f"http://{host}:{port}/v1/health") as resp:
+        with urllib.request.urlopen(
+            urllib.request.Request(f"http://{host}:{port}/v1/health", headers=auth)
+        ) as resp:
             body = json.loads(resp.read())
         assert body["status"] == "ok"
         assert body["tool"] == "qril-connect"
 
-        with urllib.request.urlopen(f"http://{host}:{port}/v1/datasets") as resp:
+        with urllib.request.urlopen(
+            urllib.request.Request(f"http://{host}:{port}/v1/datasets", headers=auth)
+        ) as resp:
             datasets = json.loads(resp.read())["datasets"]
         assert {d["name"] for d in datasets} == {"with_calendar", "no_calendar", "clean"}
     finally:
@@ -90,14 +95,19 @@ def test_api_serves_health_and_datasets(tmp_path):
 
 
 def test_api_has_no_write_endpoints(tmp_path):
-    server = make_server(tmp_path, host="127.0.0.1", port=0)
+    server = make_server(tmp_path, host="127.0.0.1", port=0, token_file=tmp_path.parent / "api-token-integrity2")
     host, port = server.server_address[:2]
     import threading
 
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
-        request = urllib.request.Request(f"http://{host}:{port}/v1/datasets", data=b"{}", method="POST")
+        request = urllib.request.Request(
+            f"http://{host}:{port}/v1/datasets",
+            data=b"{}",
+            method="POST",
+            headers={"Authorization": f"Bearer {server.auth_token}"},
+        )
         with pytest.raises(urllib.error.HTTPError) as exc:
             urllib.request.urlopen(request)
         assert exc.value.code == 405

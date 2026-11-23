@@ -239,10 +239,26 @@ def _address(server: Any) -> str:
     return f"http://{host!s}:{port!s}"
 
 
+def _print_auth(server: Any, token_file: pathlib.Path | None) -> None:
+    """State where the credential is. Print the value only when it was just created."""
+    from .api import TOKEN_ENV, default_token_path
+
+    path = token_file or default_token_path()
+    if getattr(server, "auth_token_created", False):
+        print(f"token     {path}  (new, mode 600)")
+        print(f"bearer    {server.auth_token}")
+        print("          this is the only time the token is printed; it stays in that file")
+    else:
+        print(f"token     {path}  (existing, mode 600)")
+    print(f"          override with ${TOKEN_ENV} for tests and CI")
+
+
 def cmd_serve(args: argparse.Namespace) -> int:
-    server, thread = serve_in_background(pathlib.Path(args.root), args.host, args.port)
-    print(f"qril-connect API on {_address(server)}  (read-only, loopback)")
+    token_file = pathlib.Path(args.token_file) if args.token_file else None
+    server, thread = serve_in_background(pathlib.Path(args.root), args.host, args.port, token_file)
+    print(f"qril-connect API on {_address(server)}  (read-only, loopback, bearer token required)")
     print("endpoints: /v1/health  /v1/datasets  /v1/quality/<name>  /v1/openapi.json")
+    _print_auth(server, token_file)
     try:
         thread.join()
     except KeyboardInterrupt:
@@ -252,13 +268,15 @@ def cmd_serve(args: argparse.Namespace) -> int:
 
 def cmd_mock(args: argparse.Namespace) -> int:
     """Serve a synthetic dataset so an API client can be built without NinjaTrader."""
+    token_file = pathlib.Path(args.token_file) if args.token_file else None
     with tempfile.TemporaryDirectory(prefix="qrconnect-mock-") as tmp:
         paths = build_demo(pathlib.Path(tmp))
         for path in paths.values():
             validate_dataset(path)
-        server, thread = serve_in_background(pathlib.Path(tmp), args.host, args.port)
+        server, thread = serve_in_background(pathlib.Path(tmp), args.host, args.port, token_file)
         print(f"mock server on {_address(server)}  (synthetic data, deleted on exit)")
         print(f"datasets: {', '.join(sorted(paths))}")
+        _print_auth(server, token_file)
         try:
             thread.join()
         except KeyboardInterrupt:
@@ -349,15 +367,17 @@ def build_parser() -> argparse.ArgumentParser:
     p_cont.add_argument("--timeframe")
     p_cont.set_defaults(func=cmd_continuous)
 
-    p_serve = sub.add_parser("serve", help="read-only local API (loopback only)")
+    p_serve = sub.add_parser("serve", help="read-only local API (loopback only, bearer token)")
     p_serve.add_argument("root", help="directory containing datasets")
     p_serve.add_argument("--host", default="127.0.0.1")
     p_serve.add_argument("--port", type=int, default=8765)
+    p_serve.add_argument("--token-file", default=None, help="where the API token lives (default: user state dir)")
     p_serve.set_defaults(func=cmd_serve)
 
     p_mock = sub.add_parser("mock", help="serve synthetic data for API client development")
     p_mock.add_argument("--host", default="127.0.0.1")
     p_mock.add_argument("--port", type=int, default=0)
+    p_mock.add_argument("--token-file", default=None, help="where the API token lives (default: user state dir)")
     p_mock.set_defaults(func=cmd_mock)
 
     p_mcp = sub.add_parser("mcp", help="read-only MCP server over stdio (for agents)")

@@ -44,8 +44,8 @@ finds exactly those three and no others.
 | `qrconnect verify DIR --reference NT8.csv` | compare against an independent NinjaTrader export |
 | `qrconnect continuous DIR --out DIR2 --rule volume\|calendar` | derived continuous series, never back-adjusted |
 | `qrconnect manifest DIR` | recompute every SHA-256 recorded in the manifest |
-| `qrconnect serve DIR` | read-only API on loopback (`/v1/health`, `/v1/datasets`, `/v1/quality/{name}`, OpenAPI 3.1) |
-| `qrconnect mock` | the same API over synthetic data, for client development |
+| `qrconnect serve DIR` | read-only API on loopback, **bearer token required**, `/v1/health`, `/v1/datasets`, `/v1/quality/{name}`, OpenAPI 3.1 |
+| `qrconnect mock` | the same API over synthetic data, for client development (token included) |
 | `qrconnect mcp DIR` | read-only MCP server over stdio — four tools, no path arguments, no writes |
 | `qrconnect doctor` | what this installation can and cannot do |
 
@@ -85,6 +85,8 @@ Every claim below is a test in this repository, not a sentence in a README:
 | The demo's three defects are found, and only those | `tests/test_demo.py::test_demo_with_calendar_reports_exactly_three_defects` |
 | Market closures are not gaps | `tests/test_demo.py::test_holiday_is_not_a_gap` |
 | The API refuses a non-loopback bind | `tests/test_api.py::test_refuses_a_non_loopback_bind` |
+| Every API path answers 401 without a token | `tests/test_api.py::test_every_path_needs_a_token` |
+| The token is a file outside the dataset, mode 600 | `tests/test_api.py::test_the_token_is_a_file_outside_the_dataset_with_mode_600` |
 | The MCP server refuses path traversal | `tests/test_mcp.py::test_path_traversal_is_refused` |
 | A derived series leaves its source untouched | `tests/test_continuous.py::test_not_back_adjusted_and_source_untouched` |
 | Exit codes are what the documentation says | `tests/test_cli.py` |
@@ -135,7 +137,18 @@ explicit IANA zone.
   ```
 - `qrconnect mcp <root>` — read-only MCP over stdio: `list_datasets`, `get_quality`,
   `get_manifest`, `read_bars`.
-- `qrconnect serve <root>` — read-only HTTP with an OpenAPI 3.1 description.
+- `qrconnect serve <root>` — read-only HTTP with an OpenAPI 3.1 description. It binds to loopback
+  **and** requires a bearer token: on a shared machine any local process can reach a loopback port,
+  so the bind address alone is not access control. The token is created on first start, mode 600, in
+  your user state directory (`~/.local/state/qril-connect/api-token`, override with
+  `--token-file PATH` or `$QRCONNECT_TOKEN`) — never inside the dataset, so a dataset can be copied
+  or shared without carrying a credential.
+
+  ```bash
+  qrconnect serve mnq/ &          # prints the endpoint and, on first run, the token
+  curl -H "Authorization: Bearer $(cat ~/.local/state/qril-connect/api-token)" \
+       http://127.0.0.1:8765/v1/datasets
+  ```
 
 There is no write endpoint and no order endpoint anywhere in this package.
 

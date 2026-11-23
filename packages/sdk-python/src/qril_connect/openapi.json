@@ -3,9 +3,29 @@
   "info": {
     "title": "QRIL Connect local API",
     "version": "0.1.0",
-    "description": "Read-only, loopback-only API over exported datasets. No write endpoints exist in this version, by design: a research data tool must never be able to place an order."
+    "description": "Read-only, loopback-only API over exported datasets. Every request needs a bearer token: loopback is not authentication, because any local process can reach a loopback port. The token is created on first start with mode 600 outside the dataset directory. No write endpoints exist in this version, by design: a research data tool must never be able to place an order."
   },
   "servers": [{ "url": "http://127.0.0.1:8765" }],
+  "security": [{ "bearerAuth": [] }],
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Value of the file printed by 'qrconnect serve' (default: $XDG_STATE_HOME/qril-connect/api-token), or $QRCONNECT_TOKEN."
+      }
+    },
+    "responses": {
+      "Unauthorized": {
+        "description": "missing or wrong bearer token; nothing about the path is disclosed",
+        "content": {
+          "application/json": {
+            "schema": { "type": "object", "properties": { "error": { "const": "unauthorized" } } }
+          }
+        }
+      }
+    }
+  },
   "paths": {
     "/v1/health": {
       "get": {
@@ -27,7 +47,8 @@
                 }
               }
             }
-          }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" }
         }
       }
     },
@@ -61,7 +82,8 @@
                 }
               }
             }
-          }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" }
         }
       }
     },
@@ -74,7 +96,18 @@
         ],
         "responses": {
           "200": { "description": "quality report" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
           "404": { "description": "no report for this dataset" }
+        }
+      }
+    },
+    "/v1/openapi.json": {
+      "get": {
+        "operationId": "openapi",
+        "summary": "This document",
+        "responses": {
+          "200": { "description": "OpenAPI 3.1 description" },
+          "401": { "$ref": "#/components/responses/Unauthorized" }
         }
       }
     }

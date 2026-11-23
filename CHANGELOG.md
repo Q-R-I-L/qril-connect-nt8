@@ -6,6 +6,21 @@ entries under *Unreleased* are on `main` but not published.
 
 ## [Unreleased]
 
+### Added — API token (WP-07, part 1)
+
+- **The local API requires a bearer token on every path**, including `/v1/health`. Loopback is not
+  authentication: on a shared machine any local process can reach a loopback port. The token is
+  generated on first start (32 random bytes, hex), written with mode 600 into the user state
+  directory (`~/.local/state/qril-connect/api-token`, override with `--token-file` or
+  `$QRCONNECT_TOKEN`) and **never into the dataset**, so a dataset can be copied or shared without
+  carrying a credential. Comparison is constant-time; an unauthenticated request gets 401 before
+  routing, so it learns nothing about which paths exist. OpenAPI declares the scheme.
+- Tests: 86 → 93. New: every path 401 without a token, wrong token refused, token file mode 0600 and
+  outside the dataset, existing token reused and not rewritten, environment override leaves the file
+  untouched, write methods refused *before* authentication.
+- Closes assessment finding S10 (`docs/GAP-ASSESSMENT.md`); an explicit pairing flow is a product
+  task, not a security gap.
+
 ### Added — 0.1 completion (data core, still no add-on)
 
 - **Partitioned export.** `qrconnect export` now writes `bars/<instrument>/<contract>/<YYYYMMDD>.parquet`
