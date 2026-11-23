@@ -17,9 +17,9 @@ deliverable): what exists, what is missing, what blocks a release and in which o
 - [x] Re-sync of the NT8 fixes made after the extraction: account state change as a publish
       trigger, cap on the per-instrument counter block (WP-02b) — `wp/wp-02b-nt8-resync`,
       core self-test 132/132 green, `net48` build on the host still open
-- [x] Canonical data contracts v1: seven schemas plus the rules a schema cannot express
-      (`packages/data-contracts/`). Generated types and the remaining six schemas
-      (execution, order, position, account, job, dataset) are tracked under WP-03.
+- [x] Canonical data contracts: thirteen schemas plus the rules a schema cannot express
+      (`packages/data-contracts/`), with 48 negative tests (WP-03). Generated language types are
+      still open — a consumer hand-writes the mapping today.
 - [ ] Data source depth measured per instrument and shown before any export (WP-00)
 
 ## Release 0.1 — "Export that tells you the truth"
@@ -35,7 +35,8 @@ manifest, a coverage matrix and a reference comparison instead of a feature list
 - [x] Export manifest with SHA-256 per file, written before the first data file; `PARTIAL` on abort
 - [x] Checkpoint and `--resume`
 - [x] Coverage matrix and gap classification against a session calendar; market closures are not
-      gaps; unknown completeness is `UNKNOWN`, never `PASS`
+      gaps; unknown completeness is `UNKNOWN`, never `PASS`. Versioned rule registry and a
+      self-contained, fully escaped HTML report (WP-08)
 - [x] Reference comparison against an independent NinjaTrader export (`qrconnect verify`)
 - [x] Tick data export (`--kind tick`): last/bid/ask, exact-repeat duplicate identity, per-day coverage
 - [x] Continuous series as derived data only, forward-only roll, never back-adjusted
