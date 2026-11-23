@@ -6,6 +6,29 @@ entries under *Unreleased* are on `main` but not published.
 
 ## [Unreleased]
 
+### Added — the contracts now have typed bindings, generated, in two languages (WP-03)
+
+- **`qrconnect types`** writes `qril_connect/contracts.py` and `packages/sdk-typescript/src/contracts.ts`
+  from the thirteen JSON Schemas — the gap the assessment left open under §8 ("a consumer still
+  hand-writes the mapping from schema to code"). A hand-written second copy of a contract drifts;
+  this one cannot, because **`qrconnect types --check` is a gate**: a schema change that was not
+  regenerated exits 1 and names the stale file.
+- **Required means required.** Each Python record is a `TypedDict` whose required keys come from the
+  schema's `required` list, and TypeScript marks the same fields without `?`. `null` survives:
+  a `["string", "null"]` field becomes `str | None` / `string | null`, so "reported as absent" is
+  not silently merged with "not sent".
+- **Enums are closed literals** and `schema_version` is a `Literal["1.0.0"]`, so a value the contract
+  does not know cannot compile. Nested objects get their own declaration (`SessionSegmentsItem`),
+  not `Any`.
+- **Deterministic by construction**: no timestamp, no absolute path, schemas sorted, properties in
+  schema order — two runs are byte-identical, which is what makes the check meaningful.
+- **Two independent checks, not one trusted check:** the Python side compares the generated file
+  with a fresh generation, and `packages/sdk-typescript/scripts/check.mjs` re-derives required-ness
+  from the schemas in plain Node, without a toolchain.
+- 40 tests; the suite is 414. Coverage 90,07 % (gate 85 %), `mypy --strict` clean over 31 modules,
+  `ruff` clean including the generated file (a generator whose output the linter rejects is not
+  finished).
+
 ### Added — the agent half of the NT8 history bridge (WP-04, protocol 1)
 
 - **`qrconnect history --pipe NAME --instrument ES --contract "ES 12-26" --start … --end …`**

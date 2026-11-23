@@ -67,7 +67,7 @@ out of scope
 | OB-06 Quote Monitor | **none** | snapshot publishing exists inside the connector | product surface, freshness display, staleness marking |
 | OB-07 Order & Execution Gateway | **partial, unshipped** | bracket submission + `OrderGuard` (S1–S6 closed), fail-closed default | policy source, cancel/modify under the guard, SIM matrix run, reconciliation, no build exposes it |
 | OB-08 Local API Gateway | **partial (strong)** | loopback-only read API `/v1/health`, `/v1/datasets`, `/v1/datasets/{name}/manifest`, `/v1/quality/{name}`, `/v1/jobs`, `/v1/jobs/{id}`, OpenAPI 3.1, mock server, **bearer token on every path** (WP-07), single-use session pairing for the UI (WP-14) | write endpoints (deliberately none yet), ticks endpoint, event stream, QRIL pairing (WP-16) |
-| OB-09 Developer SDK | **partial** | Python SDK + `qrconnect` CLI (13 commands incl. `jobs`), OpenAPI, demo datasets, MCP server (4 tools), `llms.txt`, 3 skills | published package, TypeScript SDK, importer examples |
+| OB-09 Developer SDK | **partial (strong)** | Python SDK + `qrconnect` CLI (14 commands incl. `jobs` and `types`), OpenAPI, demo datasets, MCP server (4 tools), `llms.txt`, 3 skills, **generated TypeScript types** (`packages/sdk-typescript/`, checked against the schemas by a Node script) | published package, a TypeScript *client* (types only today), importer examples |
 | OB-10 Diagnostics & Support Center | **partial, strong** | `qrconnect doctor`, exit codes as an interface, `KNOWN_LIMITATIONS.md`, **`support-bundle`**: reproducible ZIP, metadata only, token/path redaction scanned on the bytes with a refusing guard (WP-09) | log viewer, resource usage, config validation |
 | OB-11 Optional QRIL Integration | **none** | — | whole feature, and it must stay off by default |
 
@@ -154,8 +154,10 @@ Additional finding from this assessment, not in the WP-02 list:
 
 Present (13, schemas 1.0.0): `instrument`, `contract`, `session`, `bar`, `tick`, `quality_report`,
 `export_manifest`, plus `execution`, `order`, `position`, `account_snapshot`, `export_job`,
-`dataset_manifest` (WP-03). Remaining gap: generated language types, so a consumer still hand-writes
-the mapping from schema to code.
+`dataset_manifest` (WP-03). The schemas now also ship **typed bindings, generated from them**:
+`qril_connect.contracts` (TypedDicts, `mypy --strict`) and `packages/sdk-typescript/src/contracts.ts`.
+`qrconnect types --check` compares both with the schemas and exits 1 on drift, so a consumer no
+longer hand-writes the mapping and a schema edit cannot leave the code behind.
 Missing for the plan (6): `execution`, `order`, `position`, `account_snapshot`, `export_job`,
 `dataset_manifest` (the last overlaps `export_manifest`, needs a decision not a duplicate).
 
@@ -193,7 +195,7 @@ data), FS (full-stack), QA (quality/security), PD (product/docs).
 |---|---|---|---|---|---|
 | **00** | depth per instrument shown before export — **done** | — | agent | `qrconnect depth` prints rows, days with data, first/last day and rows/day per contract, with `completeness UNKNOWN` and a pointer to `validate` (7 tests, synthetic source); the run on the real host is still to be recorded | BE |
 | **02b** | re-sync NT8 fixes made after extraction | 02 | add-on, core | self-test 132/132 + net48 build on host — **done on Linux, host build open** | TL |
-| **03** | six missing schemas + negative tests — **done, generated types open** | — | data-contracts | 48 tests: one reference record per schema plus mutations that must be refused. Open: generated language types | BE |
+| **03** | six missing schemas + negative tests — **done, bindings generated** | — | data-contracts | 48 tests: one reference record per schema plus mutations that must be refused. The typed bindings are generated from the same schemas (`qrconnect types`, 40 tests, `--check` as a CI gate) in Python and TypeScript; no hand-written mapping remains | BE |
 | **04** | NT8 history bridge — **agent half done, C# half open** | 03, A1 (decided), A5 | add-on, core | agent: protocol 1 over the pipe, `qrconnect history` pulls and exports in one step, sequence/count/hash refused on mismatch, `truncated` → `UNKNOWN` (35 tests, stand-in add-on; unix-socket transport on POSIX). Open: the C# `BarsRequest` side and an export of one contract-day from a live NT8, byte-identical over two runs | TL |
 | **05** | agent job engine: queue, checkpoint, resume, abort, disk check — **done** | — (A2 answered: state in `~/.local/state/qril-connect/jobs`) | agent, CLI | measured: `SIGKILL` after partition 27/30 → job `INTERRUPTED`, manifest `PARTIAL` after `jobs recover`, resume writes the 5 partitions the checkpoint missed; 22 tests | BE |
 | **07** | API v1 + token/pairing, jobs and manifest endpoints — **done** | 05, A3 | agent | a request without a token is 401; a non-loopback bind is refused; `/v1/jobs`, `/v1/jobs/{id}` and `/v1/datasets/{name}/manifest` tested including the id/path refusal; the UI pairs via a single-use 120 s code for an HttpOnly cookie | BE/QA |
@@ -246,7 +248,7 @@ that cannot be tested on this Linux host, which is why the estimate carries a wi
 
 | Level | Statement |
 |---|---|
-| What is genuinely done | Python data core (**374 tests** on `integration/0.2`, mypy `--strict` clean, ruff pinned and green, coverage 89 %, wheel builds and installs clean), pipe protocol 1 with the agent half of the NT8 history bridge, C# core + guards (132 self-test checks), governance, provenance/licence audit, NT8 fixes re-synced, job engine, source depth, trading-hours templates + session-keyed coverage, roll plan, read-only API with single-use-paired control centre, support bundle |
+| What is genuinely done | Python data core (**414 tests** on `wp/wp-03b-generated-types`, mypy `--strict` clean, ruff pinned and green, coverage 90,07 %, wheel builds and installs clean), generated Python + TypeScript contract bindings with a drift gate, pipe protocol 1 with the agent half of the NT8 history bridge, C# core + guards (132 self-test checks), governance, provenance/licence audit, NT8 fixes re-synced, job engine, source depth, trading-hours templates + session-keyed coverage, roll plan, read-only API with single-use-paired control centre, support bundle |
 | What is one step away | 0.1 as a *CSV-front-ended* export with an auditable quality report: the export, the verdict, the UI, the queue and the wheel exist; what is missing is the Windows acceptance run and the release decision |
 | What makes it a product rather than a converter | the NT8 history bridge (WP-04/05) and the installer (WP-09) |
 | What makes it competitive | the integrity laboratory (partly done), execution sync, the UI |

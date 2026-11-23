@@ -1,0 +1,19 @@
+{
+  "name": "@qril/connect-contracts",
+  "version": "0.1.0",
+  "private": true,
+  "description": "TypeScript types for the QRIL Connect data contracts, generated from the JSON Schemas.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "types": "src/contracts.ts",
+  "files": [
+    "src/contracts.ts",
+    "README.md"
+  ],
+  "scripts": {
+    "check": "node scripts/check.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

@@ -64,6 +64,7 @@ finds exactly those three and no others.
 | `qrconnect pair status \| adopt --endpoint https://api.qril.io --account ID --token-file FILE \| revoke` | the optional QRIL connection for registered qril.io members: off by default, scoped, expiring, revocable offline; the exchange itself is not implemented |
 | `qrconnect qril-prepare --dataset DIR --out DIR [--include-data]` | stage one dataset for a QRIL DataVault import: identity, checksums, manifest excerpt — nothing is sent |
 | `qrconnect site --out DIR [--check]` | build the public site from `website/claims.json`; a shipped claim without a test or a run behind it stops the build |
+| `qrconnect types [--check] [--root DIR]` | regenerate the Python and TypeScript bindings from the JSON Schemas; `--check` exits 1 when either is stale (CI gate) |
 
 The intended 0.1 workflow, since the add-on is not here yet:
 
@@ -136,8 +137,13 @@ dataset/checkpoint.json      resumable progress (`--resume`)
 dataset/quality_report.json  cells, findings, evidence
 ```
 
-Seven versioned JSON Schemas, plus the rules a schema cannot express (OHLC bounds, duplicate
-identity, session alignment, DST shifts), live in `packages/data-contracts/`. Every timestamp is
+Thirteen versioned JSON Schemas, plus the rules a schema cannot express (OHLC bounds, duplicate
+identity, session alignment, DST shifts), live in `packages/data-contracts/`: bars, ticks,
+instruments, contracts, sessions, executions, orders, positions, account snapshots, export jobs,
+export manifests, quality reports and the dataset registration. Their typed bindings — Python
+(`qril_connect.contracts`) and TypeScript (`packages/sdk-typescript/`) — are **generated** from
+those schemas by `qrconnect types`; a schema change without regenerating them fails the build.
+Every timestamp is
 UTC microseconds since the epoch; local time exists only at the edges and always carries an
 explicit IANA zone.
 
@@ -216,6 +222,7 @@ apps/nt8-addon/            NinjaTrader 8 add-on (net48, Windows only) — 0.2
 apps/local-agent/          Local agent: this Python package, bundled as one executable
 packages/data-contracts/   Versioned schemas, shared by all components
 packages/sdk-python/       Python core, SDK and CLI (`qril-connect`, `qrconnect`)
+packages/sdk-typescript/   Generated TypeScript types for the same contracts
 skills/                    Agent skills for this tool
 benchmarks/                The reproducible benchmark behind BENCHMARK.md
 docs/                      Architecture, audit records, GitHub setup
