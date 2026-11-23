@@ -69,18 +69,24 @@ out of scope
 | OB-08 Local API Gateway | **partial (strong)** | loopback-only read API `/v1/health`, `/v1/datasets`, `/v1/datasets/{name}/manifest`, `/v1/quality/{name}`, `/v1/jobs`, `/v1/jobs/{id}`, OpenAPI 3.1, mock server, **bearer token on every path** (WP-07), single-use session pairing for the UI (WP-14) | write endpoints (deliberately none yet), ticks endpoint, event stream, QRIL pairing (WP-16) |
 | OB-09 Developer SDK | **partial (strong)** | Python SDK + `qrconnect` CLI (14 commands incl. `jobs` and `types`), OpenAPI, demo datasets, MCP server (4 tools), `llms.txt`, 3 skills, **generated TypeScript types** (`packages/sdk-typescript/`, checked against the schemas by a Node script) | published package, a TypeScript *client* (types only today), importer examples |
 | OB-10 Diagnostics & Support Center | **partial, strong** | `qrconnect doctor`, exit codes as an interface, `KNOWN_LIMITATIONS.md`, **`support-bundle`**: reproducible ZIP, metadata only, token/path redaction scanned on the bytes with a refusing guard (WP-09) | log viewer, resource usage, config validation |
-| OB-11 Optional QRIL Integration | **none** | — | whole feature, and it must stay off by default |
+| OB-11 Optional QRIL Integration | **partial, local half only** | off by default, a scoped and expiring pairing record, revocation that works offline, a DataVault staging directory (`qrconnect qril-prepare`), a members-only gate (account id, `qril.io` over https) and a socket-level test proving five commands make zero connections (WP-16) | the exchange: endpoint contract, membership verification on the server, revoke route, DataVault import API |
 
-Sections §6 (chart terminal hand-over), §7 (SI-LE registration), §10 (UI), §11 (installer), §13
-(website), §14 (growth) have **no** implementation. §12 (repository standard) is largely met:
+Sections §6 (chart terminal hand-over) and §7 (SI-LE registration) have **no** implementation: both
+need a dataset a live NT8 produced, which is the C# half of WP-04. §10 (UI) has its read-only slice
+(`/ui`: overview, datasets, detail, jobs, limits) — the twelve areas of §10.2, the start dashboard and
+every write action are open. §11 (installation) has the artefact (`qrconnect release-bundle`) but no
+Windows run. §13 (website) has the claim-driven generator (`qrconnect site`: five self-contained pages,
+a shipped claim without a test or a runnable command stops the build) but no screenshots, video, demo or
+download link. §14 (growth) has a release process and a content plan that are machine-checked, but
+neither a cadence nor an article. §12 (repository standard) is largely met:
 LICENSE/NOTICE/PROVENANCE/THIRD_PARTY_NOTICES/SUPPORT/ROADMAP/ARCHITECTURE/COMPATIBILITY/
 KNOWN_LIMITATIONS/TRADEMARKS, issue and PR templates, CI with `mypy --strict`, coverage gate,
 determinism job, SBOM, gitleaks, tree hygiene.
 
-One CI finding from this assessment: `ruff>=0.6` is unpinned, and ruff 0.17.6 (measured 2026-11-23)
-reports **38 style items across `main`** in files nobody touched — so the lint job cannot be green
-today and any real regression would hide behind that noise. Fix as its own small package (pin the
-linter, then clean or configure), not inside a feature branch.
+The CI finding from the first version of this assessment — `ruff>=0.6` unpinned, 38 style items on
+`main` in files nobody touched — is **closed** by `chore/lint-gate`: `ruff==0.17.6` is pinned, the rule
+set is written down in `[tool.ruff.lint] select`, and 44 items were cleaned with no behaviour change.
+A lint verdict can no longer drift underneath the project.
 
 ## 4. Architecture: what is decided, what is open
 
@@ -93,8 +99,8 @@ Open, and blocking before WP-04 starts coding:
 | # | Open decision | Why it blocks | Owner |
 |---|---|---|---|
 | A1 | ~~Pipe protocol framing for history blocks vs. reusing `Frame`~~ — **decided 2026-11-23**: JSON lines, add-on greets first, contiguous `seq`, `hist.done` as the only success, optional `rows_sha256` (see `ARCHITECTURE.md`, implemented in `history.py`) | closed; the C# side implements exactly this | Technical Lead |
-| A2 | Where the job state lives (`%LOCALAPPDATA%\QRIL Connect\jobs`) and its schema | resume, abort and installer all depend on it | Backend |
-| A3 | Token/pairing mechanism for the local API | OB-08 gate; "loopback only" is not authentication | Security |
+| A2 | ~~Where the job state lives and its schema~~ — **decided**: `~/.local/state/qril-connect/jobs` (`$QRCONNECT_JOBS`, `--state`), implemented in `jobs.py` | closed; resume, abort and the installer read the same directory | Backend |
+| A3 | ~~Token/pairing mechanism for the local API~~ — **decided**: bearer token per user state, mode 0600, never in the dataset; the UI pairs with a single-use 120 s code into an HttpOnly cookie (WP-07/WP-14) | closed; `/v1/health` is authenticated too | Security |
 | A4 | Whether the agent ships as a bundled executable (PyInstaller/Nuitka) and how it is signed | installer size, AV false positives, upgrade path | Full-Stack |
 | A5 | NT8 history depth semantics (`BarsRequest` returns what the platform has, not what was asked) | the honest coverage claim depends on it | Technical Lead |
 
