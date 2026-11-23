@@ -1,6 +1,6 @@
-# WP-05 — Re-sync of the NT8 fixes that were made after the extraction
+# WP-02b — Re-sync of the NT8 fixes that were made after the extraction
 
-**Date:** 2026-11-23 · **Branch:** `wp/wp-05-nt8-resync` (on `origin/main`)
+**Date:** 2026-11-23 · **Branch:** `wp/wp-02b-nt8-resync` (on `origin/main`)
 **Status:** code ported, core built and self-tested on Linux; **net48 build of the add-on not
 re-verified** (see §4). No merge, no release.
 
