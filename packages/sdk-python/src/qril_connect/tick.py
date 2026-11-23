@@ -219,6 +219,7 @@ def export_ticks(
     end: str | None = None,
     resume: bool = False,
     on_partition: Callable[[str], None] | None = None,
+    before_partition: Callable[[], None] | None = None,
 ) -> dict[str, Any]:
     """Write a partitioned tick dataset and its manifest. Same invariants as the bar export."""
     out = pathlib.Path(out)
@@ -287,6 +288,8 @@ def export_ticks(
         for (part_instrument, part_contract, day), subset in sorted(
             groups.items(), key=lambda item: (item[0][1], item[0][2])
         ):
+            if before_partition is not None:
+                before_partition()
             rel = tick_partition_path(part_instrument, part_contract, day)
             target = out / TICKS_DIR / rel
             if resume and rel in done and target.exists() and sha256_file(target) == done[rel].get("sha256"):

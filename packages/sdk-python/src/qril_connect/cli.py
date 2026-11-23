@@ -10,7 +10,6 @@ Exit codes are part of the contract, because CI and scripts depend on them:
 from __future__ import annotations
 
 import argparse
-import csv
 import json
 import pathlib
 import sys
@@ -21,14 +20,22 @@ from typing import Any
 from . import __version__
 from .api import serve_in_background
 from .continuous import ROLL_RULES, build_continuous
-from .executions import read_executions_csv, write_executions
 from .demo import build_demo
+from .executions import read_executions_csv, write_executions
 from .export import ExportRequest, export_rows
+from .jobs import (
+    JOB_COMPLETE,
+    JobError,
+    JobRequest,
+    JobStore,
+    describe,
+)
 from .manifest import verify_manifest
 from .mcp import serve_stdio
 from .model import FAIL, PASS, SCHEMA_VERSION, UNKNOWN, Calendar, UsageError
 from .quality import render_text, validate_dataset
 from .report import render_html
+from .source import iter_csv
 from .tick import export_ticks, validate_ticks
 from .verify import compare, load_reference_csv
 
@@ -146,13 +153,146 @@ def _formats(raw: str) -> tuple[str, ...]:
 
 
 def _iter_source(path: pathlib.Path) -> Iterator[dict[str, Any]]:
-    """Stream the source CSV. Never materialised as a list: memory is the bars/ticks only."""
-    with path.open(encoding="utf-8-sig", newline="") as handle:
-        sample = handle.readline()
-        handle.seek(0)
-        delimiter = ";" if sample.count(";") > sample.count(",") else ","
-        for row in csv.DictReader(handle, delimiter=delimiter):
-            yield row
+    """Stream the source CSV through the shared reader, so a queued job reads it the same way."""
+    return iter_csv(path)
+
+
+def _store(args: argparse.Namespace) -> JobStore:
+    state = pathlib.Path(args.state) if getattr(args, "state", None) else None
+    return JobStore(state)
+
+
+def _print_job(job: dict[str, Any]) -> None:
+    view = describe(job)
+    print(f"job       {view['job_id']}   {view['state']}")
+    print(f"kind      {view['kind']}   attempts {view['attempts']}")
+    print(f"source    {view['source']}")
+    print(f"out       {view['out']}")
+    if view["dataset_id"]:
+        print(f"dataset   {view['dataset_id']}   quality {view['quality_status']}")
+    if view["rows"] is not None:
+        print(f"progress  {view['rows']} rows in {view['partitions']} partitions")
+    if view["error"]:
+        print(f"error     {view['error']}")
+    history = job.get("history") or []
+    if history:
+        print(f"last      {history[-1]['note']}")
+
+
+def _job_exit(job: dict[str, Any]) -> int:
+    """A job is only as good as its dataset; a stopped job is a failure for the caller."""
+    if job["state"] != JOB_COMPLETE:
+        return EXIT_FAIL
+    result = job.get("result") or {}
+    return _status_exit(str(result.get("quality_status") or UNKNOWN))
+
+
+def cmd_jobs_submit(args: argparse.Namespace) -> int:
+    store = _store(args)
+    request = JobRequest(
+        source=pathlib.Path(args.csv),
+        out=pathlib.Path(args.out),
+        kind="ticks" if args.kind == "tick" else "bars",
+        tz=args.tz,
+        timeframe=args.timeframe,
+        semantics=args.semantics,
+        formats=_formats(args.format),
+        calendar_file=pathlib.Path(args.calendar) if args.calendar else None,
+        start=args.start,
+        end=args.end,
+        resume=args.resume,
+        dataset_id=args.dataset_id,
+    )
+    job = store.submit(request)
+    print(f"queued    {job['job_id']}")
+    print(f"state     {job['state']}")
+    print(f"source    {job['request']['csv']}")
+    print(f"out       {job['request']['out']}")
+    space = job["space"]
+    print(
+        f"space     {space['free_bytes_at_submit']:,} bytes free, source {space['source_bytes']:,} bytes"
+        f"{'' if space['lower_bound_ok'] else '  (INSUFFICIENT)'}"
+    )
+    if not space["comfortable"]:
+        print("          note: free space is below twice the source size; the export may not fit")
+    print(f"\nrun it with: qrconnect jobs run --state {store.root}")
+    return EXIT_OK
+
+
+def cmd_jobs_list(args: argparse.Namespace) -> int:
+    store = _store(args)
+    jobs = store.jobs()
+    if args.json:
+        pathlib.Path(args.json).write_text(json.dumps(jobs, indent=2) + "\n", encoding="utf-8")
+        print(f"{len(jobs)} job(s) written to {args.json}")
+        return EXIT_OK
+    if not jobs:
+        print(f"no jobs in {store.root}")
+        return EXIT_OK
+    print(f"{'job':<18}{'state':<13}{'rows':>10}  out")
+    for job in jobs:
+        view = describe(job)
+        rows = "" if view["rows"] is None else f"{view['rows']:,}"
+        print(f"{view['job_id']:<18}{view['state']:<13}{rows:>10}  {view['out']}")
+    return EXIT_OK
+
+
+def cmd_jobs_show(args: argparse.Namespace) -> int:
+    store = _store(args)
+    job = store.get(args.job_id)
+    if args.json:
+        pathlib.Path(args.json).write_text(json.dumps(job, indent=2) + "\n", encoding="utf-8")
+        print(f"job {job['job_id']} written to {args.json}")
+        return EXIT_OK
+    _print_job(job)
+    print("\nhistory")
+    for entry in job.get("history", []):
+        print(f"  {entry['state']:<12} {entry['note']}")
+    return EXIT_OK
+
+
+def cmd_jobs_run(args: argparse.Namespace) -> int:
+    store = _store(args)
+    jobs: list[dict[str, Any]] = []
+    while len(jobs) < args.max:
+        job = store.run_next()
+        if job is None:
+            break
+        jobs.append(job)
+        _print_job(job)
+        print()
+        if job["state"] != JOB_COMPLETE:
+            break
+    if not jobs:
+        print(f"nothing queued in {store.root}")
+        return EXIT_OK
+    return _job_exit(jobs[-1])
+
+
+def cmd_jobs_resume(args: argparse.Namespace) -> int:
+    store = _store(args)
+    job = store.resume(args.job_id)
+    print(f"job       {job['job_id']}   {job['state']} (checksummed partitions will be skipped)")
+    return EXIT_OK
+
+
+def cmd_jobs_cancel(args: argparse.Namespace) -> int:
+    store = _store(args)
+    job = store.cancel(args.job_id)
+    _print_job(job)
+    return EXIT_OK
+
+
+def cmd_jobs_recover(args: argparse.Namespace) -> int:
+    store = _store(args)
+    changed = store.recover()
+    if not changed:
+        print("no orphaned jobs: every RUNNING job still holds its lock")
+        return EXIT_OK
+    for job in changed:
+        print(f"{job['job_id']}  {job['state']}  {(job.get('history') or [{}])[-1].get('note', '')}")
+    print("\nresume a job explicitly; recovery never reruns one on its own")
+    return EXIT_OK
 
 
 def cmd_export(args: argparse.Namespace) -> int:
@@ -431,6 +571,64 @@ def build_parser() -> argparse.ArgumentParser:
     p_man.add_argument("dataset")
     p_man.set_defaults(func=cmd_manifest)
 
+    p_jobs = sub.add_parser(
+        "jobs",
+        help="queue exports and run them as a worker; the queue survives the process",
+    )
+    jobs_sub = p_jobs.add_subparsers(dest="jobs_command", required=True)
+
+    def add_state(parser: argparse.ArgumentParser) -> None:
+        parser.add_argument(
+            "--state",
+            help="state directory (default: user state dir, or $QRCONNECT_JOBS)",
+        )
+
+    p_js = jobs_sub.add_parser("submit", help="validate a request and put it in the queue")
+    p_js.add_argument("--csv", required=True)
+    p_js.add_argument("--out", required=True)
+    p_js.add_argument("--kind", default="bar", choices=["bar", "tick"])
+    p_js.add_argument("--tz", help="zone of local timestamps in the source")
+    p_js.add_argument("--timeframe", default="1m")
+    p_js.add_argument("--semantics", default="close", choices=["open", "close"])
+    p_js.add_argument("--format", default="parquet", help="parquet, csv, or parquet,csv (bars only)")
+    p_js.add_argument("--calendar")
+    p_js.add_argument("--start")
+    p_js.add_argument("--end")
+    p_js.add_argument("--resume", action="store_true", help="extend an existing dataset")
+    p_js.add_argument("--dataset-id")
+    add_state(p_js)
+    p_js.set_defaults(func=cmd_jobs_submit)
+
+    p_jl = jobs_sub.add_parser("list", help="print the queue")
+    p_jl.add_argument("--json", help="write the records here")
+    add_state(p_jl)
+    p_jl.set_defaults(func=cmd_jobs_list)
+
+    p_jsh = jobs_sub.add_parser("show", help="one job, with its history")
+    p_jsh.add_argument("job_id")
+    p_jsh.add_argument("--json", help="write the record here")
+    add_state(p_jsh)
+    p_jsh.set_defaults(func=cmd_jobs_show)
+
+    p_jr = jobs_sub.add_parser("run", help="run queued jobs, oldest first")
+    p_jr.add_argument("--max", type=int, default=1, help="how many jobs to run (default 1)")
+    add_state(p_jr)
+    p_jr.set_defaults(func=cmd_jobs_run)
+
+    p_jres = jobs_sub.add_parser("resume", help="requeue an unfinished job, skipping written partitions")
+    p_jres.add_argument("job_id")
+    add_state(p_jres)
+    p_jres.set_defaults(func=cmd_jobs_resume)
+
+    p_jc = jobs_sub.add_parser("cancel", help="cancel a queued job, or stop a running one after the block")
+    p_jc.add_argument("job_id")
+    add_state(p_jc)
+    p_jc.set_defaults(func=cmd_jobs_cancel)
+
+    p_jrec = jobs_sub.add_parser("recover", help="mark jobs whose worker died as INTERRUPTED")
+    add_state(p_jrec)
+    p_jrec.set_defaults(func=cmd_jobs_recover)
+
     return parser
 
 
@@ -439,7 +637,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         return int(args.func(args))
-    except UsageError as exc:
+    except (UsageError, JobError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_USAGE
     except FileNotFoundError as exc:

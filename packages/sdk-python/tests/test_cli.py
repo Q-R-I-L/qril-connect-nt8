@@ -194,3 +194,49 @@ def test_resume_flag_is_accepted_and_idempotent(tmp_path, source_csv, calendar_f
     assert run(*args, "--resume") == 0
     manifest = json.loads((out / "manifest.json").read_text())
     assert manifest["export_status"] == "COMPLETE"
+
+
+def test_jobs_through_the_cli(tmp_path, capsys, source_csv):
+    """The queue is a CLI surface: submit, list, run, show — with exit codes a script can branch on."""
+    source, _rows = source_csv
+    state = tmp_path / "state"
+    out = tmp_path / "ds"
+    common = ("--state", str(state))
+
+    assert run("jobs", "submit", "--csv", str(source), "--out", str(out), "--tz", "America/New_York", *common) == 0
+    assert "queued    job-" in capsys.readouterr().out
+
+    assert run("jobs", "list", *common) == 0
+    listing = capsys.readouterr().out
+    assert "QUEUED" in listing and str(out) in listing
+
+    # No calendar in this dataset, so quality is UNKNOWN — the job exits 3, exactly like `export`.
+    assert run("jobs", "run", *common) == 3
+    assert "COMPLETE" in capsys.readouterr().out
+    assert (out / "manifest.json").is_file()
+
+    job_id = json.loads((state / "jobs").glob("*.json").__next__().read_text())["job_id"]
+    assert run("jobs", "show", job_id, *common) == 0
+    shown = capsys.readouterr().out
+    assert "history" in shown and "attempt 1" in shown
+
+    # A queue refuses a request it cannot honour, and says so through the exit code.
+    assert run("jobs", "submit", "--csv", str(tmp_path / "nope.csv"), "--out", str(tmp_path / "x"), *common) == 1
+    assert "does not exist" in capsys.readouterr().err
+
+
+def test_jobs_cancel_and_recover_from_the_cli(tmp_path, capsys, source_csv):
+    source, _rows = source_csv
+    state = tmp_path / "state"
+    common = ("--state", str(state))
+    run("jobs", "submit", "--csv", str(source), "--out", str(tmp_path / "ds"), "--tz", "America/New_York", *common)
+    capsys.readouterr()
+    job_id = json.loads((state / "jobs").glob("*.json").__next__().read_text())["job_id"]
+
+    assert run("jobs", "cancel", job_id, *common) == 0
+    assert "CANCELLED" in capsys.readouterr().out
+    assert run("jobs", "run", *common) == 0
+    assert "nothing queued" in capsys.readouterr().out
+
+    assert run("jobs", "recover", *common) == 0
+    assert "no orphaned jobs" in capsys.readouterr().out

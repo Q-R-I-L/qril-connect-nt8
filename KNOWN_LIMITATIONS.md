@@ -3,7 +3,7 @@
 This file is a release gate, not an apology. An item stays here until a test or a measured
 run removes it. If something is not listed here and not tested, assume it is unsupported.
 
-Last reviewed: 2026-11-06, for `0.1.0.dev0`.
+Last reviewed: 2026-11-23, for `0.1.0.dev0`.
 
 ## Not in this release
 
@@ -21,6 +21,13 @@ Last reviewed: 2026-11-06, for `0.1.0.dev0`.
   quotes only, in a later release.
 - **No GUI.** CLI, read-only API and MCP. The control centre is 0.2/0.3.
 - **No cloud, no registration, no telemetry.** The tool makes no network call.
+- **The job queue has no scheduler and no API.** `qrconnect jobs run` is the only worker: there is no
+  cron-like schedule, no `POST /v1/jobs`, and one worker per state directory. The queue survives the
+  process, but nothing starts it for you, and a queued job is not visible over HTTP yet.
+- **A job does not rewrite what a killed run left behind.** If the process dies, the files written
+  after the last checkpoint (25 partitions) are on disk but not in the checkpoint; resume rewrites
+  those partitions and the checksums land in the manifest. Nothing is deleted silently, and nothing
+  is guessed.
 
 ## Verified against little, stated plainly
 

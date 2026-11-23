@@ -44,6 +44,8 @@ finds exactly those three and no others.
 | `qrconnect verify DIR --reference NT8.csv` | compare against an independent NinjaTrader export |
 | `qrconnect continuous DIR --out DIR2 --rule volume\|calendar` | derived continuous series, never back-adjusted |
 | `qrconnect executions --csv SRC --out DIR [--tz ZONE]` | import fills, collapse duplicates, write native records to `executions/` and FIFO round-trips to `trades/` (one dataset, two trees) |
+| `qrconnect jobs submit --csv SRC --out DIR --tz ZONE [--kind tick]` | validate the request and put it in the queue; nothing is exported yet |
+| `qrconnect jobs list \| show ID \| run [--max N] \| resume ID \| cancel ID \| recover` | the queue: survives the process, resumes by checksum, stops between partitions |
 | `qrconnect manifest DIR` | recompute every SHA-256 recorded in the manifest |
 | `qrconnect serve DIR` | read-only API on loopback, **bearer token required**, `/v1/health`, `/v1/datasets`, `/v1/quality/{name}`, OpenAPI 3.1 |
 | `qrconnect mock` | the same API over synthetic data, for client development (token included) |
@@ -165,6 +167,26 @@ be walked back to the executions that produced it.
   fee is not zero.
 
 There is no write endpoint and no order endpoint anywhere in this package.
+
+### A queue, because a decade of ticks is not one command
+
+`qrconnect jobs` separates deciding from running. `jobs submit` validates the request and writes the
+job to a state directory; `jobs run` works through the queue, oldest first. The queue survives the
+process:
+
+- **The worker holds an OS file lock** on its job for the job's lifetime, so `kill -9` releases it and
+  `jobs recover` can tell an orphaned job from a live one without guessing. A recovered job is
+  `INTERRUPTED`, never silently rerun.
+- **Cancel is checked before the next partition is written**, so a cancelled export stops between
+  partitions and leaves its manifest at `PARTIAL` — it never looks finished.
+- **Resume skips the partitions whose checksum still matches** (checkpoint every 25 partitions), so a
+  crash costs at most 24 partitions of work. Measured: killed after partition 27 of 30, resume wrote
+  exactly the 5 the checkpoint did not cover.
+- **A job is `COMPLETE` only when its manifest is.** Two artefacts, one claim.
+
+State lives in `~/.local/state/qril-connect/jobs` (override with `--state` or `$QRCONNECT_JOBS`),
+never inside a dataset. There is one worker per state directory, because two workers would write the
+same partitions.
 
 ## Performance
 

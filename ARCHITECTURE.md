@@ -68,6 +68,27 @@ agent: job created (instrument, contract, type, range)
 Checkpoint before acknowledge: a block is only marked done after it is on disk.
 A restart resumes from the last written block, never from the last requested one.
 
+## Job state: the queue is the agent's memory
+
+A request becomes a record in the state directory (`~/.local/state/qril-connect/jobs`, or
+`--state`/`$QRCONNECT_JOBS`) before any bytes are written. `jobs run` is a separate act, which is
+what makes a batch of exports possible at all: the user decides, the agent works.
+
+- **Liveness is a lock, not a heartbeat.** The worker holds an exclusive OS lock on the job for its
+  lifetime. A `kill -9` releases it, so "orphaned" is a fact the kernel provides rather than a
+  timeout someone tuned. Recovery marks such a job `INTERRUPTED` and repairs a manifest left at
+  `IN_PROGRESS`; it never reruns the job on its own.
+- **Cancellation happens between partitions.** `export_rows` and `export_ticks` call a
+  `before_partition` hook, so a cancel takes effect before the next file exists. A partition is
+  written whole or not at all, and the manifest ends at `PARTIAL`.
+- **The job record never claims more than the manifest.** If they disagree the job is `PARTIAL`;
+  the dataset stays the artefact, the queue stays a pointer.
+- One worker per state directory, enforced by a second lock. Two workers would write the same
+  partitions, and "the same input gives the same bytes" would stop being true.
+
+The queue deliberately has no scheduler and no HTTP endpoint yet: both turn "one process writes
+this directory" into a distributed problem, and the add-on history path (WP-04) has to land first.
+
 ## What the contract enforces
 
 - Prices and quantities are decimal strings on the wire. A JSON float is rejected,

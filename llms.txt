@@ -23,6 +23,8 @@ Status: pre-release (`0.1.0.dev0`). The NinjaTrader 8 add-on is not part of this
 - `qrconnect export --kind tick --csv ticks.csv --out ticks-ds --tz America/New_York` — ticks (last/bid/ask)
 - `qrconnect verify dataset --reference NT8-export.csv` — compare against an independent NinjaTrader export
 - `qrconnect continuous dataset --out derived --rule volume` — continuous series, forward-only roll, never back-adjusted
+- `qrconnect jobs submit --csv source.csv --out dataset --tz ZONE` — validate and queue an export (nothing is written yet)
+- `qrconnect jobs run` — run the queue, oldest first; `list`, `show ID`, `resume ID`, `cancel ID`, `recover`; survives a killed worker, resumes by checksum
 - `qrconnect manifest dataset` — recompute every SHA-256 recorded in the manifest
 - `qrconnect serve dataset-root` — read-only loopback API (`/v1/health`, `/v1/datasets`, `/v1/quality/{name}`)
 - `qrconnect mcp dataset-root` — read-only MCP server over stdio (four tools)

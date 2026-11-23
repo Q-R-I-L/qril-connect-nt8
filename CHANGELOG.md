@@ -6,6 +6,33 @@ entries under *Unreleased* are on `main` but not published.
 
 ## [Unreleased]
 
+### Added — job engine (WP-05): a queue that outlives the process
+
+- **`qrconnect jobs submit|list|show|run|resume|cancel|recover`.** A request is validated and written
+  to a state directory (`~/.local/state/qril-connect/jobs`, `--state` or `$QRCONNECT_JOBS`) before any
+  work happens, so several exports can be queued, the terminal closed, and the agent left to work.
+  Validation up front is the point: missing source, a local-timestamp source without `--tz`,
+  missing columns, a complete dataset that would be overwritten, a second writer on the same output
+  directory, and insufficient free space are all refused before the queue accepts the job — each
+  with the numbers in the message.
+- **"Is this job still running?" is answered by the kernel.** The worker holds an OS file lock on
+  its job for the job's lifetime; `kill -9` releases it, so `jobs recover` tells an orphaned job
+  from a live one without heartbeat heuristics. A recovered job becomes `INTERRUPTED` and is
+  **not** rerun silently — resuming someone else's dataset is their decision, not the queue's.
+  Recovery also repairs the one thing a killed process cannot: a manifest left at `IN_PROGRESS` is
+  set to `PARTIAL` with `interrupted_by` naming the recovery.
+- **Cancel is checked before a partition is written**, not after: `export_rows`/`export_ticks` gained
+  a `before_partition` hook for exactly this. The first version checked after the write and stopped
+  one partition too late — a cancel that still writes a partition is not a cancel.
+- **A job never says `COMPLETE` unless the manifest does.** If the two disagree the job is `PARTIAL`
+  and records why; the manifest stays the artefact and the job record points at it.
+- Disk space is checked as a **lower bound** (free ≥ source size) and warned below 2×, because how
+  much Parquet compresses is a property of the data and not something this tool may promise.
+- 22 new tests, including a real `SIGKILL` of a worker after the 27th of 30 partitions: the job is
+  `INTERRUPTED`, the manifest is `PARTIAL` after recovery, and resume writes exactly the five
+  partitions the checkpoint did not cover (checkpoint every 25 — the crash window is measured, not
+  claimed). Suite 178 → 200.
+
 ### Added — readiness assessment and NT8 re-sync
 
 - `docs/GAP-ASSESSMENT.md`: the master plan's §23 deliverable — inventory, reusability,

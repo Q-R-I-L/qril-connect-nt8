@@ -67,7 +67,7 @@ out of scope
 | OB-06 Quote Monitor | **none** | snapshot publishing exists inside the connector | product surface, freshness display, staleness marking |
 | OB-07 Order & Execution Gateway | **partial, unshipped** | bracket submission + `OrderGuard` (S1–S6 closed), fail-closed default | policy source, cancel/modify under the guard, SIM matrix run, reconciliation, no build exposes it |
 | OB-08 Local API Gateway | **partial** | loopback-only read API `/v1/health`, `/v1/datasets`, `/v1/quality/{name}`, OpenAPI 3.1, mock server, **bearer token on every path** (WP-07) | manifest/ticks endpoints, jobs API, event stream, explicit pairing flow |
-| OB-09 Developer SDK | **partial** | Python SDK + `qrconnect` CLI (11 commands), OpenAPI, demo datasets, MCP server (4 tools), `llms.txt`, 3 skills | published package, TypeScript SDK, importer examples |
+| OB-09 Developer SDK | **partial** | Python SDK + `qrconnect` CLI (13 commands incl. `jobs`), OpenAPI, demo datasets, MCP server (4 tools), `llms.txt`, 3 skills | published package, TypeScript SDK, importer examples |
 | OB-10 Diagnostics & Support Center | **partial** | `qrconnect doctor`, exit codes as an interface, `KNOWN_LIMITATIONS.md` | support bundles with redaction, log viewer, resource usage, config validation |
 | OB-11 Optional QRIL Integration | **none** | — | whole feature, and it must stay off by default |
 
@@ -168,7 +168,7 @@ expensive to retrofit.
 
 **P0 — release blockers for 0.1 (no public release without them)**
 1. NT8 history bridge (WP-04) — otherwise the product is a CSV converter
-2. Agent job engine with checkpoint/resume/abort (WP-05)
+2. ~~Agent job engine with checkpoint/resume/abort (WP-05)~~ — **closed**, see the WP table
 3. One Windows acceptance run: install, export, interrupt, resume, verify (WP-09, WP-11)
 4. API token/pairing (WP-07)
 5. Reference-parity statement made honest in README/website (already honest in `KNOWN_LIMITATIONS.md`)
@@ -195,7 +195,7 @@ data), FS (full-stack), QA (quality/security), PD (product/docs).
 | **02b** | re-sync NT8 fixes made after extraction | 02 | add-on, core | self-test 132/132 + net48 build on host — **done on Linux, host build open** | TL |
 | **03** | six missing schemas + negative tests — **done, generated types open** | — | data-contracts | 48 tests: one reference record per schema plus mutations that must be refused. Open: generated language types | BE |
 | **04** | NT8 history bridge: job request over pipe, block delivery | 03, A1, A5 | add-on, core | an export of one contract-day from a live NT8, byte-identical over two runs | TL |
-| **05** | agent job engine: queue, checkpoint, resume, abort, disk check | 04, A2 | agent | kill -9 mid-export → resume completes, manifest says `PARTIAL` until it does | BE |
+| **05** | agent job engine: queue, checkpoint, resume, abort, disk check — **done** | — (A2 answered: state in `~/.local/state/qril-connect/jobs`) | agent, CLI | measured: `SIGKILL` after partition 27/30 → job `INTERRUPTED`, manifest `PARTIAL` after `jobs recover`, resume writes the 5 partitions the checkpoint missed; 22 tests | BE |
 | **07** | API v1 + token/pairing, jobs and manifest endpoints | 05, A3 | agent | a request without a token is 401; a non-loopback bind is refused (both tested) | BE/QA |
 | **08** | rule registry + HTML report — **done** | — | agent | every emitted code is registered, hostile strings stay text, the page references nothing outside itself | BE |
 | **09** | installer, NinjaScript archive, uninstall, diagnostics bundle | 05, A4 | FS | fresh Windows VM: install → export → uninstall leaves no residue | FS |

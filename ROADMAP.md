@@ -57,6 +57,11 @@ tool says which part of the data it could not judge; and no README claim lacks a
 
 ## Release 0.2 — the add-on
 
+- [x] Agent job engine: queue, checkpoint, resume, cancel, disk check (WP-05) — on
+      `wp/wp-05-job-engine`. A killed worker is `INTERRUPTED`, not lost; a cancelled job stops
+      between partitions with a `PARTIAL` manifest; resume skips the partitions whose checksum
+      matches. No scheduler and no API endpoint for the queue yet, deliberately: the agent has to
+      be the only writer before anything asynchronous can queue work into it.
 - [ ] NT8 history bridge: job request over the named pipe, block-wise delivery (WP-04)
 - [ ] Installer, NinjaScript import archive, uninstall, diagnostics (WP-09)
 - [ ] Installer-free path for the data core, bundled as one executable (`apps/local-agent`)

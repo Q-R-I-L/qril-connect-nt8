@@ -197,12 +197,18 @@ def export_rows(
     request: ExportRequest,
     *,
     on_partition: Callable[[str], None] | None = None,
+    before_partition: Callable[[], None] | None = None,
 ) -> dict[str, Any]:
     """Write a partitioned dataset and its manifest. Returns the manifest.
 
     `rows` may be a generator: it is consumed once, and only the converted bars are kept.
     `on_partition` is called after each partition is durable; the callback may raise to
     simulate an interruption, and the manifest is then left saying `PARTIAL`.
+
+    `before_partition` is called before each partition is written, which is the only point
+    where a cancellation can take effect without leaving a file the manifest cannot describe.
+    Checking after the write would stop the run one partition too late, and a cancel that
+    still writes is not a cancel.
     """
     request.out = pathlib.Path(request.out)
     request.out.mkdir(parents=True, exist_ok=True)
@@ -285,6 +291,8 @@ def export_rows(
             _group_by_partition(bars, zone).items(),
             key=lambda item: (item[0][0], item[0][1], item[0][2]),
         ):
+            if before_partition is not None:
+                before_partition()
             for fmt in request.formats:
                 suffix = "parquet" if fmt == "parquet" else "csv"
                 rel = partition_path(part_instrument, part_contract, day, suffix)
