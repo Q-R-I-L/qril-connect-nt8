@@ -214,6 +214,37 @@ RULES: dict[str, Rule] = {
         "the tolerance). The verdict stays `UNKNOWN`: a net number built on a rounded fee is worse "
         "than no number.",
     ),
+    "ROLL_MANIFEST_INCONSISTENT": Rule(
+        "ROLL_MANIFEST_INCONSISTENT",
+        ERROR,
+        "Declared roll does not match the files",
+        "The continuous manifest names a roll day or contract that the partitions do not show, or "
+        "the dataset holds several contracts and declares no roll at all. The manifest is derived "
+        "data too; when it disagrees with the bars, the series cannot be trusted.",
+    ),
+    "ROLL_DOUBLE_COVERED_DAY": Rule(
+        "ROLL_DOUBLE_COVERED_DAY",
+        ERROR,
+        "Two contracts cover one day",
+        "One day holds bars of two contracts in a series that claims a single active contract per "
+        "day. Any per-day volume or return computed on it counts one day twice.",
+    ),
+    "ROLL_INTO_THIN_VOLUME": Rule(
+        "ROLL_INTO_THIN_VOLUME",
+        WARN,
+        "Calendar roll into less volume",
+        "On a calendar roll the new contract traded less than the old one that day. The rule is "
+        "documented as 'N sessions before expiry', so this is not a defect — but the days after the "
+        "roll are less liquid than the series implies, and a researcher must know that.",
+    ),
+    "ROLL_GAP_LARGE": Rule(
+        "ROLL_GAP_LARGE",
+        WARN,
+        "Unadjusted price gap at the roll",
+        "The price difference across the seam exceeds the caller's threshold. The series is never "
+        "back-adjusted, so the gap is the data, not an artefact; the code exists so a large seam is "
+        "named rather than discovered later in a backtest.",
+    ),
     "RECONCILE_DUPLICATE_STATEMENT_ROW": Rule(
         "RECONCILE_DUPLICATE_STATEMENT_ROW",
         ERROR,

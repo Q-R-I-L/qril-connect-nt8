@@ -69,8 +69,10 @@ tool says which part of the data it could not judge; and no README claim lacks a
 - [x] Trading-hours templates and session-keyed coverage (WP-13, first half): CME equity ETH and
       RTH 2026 under `packages/data-contracts/calendars/`, `qrconnect calendar` to inspect them,
       halts and half days expressed as `halt_at` / `segments`, sessions identified by the day they
-      open. Roll decisions were already recorded by `continuous` (rule, day, from/to) in the
-      manifest; a rollover *report* per contract family is still open.
+      open.
+- [x] Rollover report (WP-13, second half): `qrconnect rollover` checks the declared rolls against
+      the files (double-covered days, manifest drift), prints each seam with both volumes and the
+      unadjusted gap, and flags a calendar roll into thin volume. The GUI half is part of WP-14.
 - [ ] Installer, NinjaScript import archive, uninstall, diagnostics (WP-09)
 - [ ] Installer-free path for the data core, bundled as one executable (`apps/local-agent`)
 - [ ] Decision on the `.ncd` reader, with the licensing question answered in writing first

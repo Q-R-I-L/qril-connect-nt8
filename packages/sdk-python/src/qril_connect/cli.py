@@ -43,6 +43,8 @@ from .reconcile import reconcile, render as render_reconcile
 from .releasebundle import build as build_release_bundle
 from .releasebundle import render as render_release_bundle
 from .report import render_html
+from .rollover import render as render_rollover
+from .rollover import report as rollover_report
 from .source import iter_csv
 from .tick import export_ticks, validate_ticks
 from .verify import compare, load_reference_csv
@@ -512,6 +514,23 @@ def cmd_release_bundle(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def cmd_rollover(args: argparse.Namespace) -> int:
+    """Describe and check the seams of a continuous series; never adjust anything."""
+    result = rollover_report(
+        pathlib.Path(args.dataset), tz=args.tz, max_gap_points=args.max_gap_points
+    )
+    if args.report:
+        path = pathlib.Path(args.report)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    if args.json:
+        print(json.dumps(result, indent=2, sort_keys=True))
+    else:
+        for line in render_rollover(result):
+            print(line)
+    return _status_exit(result["summary"]["status"])
+
+
 def cmd_serve(args: argparse.Namespace) -> int:
     token_file = pathlib.Path(args.token_file) if args.token_file else None
     jobs_root = pathlib.Path(args.state) if getattr(args, "state", None) else None
@@ -699,6 +718,22 @@ def build_parser() -> argparse.ArgumentParser:
     p_cont.add_argument("--tz", default="America/New_York")
     p_cont.add_argument("--timeframe")
     p_cont.set_defaults(func=cmd_continuous)
+
+    p_ro = sub.add_parser(
+        "rollover",
+        help="report the contract rolls of a continuous series: seam, volumes, gaps, consistency",
+    )
+    p_ro.add_argument("--dataset", required=True, help="continuous dataset written by `qrconnect continuous`")
+    p_ro.add_argument("--tz", default="America/New_York", help="zone used for the day boundary")
+    p_ro.add_argument(
+        "--max-gap-points",
+        type=float,
+        default=0.0,
+        help="warn when the unadjusted gap across a roll exceeds this many points (0 = off)",
+    )
+    p_ro.add_argument("--report", help="write the rollover report (JSON) to this path")
+    p_ro.add_argument("--json", action="store_true", help="print the report instead of the table")
+    p_ro.set_defaults(func=cmd_rollover)
 
     p_rb = sub.add_parser(
         "release-bundle",
