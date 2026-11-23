@@ -10,6 +10,8 @@ import json
 import pathlib
 import re
 
+import pytest
+
 REPO = pathlib.Path(__file__).resolve().parents[3]
 
 LINK = re.compile(r"\[[^\]]+\]\((?P<target>[^)]+)\)")
@@ -82,3 +84,30 @@ def test_openapi_spec_matches_the_served_paths():
     assert {"/v1/health", "/v1/datasets"} <= set(spec["paths"])
     for path, methods in spec["paths"].items():
         assert set(methods) <= {"get"}, f"{path} declares a non-read method in a read-only API"
+
+
+def test_the_release_process_only_names_commands_that_exist():
+    """A process document pointing at a command the tool does not have is worse than none."""
+    import contextlib
+    import io
+
+    from qril_connect.cli import build_parser
+
+    text = (REPO / "docs/RELEASE-PROCESS.md").read_text(encoding="utf-8")
+    commands = sorted(set(re.findall(r"qrconnect ([a-z][a-z0-9-]*)", text)))
+    assert len(commands) >= 6, f"the process names only {commands}"
+    for name in commands:
+        with pytest.raises(SystemExit) as exit_info, contextlib.redirect_stdout(io.StringIO()):
+            build_parser().parse_args([name, "--help"])
+        assert exit_info.value.code == 0, f"docs/RELEASE-PROCESS.md names unknown command {name!r}"
+
+
+def test_the_content_plan_only_cites_claims_that_exist():
+    """An article may only promise what the claims file can prove."""
+    text = (REPO / "docs/CONTENT-PLAN.md").read_text(encoding="utf-8")
+    cited = set(re.findall(r"`([a-z0-9-]+)`", text))
+    claims = json.loads((REPO / "website/claims.json").read_text(encoding="utf-8"))["claims"]
+    known = {claim["id"] for claim in claims}
+    unknown = sorted(cited - known)
+    assert unknown == [], f"docs/CONTENT-PLAN.md cites claims that do not exist: {unknown}"
+
