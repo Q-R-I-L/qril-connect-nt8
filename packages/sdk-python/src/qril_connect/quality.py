@@ -325,6 +325,15 @@ def _coverage_cells(
     findings: list[Finding],
     requested: tuple[dt.date, dt.date] | None = None,
 ) -> list[Cell]:
+    """One cell per session, not per calendar day.
+
+    A session is identified by the local day it opens on. That distinction only matters for
+    templates that cross midnight (CME ETH opens 17:00 and closes 16:00 the next day) — but
+    there it decides everything: a bar at 02:00 Tuesday belongs to Monday's session, and a
+    day-keyed validator would call it either outside the session or a missing day. The old
+    day-keyed version did exactly that, which is why the templates in
+    `packages/data-contracts/calendars/` could not be used for anything.
+    """
     cells: list[Cell] = []
     by_day: dict[dt.date, list[dict[str, Any]]] = defaultdict(list)
     for bar in group:
@@ -358,19 +367,56 @@ def _coverage_cells(
             )
         return cells
 
-    first, last = (requested if requested else (min(by_day), max(by_day)))
+    ordered = sorted(group, key=lambda bar: bar["bar_utc_us"])
+    sessions: dict[tuple[dt.date, int], list[dict[str, Any]]] = defaultdict(list)
+    outside: dict[dt.date, list[dict[str, Any]]] = defaultdict(list)
+    for bar in ordered:
+        found = calendar.session_for(bar["bar_utc_us"])
+        if found is None:
+            outside[day_in_tz(bar["bar_utc_us"], tz)].append(bar)
+        else:
+            sessions[(found[0], found[1])].append(bar)
+
     tf_us = int(parse_timeframe(timeframe) * US_PER_MINUTE)
-    span: set[dt.date] = set(by_day)
-    probe = first
-    while probe <= last:
-        span.add(probe)
-        probe += dt.timedelta(days=1)
-    for day in sorted(span):
-        bounds = calendar.session_bounds(day)
-        bars = by_day.get(day, [])
-        holiday_kind = calendar.holidays.get(day)
-        if bounds is None:
-            if holiday_kind == "closed":
+    if requested is not None:
+        first, last = requested
+    elif sessions:
+        # The span is the sessions that exist, not the local days the bars fall on: a session
+        # opening 18:00 and closing 02:00 produces bars on the next day, and judging that
+        # next day as its own session would report a gap that does not exist.
+        first = min(day for day, _ in sessions)
+        last = max(day for day, _ in sessions)
+    else:
+        first = last = min(by_day) if by_day else dt.date.today()
+
+    def rows_on(day: dt.date) -> int:
+        return sum(len(bars) for (session_day, _), bars in sessions.items() if session_day == day)
+
+    # A whole day stamped with a fixed UTC offset after a DST change lands one hour outside its
+    # session. That is a named defect (TIME_SHIFT_DST), not "bars outside the session": the
+    # difference decides whether a user looks at their exporter's zone handling or at their data.
+    shifted_days: dict[dt.date, int] = {}
+    for stray_day, strays in outside.items():
+        bounds = calendar.sessions_for(stray_day)
+        if len(bounds) != 1:
+            continue
+        start_us, end_us = bounds[0]
+        stamps = [bar["bar_utc_us"] for bar in strays]
+        for direction in (US_PER_HOUR, -US_PER_HOUR):
+            if all(start_us + direction <= stamp <= end_us + direction for stamp in stamps):
+                if _dst_transition_before(min(stamps), calendar.timezone):
+                    shifted_days[stray_day] = direction
+                break
+
+    day = first
+    while day <= last:
+        sessions_today = calendar.sessions_for(day)
+        holiday = calendar.holidays.get(day)
+
+        if not sessions_today:
+            bars = outside.get(day, [])
+            closed = holiday is not None and holiday.kind == "closed"
+            if closed:
                 cells.append(
                     Cell(
                         instrument=instrument,
@@ -385,20 +431,7 @@ def _coverage_cells(
                         else "bars exist on a day the calendar marks closed",
                     )
                 )
-                if bars:
-                    findings.append(
-                        _finding(
-                            "UNEXPECTED_DAY",
-                            WARN,
-                            f"{contract}: {len(bars)} bars on a day the calendar marks closed",
-                            instrument=instrument,
-                            contract=contract,
-                            day=day.isoformat(),
-                            evidence=f"calendar={calendar.name}",
-                        )
-                    )
-                continue
-            if bars:
+            elif bars:
                 cells.append(
                     Cell(
                         instrument=instrument,
@@ -411,6 +444,7 @@ def _coverage_cells(
                         reason="day outside the calendar (weekend) but data exists",
                     )
                 )
+            if bars:
                 findings.append(
                     _finding(
                         "UNEXPECTED_DAY",
@@ -422,123 +456,185 @@ def _coverage_cells(
                         evidence=f"calendar={calendar.name}",
                     )
                 )
+            day += dt.timedelta(days=1)
             continue
 
-        start_us, end_us = bounds
-        if not bars:
-            if holiday_kind and holiday_kind != "closed":
+        if holiday is not None and holiday.kind != "closed" and not holiday.segments:
+            # The calendar says this day differs but not how long it is. Inventing a close
+            # would be the exact sin this product exists to avoid, so the day is UNKNOWN.
+            cells.append(
+                Cell(
+                    instrument=instrument,
+                    contract=contract,
+                    day=day.isoformat(),
+                    expected="optional",
+                    status=UNKNOWN,
+                    rows=rows_on(day),
+                    timeframe=timeframe,
+                    reason=(
+                        f"calendar marks this day as {holiday.kind} but carries no segment "
+                        "override: the expected session is unknown"
+                    ),
+                )
+            )
+            day += dt.timedelta(days=1)
+            continue
+
+        for start_us, end_us in sessions_today:
+            bars = sessions.get((day, start_us), [])
+            if not bars:
+                if day in shifted_days:
+                    direction = shifted_days[day]
+                    cells.append(
+                        Cell(
+                            instrument=instrument,
+                            contract=contract,
+                            day=day.isoformat(),
+                            expected="required",
+                            status=FAIL,
+                            rows=0,
+                            timeframe=timeframe,
+                            reason=(
+                                "bars sit one hour outside the session across a DST change: "
+                                "timestamps were probably stamped with a fixed UTC offset"
+                            ),
+                        )
+                    )
+                    findings.append(
+                        _finding(
+                            "TIME_SHIFT_DST",
+                            "error",
+                            f"{contract} {day.isoformat()}: the day is stamped {direction // US_PER_MINUTE:+d} min off the session after a DST change",
+                            instrument=instrument,
+                            contract=contract,
+                            day=day.isoformat(),
+                            evidence=(
+                                f"expected {from_utc_us(start_us).isoformat()} .. {from_utc_us(end_us).isoformat()} "
+                                f"zone={calendar.timezone}"
+                            ),
+                        )
+                    )
+                    continue
                 cells.append(
                     Cell(
                         instrument=instrument,
                         contract=contract,
                         day=day.isoformat(),
-                        expected="optional",
-                        status=UNKNOWN,
+                        expected="required",
+                        status=FAIL,
                         rows=0,
                         timeframe=timeframe,
-                        reason=f"calendar marks this day as {holiday_kind}",
+                        reason="calendar expects a session, no bars present",
+                    )
+                )
+                findings.append(
+                    _finding(
+                        "MISSING_DAY",
+                        "error",
+                        f"{contract}: no bars for a session the calendar expects",
+                        instrument=instrument,
+                        contract=contract,
+                        day=day.isoformat(),
+                        evidence=f"calendar={calendar.name} expects {from_utc_us(start_us).isoformat()} .. {from_utc_us(end_us).isoformat()}",
                     )
                 )
                 continue
+
+            stamps = sorted(bar["bar_utc_us"] for bar in bars)
+            expected_first = start_us + (tf_us if bars[0]["timestamp_semantics"] == "close" else 0)
+            expected_last = end_us
+            first_delta = stamps[0] - expected_first
+            last_delta = stamps[-1] - expected_last
+            expected_rows = max(1, (end_us - start_us) // tf_us)
+
+            status = PASS
+            reason: str | None = None
+            if abs(first_delta) > tf_us // 2 or abs(last_delta) > tf_us // 2:
+                transition = _dst_transition_before(stamps[0], calendar.timezone)
+                if transition and abs(abs(first_delta) - US_PER_HOUR) < tf_us:
+                    status = FAIL
+                    reason = "session shifted by one hour across a DST change: timestamps were probably stamped with a fixed UTC offset"
+                    findings.append(
+                        _finding(
+                            "TIME_SHIFT_DST",
+                            "error",
+                            f"{contract} {day.isoformat()}: first bar {abs(first_delta) // US_PER_MINUTE} min off the expected session start after the DST change on {transition.isoformat()}",
+                            instrument=instrument,
+                            contract=contract,
+                            day=day.isoformat(),
+                            utc_us=stamps[0],
+                            evidence=(
+                                f"first={from_utc_us(stamps[0]).isoformat()} expected={from_utc_us(expected_first).isoformat()} "
+                                f"zone={calendar.timezone}"
+                            ),
+                        )
+                    )
+                else:
+                    status = FAIL
+                    reason = (
+                        f"session alignment off by {first_delta // US_PER_MINUTE:+d} min at open, "
+                        f"{last_delta // US_PER_MINUTE:+d} min at close"
+                    )
+                    findings.append(
+                        _finding(
+                            "OUTSIDE_SESSION",
+                            "error",
+                            f"{contract} {day.isoformat()}: {reason}",
+                            instrument=instrument,
+                            contract=contract,
+                            day=day.isoformat(),
+                            utc_us=stamps[0],
+                            evidence=f"expected {from_utc_us(expected_first).isoformat()} .. {from_utc_us(expected_last).isoformat()}",
+                        )
+                    )
+            elif len(stamps) < expected_rows * 0.95:
+                status = FAIL if len(stamps) < expected_rows * 0.5 else UNKNOWN
+                reason = f"{len(stamps)} of ~{expected_rows} bars present"
+                findings.append(
+                    _finding(
+                        "SESSION_GAP",
+                        "warn" if status == UNKNOWN else "error",
+                        f"{contract} {day.isoformat()}: {reason}",
+                        instrument=instrument,
+                        contract=contract,
+                        day=day.isoformat(),
+                        evidence=f"session={from_utc_us(start_us).isoformat()} .. {from_utc_us(end_us).isoformat()}",
+                    )
+                )
+
             cells.append(
                 Cell(
                     instrument=instrument,
                     contract=contract,
                     day=day.isoformat(),
                     expected="required",
-                    status=FAIL,
-                    rows=0,
+                    status=status,
+                    rows=len(bars),
                     timeframe=timeframe,
-                    reason="calendar expects a session, no bars present",
+                    reason=reason,
                 )
             )
+
+        strays = [] if day in shifted_days else outside.get(day, [])
+        if strays:
+            stamps_out = sorted(bar["bar_utc_us"] for bar in strays)
             findings.append(
                 _finding(
-                    "MISSING_DAY",
+                    "OUTSIDE_SESSION",
                     "error",
-                    f"{contract}: no bars for a day the calendar expects a session",
+                    f"{contract} {day.isoformat()}: {len(strays)} bars outside every calendar session",
                     instrument=instrument,
                     contract=contract,
                     day=day.isoformat(),
-                    evidence=f"calendar={calendar.name} expects {from_utc_us(start_us).isoformat()} .. {from_utc_us(end_us).isoformat()}",
+                    utc_us=stamps_out[0],
+                    evidence=(
+                        f"first={from_utc_us(stamps_out[0]).isoformat()} "
+                        f"last={from_utc_us(stamps_out[-1]).isoformat()} calendar={calendar.name}"
+                    ),
                 )
             )
-            continue
+        day += dt.timedelta(days=1)
 
-        stamps = sorted(b["bar_utc_us"] for b in bars)
-        expected_first = start_us + (tf_us if bars[0]["timestamp_semantics"] == "close" else 0)
-        expected_last = end_us
-        first_delta = stamps[0] - expected_first
-        last_delta = stamps[-1] - expected_last
-        expected_rows = max(1, (end_us - start_us) // tf_us)
-
-        status = PASS
-        reason: str | None = None
-        if abs(first_delta) > tf_us // 2 or abs(last_delta) > tf_us // 2:
-            transition = _dst_transition_before(stamps[0], calendar.timezone)
-            if transition and abs(abs(first_delta) - US_PER_HOUR) < tf_us:
-                status = FAIL
-                reason = "session shifted by one hour across a DST change: timestamps were probably stamped with a fixed UTC offset"
-                findings.append(
-                    _finding(
-                        "TIME_SHIFT_DST",
-                        "error",
-                        f"{contract} {day.isoformat()}: first bar {abs(first_delta) // US_PER_MINUTE} min off the expected session start after the DST change on {transition.isoformat()}",
-                        instrument=instrument,
-                        contract=contract,
-                        day=day.isoformat(),
-                        utc_us=stamps[0],
-                        evidence=(
-                            f"first={from_utc_us(stamps[0]).isoformat()} expected={from_utc_us(expected_first).isoformat()} "
-                            f"zone={calendar.timezone}"
-                        ),
-                    )
-                )
-            else:
-                status = FAIL
-                reason = (
-                    f"session alignment off by {first_delta // US_PER_MINUTE:+d} min at open, "
-                    f"{last_delta // US_PER_MINUTE:+d} min at close"
-                )
-                findings.append(
-                    _finding(
-                        "OUTSIDE_SESSION",
-                        "error",
-                        f"{contract} {day.isoformat()}: {reason}",
-                        instrument=instrument,
-                        contract=contract,
-                        day=day.isoformat(),
-                        utc_us=stamps[0],
-                        evidence=f"expected {from_utc_us(expected_first).isoformat()} .. {from_utc_us(expected_last).isoformat()}",
-                    )
-                )
-        elif len(stamps) < expected_rows * 0.95:
-            status = FAIL if len(stamps) < expected_rows * 0.5 else UNKNOWN
-            reason = f"{len(stamps)} of ~{expected_rows} bars present"
-            findings.append(
-                _finding(
-                    "SESSION_GAP",
-                    "warn" if status == UNKNOWN else "error",
-                    f"{contract} {day.isoformat()}: {reason}",
-                    instrument=instrument,
-                    contract=contract,
-                    day=day.isoformat(),
-                    evidence=f"session={from_utc_us(start_us).isoformat()} .. {from_utc_us(end_us).isoformat()}",
-                )
-            )
-
-        cells.append(
-            Cell(
-                instrument=instrument,
-                contract=contract,
-                day=day.isoformat(),
-                expected="required",
-                status=status,
-                rows=len(bars),
-                timeframe=timeframe,
-                reason=reason,
-            )
-        )
     return cells
 
 

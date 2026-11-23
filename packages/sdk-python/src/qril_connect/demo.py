@@ -29,6 +29,7 @@ from .model import (
     US_PER_MINUTE,
     Bar,
     Calendar,
+    Holiday,
     SessionSegment,
 )
 
@@ -45,7 +46,10 @@ DEMO_CALENDAR = Calendar(
     name="DEMO RTH 09:30-16:00 ET (synthetic)",
     timezone=DEMO_TZ,
     segments=[SessionSegment(day_of_week=d, start="09:30", end="16:00") for d in range(0, 5)],
-    holidays={dt.date(2026, 9, 7): "closed", dt.date(2026, 11, 26): "closed"},
+    holidays={
+        dt.date(2026, 9, 7): Holiday(kind="closed", name="Labor Day"),
+        dt.date(2026, 11, 26): Holiday(kind="closed", name="Thanksgiving"),
+    },
     source="synthetic, modelled on a regular cash session; not a CME calendar",
 )
 

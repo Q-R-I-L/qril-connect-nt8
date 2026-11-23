@@ -10,7 +10,7 @@ the rules that a JSON Schema cannot express.
 | Tick | `tick.schema.json` | one trade or quote update |
 | Instrument | `instrument.schema.json` | static instrument facts |
 | Contract | `contract.schema.json` | native contract plus the roll decision behind a derived series |
-| Session | `session.schema.json` | trading session calendar (the only basis for judging a missing day) |
+| Session | `session.schema.json` | trading session calendar (the only basis for judging a missing day); holiday overrides carry `segments` / `halt_at` |
 | Export manifest | `export_manifest.schema.json` | one record per export: inputs, outputs, refusals, conventions |
 | Quality report | `quality_report.schema.json` | per-cell verdicts with evidence |
 | Execution | `execution.schema.json` | one fill as the broker reported it |
@@ -71,6 +71,14 @@ understand. A dataset whose version is unknown is `UNKNOWN`, not "probably fine"
   A UTC day boundary splits a futures session in half and invents a missing day every night.
 - No local timestamp is ever stored as if it were UTC. The manifest carries the zone that was used,
   so a wrong zone is a visible property of the dataset, not a silent mutation.
+- A **session is identified by the local day it opens**, not by the day a bar falls on. CME equity
+  futures open 17:00 CT and close 16:00 CT the next day; a bar at 02:00 Tuesday belongs to Monday's
+  session. `session_for(instant)` answers that question, and both validators use it.
+- A holiday that is not `closed` must say **how much** of the day survives: `segments` overrides the
+  template for the day (an empty array = no session opens) and `halt_at` cuts short the session that
+  *ends* on that day. A `early_close` without either is **unmodelled** — the validator reports
+  `UNKNOWN` for that day instead of inventing a close time. Shipped templates:
+  `calendars/cme-equity-index-eth-2026.json` and `…-rth-2026.json`.
 
 ## Verdicts, and the one rule that matters
 

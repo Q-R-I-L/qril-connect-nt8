@@ -560,6 +560,11 @@ def _coverage(
     tz: str,
     findings: list[Finding],
 ) -> list[Cell]:
+    """One cell per session, keyed by the local day the session opens on.
+
+    Same rule as the bar validator: an ETH session that opens at 17:00 owns the ticks up to
+    16:00 the next day, so tick coverage cannot be keyed by the tick's own calendar day.
+    """
     cells: list[Cell] = []
     by_day: dict[dt.date, list[dict[str, Any]]] = defaultdict(list)
     for tick in series:
@@ -592,22 +597,49 @@ def _coverage(
             )
         return cells
 
-    first, last = min(by_day), max(by_day)
-    probe = first
-    while probe <= last:
-        bounds = calendar.session_bounds(probe)
-        present = by_day.get(probe, [])
-        holiday = calendar.holidays.get(probe)
-        if bounds is None:
-            if present:
+    sessions: dict[tuple[dt.date, int], list[int]] = defaultdict(list)
+    outside: dict[dt.date, list[int]] = defaultdict(list)
+    for tick in series:
+        stamp = int(tick["utc_us"])
+        found = calendar.session_for(stamp)
+        if found is None:
+            outside[day_in_tz(stamp, tz)].append(stamp)
+        else:
+            sessions[(found[0], found[1])].append(stamp)
+
+    first, last = min(by_day) - dt.timedelta(days=1), max(by_day)
+    if sessions:
+        first = min(first, min(day for day, _ in sessions))
+        last = max(last, max(day for day, _ in sessions))
+
+    day = first
+    while day <= last:
+        sessions_today = calendar.sessions_for(day)
+        holiday = calendar.holidays.get(day)
+        if not sessions_today:
+            stamps = outside.get(day, [])
+            if holiday is not None and holiday.kind == "closed" and not stamps:
                 cells.append(
                     Cell(
                         instrument=instrument,
                         contract=contract,
-                        day=probe.isoformat(),
+                        day=day.isoformat(),
+                        expected="optional",
+                        status=PASS,
+                        rows=0,
+                        timeframe=price_type,
+                        reason="market closed per calendar — not a data gap",
+                    )
+                )
+            elif stamps:
+                cells.append(
+                    Cell(
+                        instrument=instrument,
+                        contract=contract,
+                        day=day.isoformat(),
                         expected="optional",
                         status=UNKNOWN,
-                        rows=len(present),
+                        rows=len(stamps),
                         timeframe=price_type,
                         reason="ticks on a day the calendar marks closed",
                     )
@@ -619,83 +651,91 @@ def _coverage(
                         f"{contract} {price_type}: ticks on a day the calendar marks closed",
                         instrument=instrument,
                         contract=contract,
-                        day=probe.isoformat(),
+                        day=day.isoformat(),
                         evidence=f"calendar={calendar.name}",
                     )
                 )
-            elif holiday == "closed":
+            day += dt.timedelta(days=1)
+            continue
+
+        if holiday is not None and holiday.kind != "closed" and not holiday.segments:
+            rows = sum(len(v) for (session_day, _), v in sessions.items() if session_day == day)
+            cells.append(
+                Cell(
+                    instrument=instrument,
+                    contract=contract,
+                    day=day.isoformat(),
+                    expected="optional",
+                    status=UNKNOWN,
+                    rows=rows,
+                    timeframe=price_type,
+                    reason=(
+                        f"calendar marks this day as {holiday.kind} but carries no segment "
+                        "override: the expected session is unknown"
+                    ),
+                )
+            )
+            day += dt.timedelta(days=1)
+            continue
+
+        for start_us, end_us in sessions_today:
+            stamps = sessions.get((day, start_us), [])
+            if not stamps:
                 cells.append(
                     Cell(
                         instrument=instrument,
                         contract=contract,
-                        day=probe.isoformat(),
-                        expected="optional",
-                        status=PASS,
+                        day=day.isoformat(),
+                        expected="required",
+                        status=FAIL,
                         rows=0,
                         timeframe=price_type,
-                        reason="market closed per calendar — not a data gap",
+                        reason="calendar expects a session, no ticks present",
                     )
                 )
-            probe += dt.timedelta(days=1)
-            continue
-        if not present:
+                findings.append(
+                    _finding(
+                        "MISSING_DAY",
+                        ERROR,
+                        f"{contract} {price_type}: no ticks for a session the calendar expects",
+                        instrument=instrument,
+                        contract=contract,
+                        day=day.isoformat(),
+                        evidence=(
+                            f"calendar={calendar.name} expects "
+                            f"{from_utc_us(start_us).isoformat()} .. {from_utc_us(end_us).isoformat()}"
+                        ),
+                    )
+                )
+                continue
             cells.append(
                 Cell(
                     instrument=instrument,
                     contract=contract,
-                    day=probe.isoformat(),
+                    day=day.isoformat(),
                     expected="required",
-                    status=FAIL,
-                    rows=0,
+                    status=PASS,
+                    rows=len(stamps),
                     timeframe=price_type,
-                    reason="calendar expects a session, no ticks present",
+                    reason=None,
                 )
             )
+
+        strays = outside.get(day, [])
+        if strays:
             findings.append(
                 _finding(
-                    "MISSING_DAY",
-                    ERROR,
-                    f"{contract} {price_type}: no ticks for a day the calendar expects a session",
+                    "OUTSIDE_SESSION",
+                    WARN,
+                    f"{contract} {price_type} {day.isoformat()}: {len(strays)} ticks outside every calendar session",
                     instrument=instrument,
                     contract=contract,
-                    day=probe.isoformat(),
+                    day=day.isoformat(),
+                    utc_us=min(strays),
                     evidence=f"calendar={calendar.name}",
                 )
             )
-        else:
-            start_us, end_us = bounds
-            stamps = [int(tick["utc_us"]) for tick in present]
-            outside = [s for s in stamps if s < start_us or s > end_us]
-            status = PASS
-            reason: str | None = None
-            if outside:
-                status = UNKNOWN
-                reason = f"{len(outside)} of {len(stamps)} ticks outside the calendar session"
-                findings.append(
-                    _finding(
-                        "OUTSIDE_SESSION",
-                        WARN,
-                        f"{contract} {price_type} {probe.isoformat()}: {reason}",
-                        instrument=instrument,
-                        contract=contract,
-                        day=probe.isoformat(),
-                        utc_us=min(outside),
-                        evidence=f"expected {from_utc_us(start_us).isoformat()} .. {from_utc_us(end_us).isoformat()}",
-                    )
-                )
-            cells.append(
-                Cell(
-                    instrument=instrument,
-                    contract=contract,
-                    day=probe.isoformat(),
-                    expected="required",
-                    status=status,
-                    rows=len(present),
-                    timeframe=price_type,
-                    reason=reason,
-                )
-            )
-        probe += dt.timedelta(days=1)
+        day += dt.timedelta(days=1)
     return cells
 
 

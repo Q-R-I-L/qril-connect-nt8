@@ -20,6 +20,8 @@ from typing import Any
 from . import __version__
 from .api import serve_in_background
 from .continuous import ROLL_RULES, build_continuous
+from .calendars import render as render_calendar
+from .calendars import summarise as summarise_calendar
 from .demo import build_demo
 from .depth import measure as measure_depth
 from .depth import render as render_depth
@@ -140,6 +142,28 @@ def cmd_depth(args: argparse.Namespace) -> int:
     print(render_depth(depth, source=source))
     if args.json:
         print(f"\nreport: {args.json}")
+    return EXIT_OK
+
+
+def cmd_calendar(args: argparse.Namespace) -> int:
+    """Show what a trading-hours template claims for a window of days."""
+    import datetime as dt
+
+    path = pathlib.Path(args.file)
+    if not path.exists():
+        raise UsageError(f"calendar does not exist: {path}")
+    calendar = Calendar.from_dict(json.loads(path.read_text(encoding="utf-8")))
+    try:
+        first = dt.date.fromisoformat(args.start) if args.start else dt.date.today()
+        last = dt.date.fromisoformat(args.end) if args.end else first + dt.timedelta(days=13)
+    except ValueError as exc:
+        raise UsageError(f"--start/--end must be YYYY-MM-DD ({exc})") from None
+    if last < first:
+        raise UsageError("--end is before --start")
+    summary = summarise_calendar(calendar, first, last)
+    if args.json:
+        pathlib.Path(args.json).write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+    print(render_calendar(summary))
     return EXIT_OK
 
 
@@ -531,6 +555,13 @@ def build_parser() -> argparse.ArgumentParser:
     p_depth.add_argument("--end", help="measure only up to this local date (YYYY-MM-DD)")
     p_depth.add_argument("--json", help="also write the measurement here")
     p_depth.set_defaults(func=cmd_depth)
+
+    p_cal = sub.add_parser("calendar", help="show the sessions a trading-hours template claims")
+    p_cal.add_argument("file", help="calendar JSON (see packages/data-contracts/calendars/)")
+    p_cal.add_argument("--start", help="first local day (default today)")
+    p_cal.add_argument("--end", help="last local day (default start + 13 days)")
+    p_cal.add_argument("--json", help="write the full window here")
+    p_cal.set_defaults(func=cmd_calendar)
 
     p_ver = sub.add_parser("verify", help="compare a dataset with an independent reference export")
     p_ver.add_argument("dataset")

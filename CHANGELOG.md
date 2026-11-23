@@ -6,6 +6,27 @@ entries under *Unreleased* are on `main` but not published.
 
 ## [Unreleased]
 
+### Added — trading-hours templates and sessions that cross midnight (WP-13)
+
+- **`qrconnect calendar FILE --start D --end D`** prints what a template claims for each day:
+  sessions in the calendar's zone and in UTC, and the holiday override with its halt time.
+  `--json` writes the whole window.
+- **Two shipped templates** under `packages/data-contracts/calendars/`: CME equity index futures
+  ETH (Sun 17:00 – Fri 16:00 CT) and RTH (08:30 – 15:15 CT), with the 2026 closures and half days.
+  Martin Luther King Jr. Day and Presidents Day are deliberately absent: those are normal Globex
+  sessions. The file states its source and that CME can change the hours.
+- **A session is now identified by the day it opens.** Coverage in both validators (bars and ticks)
+  is keyed by session, not by the bar's calendar day, so an ETH bar at 02:00 Tuesday is judged
+  against Monday's 17:00 session instead of being called outside the session or a missing day.
+  This is what made a trading-hours template unusable before.
+- **Holidays say how much of the day survives.** `segments` overrides the day (an empty array = no
+  session opens on a half day) and `halt_at` truncates the session that ends on that day — CME's
+  12:00 CT halt cuts the previous evening's session short, which a day-level segment cannot express.
+  An `early_close` with neither is **unmodelled**: the day is `UNKNOWN`, never a guessed close.
+- The session schema documents the two new optional fields; both shipped templates are validated
+  against it in the test suite. 10 new tests; the suite is 223 on this integration branch
+  (206 before WP-00 and this package).
+
 ### Added — source depth before an export (WP-00)
 
 - **`qrconnect depth --csv SRC [--tz ZONE] [--start D] [--end D] [--json FILE]`** answers "what do I

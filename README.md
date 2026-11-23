@@ -42,6 +42,7 @@ finds exactly those three and no others.
 | `qrconnect export --csv SRC --out DIR --tz ZONE` | partitioned Parquet/CSV + manifest + quality report |
 | `qrconnect export --kind tick --csv SRC --out DIR` | the same for ticks: `last`/`bid`/`ask` with price and volume |
 | `qrconnect validate DIR [--calendar FILE] [--html FILE]` | coverage matrix, gaps, duplicates, DST, OHLC and volume checks; `--html` writes one self-contained, fully escaped report page |
+| `qrconnect calendar FILE [--start D] [--end D]` | what a trading-hours template claims, day by day: sessions in local time and UTC, holidays, halts, half days |
 | `qrconnect verify DIR --reference NT8.csv` | compare against an independent NinjaTrader export |
 | `qrconnect continuous DIR --out DIR2 --rule volume\|calendar` | derived continuous series, never back-adjusted |
 | `qrconnect executions --csv SRC --out DIR [--tz ZONE]` | import fills, collapse duplicates, write native records to `executions/` and FIFO round-trips to `trades/` (one dataset, two trees) |
