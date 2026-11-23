@@ -17,6 +17,7 @@ import pathlib
 from collections import defaultdict
 from typing import Any, Iterable
 
+from . import rules
 from .io_parquet import read_bars_parquet_dir, sha256_file
 from .model import (
     ERROR,
@@ -42,6 +43,15 @@ TOLERANCE_PRICE = 1e-9
 
 
 def _finding(code: str, severity: str, detail: str, **kw: Any) -> Finding:
+    """Create a finding, but only for a registered code.
+
+    The registry (`rules.py`) fixes the vocabulary, not the severity: the same defect can be fatal
+    for bars and advisory for ticks, and `UNEXPECTED_DAY` is exactly that case. What must never
+    happen is an *undocumented* code in a report that a user then filters on.
+    """
+    rules.describe(code)
+    if severity not in (ERROR, WARN, INFO):
+        raise ValueError(f"finding {code!r} has an unknown severity {severity!r}")
     return Finding(code=code, severity=severity, detail=detail, **kw)
 
 
@@ -574,44 +584,3 @@ def render_text(report: dict[str, Any], max_findings: int = 40) -> str:
             lines.append(f"... {s['findings_total'] - max_findings} more (see quality_report.json)")
     return "\n".join(lines)
 
-
-def render_html(report: dict[str, Any]) -> str:
-    s = report["summary"]
-    colour = {PASS: "#16a34a", FAIL: "#dc2626", UNKNOWN: "#d97706"}.get(s["status"], "#334155")
-    rows = "\n".join(
-        f"<tr><td>{c['instrument']}</td><td>{c['contract']}</td><td>{c['day']}</td>"
-        f"<td>{c['expected']}</td><td>{c['rows']}</td>"
-        f"<td style='color:{colour_map(c['status'])};font-weight:600'>{c['status']}</td>"
-        f"<td>{c['reason'] or ''}</td></tr>"
-        for c in report["cells"][:5000]
-    )
-    finding_rows = "\n".join(
-        f"<tr><td>{f['code']}</td><td>{f['severity']}</td><td>{f['contract'] or ''}</td>"
-        f"<td>{f['day'] or ''}</td><td>{f['detail']}</td><td><code>{f['evidence'] or ''}</code></td></tr>"
-        for f in report["findings"][:1000]
-    )
-    return f"""<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>QRIL Connect quality report — {report['dataset_id']}</title>
-<style>
-body{{font:14px/1.5 -apple-system,Segoe UI,Roboto,sans-serif;background:#0b1120;color:#e2e8f0;margin:32px}}
-h1{{font-size:20px;margin:0 0 4px}} .muted{{color:#94a3b8}}
-.badge{{display:inline-block;padding:4px 10px;border-radius:6px;background:{colour};color:#fff;font-weight:600}}
-table{{border-collapse:collapse;width:100%;margin:16px 0}} th,td{{text-align:left;padding:6px 8px;border-bottom:1px solid #1e293b;vertical-align:top}}
-th{{color:#94a3b8;font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.04em}}
-code{{color:#93c5fd}}
-</style></head><body>
-<h1>QRIL Connect — data quality report</h1>
-<div class="muted">dataset {report['dataset_id']} · ruleset {report['ruleset_version']} · generated {report['generated_at']}</div>
-<p style="margin-top:16px"><span class="badge">{s['status']}</span>
-<span class="muted"> {s['cells_pass']} pass · {s['cells_fail']} fail · {s['cells_unknown']} unknown · {s['findings_total']} findings</span></p>
-<h2 style="font-size:16px">Findings</h2>
-<table><thead><tr><th>Code</th><th>Severity</th><th>Contract</th><th>Day</th><th>Detail</th><th>Evidence</th></tr></thead>
-<tbody>{finding_rows or '<tr><td colspan=6 class=muted>none</td></tr>'}</tbody></table>
-<h2 style="font-size:16px">Coverage</h2>
-<table><thead><tr><th>Instrument</th><th>Contract</th><th>Day</th><th>Expected</th><th>Rows</th><th>Status</th><th>Reason</th></tr></thead>
-<tbody>{rows}</tbody></table>
-</body></html>"""
-
-
-def colour_map(status: str) -> str:
-    return {PASS: "#16a34a", FAIL: "#dc2626", UNKNOWN: "#d97706"}.get(status, "#334155")

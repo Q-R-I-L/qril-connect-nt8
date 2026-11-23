@@ -44,6 +44,7 @@ from .export import (
 )
 from .io_parquet import sha256_file
 from .manifest import build_manifest, write_manifest
+from . import rules
 from .model import (
     ERROR,
     FAIL,
@@ -341,6 +342,10 @@ def export_ticks(
 
 
 def _finding(code: str, severity: str, detail: str, **kw: Any) -> Finding:
+    """Registered codes only — see `rules.py`. Severity is per site, not per code."""
+    rules.describe(code)
+    if severity not in (ERROR, WARN, INFO):
+        raise ValueError(f"finding {code!r} has an unknown severity {severity!r}")
     return Finding(code=code, severity=severity, detail=detail, **kw)
 
 
