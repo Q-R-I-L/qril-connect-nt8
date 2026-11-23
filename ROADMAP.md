@@ -64,7 +64,9 @@ tool says which part of the data it could not judge; and no README claim lacks a
 
 ## After 0.2
 
-- [ ] Execution and trade sync as a standalone export, de-duplicated (WP-12)
+- [x] Execution and trade sync as a standalone export, de-duplicated (WP-12) — CSV in, native
+      fills and derived FIFO round-trips out, one dataset with `native`/`derived` marked files.
+      Live sync from the add-on is still open.
 - [ ] Control centre UI, twelve areas, dark and light (WP-14)
 - [ ] TypeScript SDK
 - [ ] Streaming validator: memory is ~1.3 KB per row (636 MB at 500k bars) because the report

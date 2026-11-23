@@ -63,7 +63,7 @@ out of scope
 | OB-02 Historical Data Studio | **partial** | CSV → partitioned Parquet/CSV, manifest with SHA-256, checkpoint/resume, abort, tick/minute/day kinds, deterministic output | **the NT8 side**: no history request, no in-app export, no batch/scheduled jobs, no GUI |
 | OB-03 Data Integrity Laboratory | **partial (strong)** | coverage matrix, gap classification vs. session calendar, duplicates, DST shifts, OHLC/volume checks, `PASS`/`FAIL`/`UNKNOWN` with evidence, reference comparison command, **rule registry with descriptions** and a **self-contained, fully escaped HTML report** (WP-08) | integrity of a *second* ingest path; per-dataset rule-version history |
 | OB-04 Contract & Rollover Studio | **partial** | delivery month parsing, `continuous` with volume/calendar roll, forward-only, never back-adjusted, source untouched (tested) | trading-hours templates, roll decision report, GUI |
-| OB-05 Trade & Execution Sync | **none** | schemas missing | whole feature |
+| OB-05 Trade & Execution Sync | **partial** | `qrconnect executions` imports fills, collapses duplicates (counting them), separates accounts, derives FIFO round-trips as a marked derived tree (WP-12) | live sync from NT8 (needs the add-on), corrections/reconciliation against a broker statement, positions/account snapshots as exports |
 | OB-06 Quote Monitor | **none** | snapshot publishing exists inside the connector | product surface, freshness display, staleness marking |
 | OB-07 Order & Execution Gateway | **partial, unshipped** | bracket submission + `OrderGuard` (S1–S6 closed), fail-closed default | policy source, cancel/modify under the guard, SIM matrix run, reconciliation, no build exposes it |
 | OB-08 Local API Gateway | **partial** | loopback-only read API `/v1/health`, `/v1/datasets`, `/v1/quality/{name}`, OpenAPI 3.1, mock server, **bearer token on every path** (WP-07) | manifest/ticks endpoints, jobs API, event stream, explicit pairing flow |
@@ -201,7 +201,7 @@ data), FS (full-stack), QA (quality/security), PD (product/docs).
 | **09** | installer, NinjaScript archive, uninstall, diagnostics bundle | 05, A4 | FS | fresh Windows VM: install → export → uninstall leaves no residue | FS |
 | **10** | Python SDK published, CLI parity | 07 | sdk | `pip install qril-connect` from a clean venv, quickstart under 10 minutes | BE |
 | **11** | Windows acceptance (net48 build, reconnect, ≤10 min export) | 04, 09 | all | a dated transcript per §17.3 critical case | QA |
-| **12** | execution/trade sync as standalone export, de-duplicated | 03 | add-on, agent | partial fills and a cancelled-after-fill order reconcile to one round-trip | TL/BE |
+| **12** | execution/trade sync — **CSV path done**, live path open | 03 | agent, add-on | partial fills become their own chunks, duplicates counted, derived tree separated (16 tests). Open: live sync from NT8, reconciliation against a broker statement | TL/BE |
 | **13** | contract/rollover studio + trading-hours templates | 03 | agent | CME holiday and half-day calendars handled; roll decisions recorded | BE |
 | **14** | control centre UI, 12 areas, dark/light | 07 | FS | screenshots per area; no area shows a value the API cannot prove | FS |
 | **15** | SIM order gateway: matrix, cancel/modify, reconciliation | 12, security review | add-on, agent | the §17.3 order matrix passes on the host; kill switch demonstrated | TL/QA |
