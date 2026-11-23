@@ -21,11 +21,14 @@ import ipaddress
 import json
 import os
 import pathlib
+import secrets
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
+from . import ui
 from .jobs import JobNotFound, JobStore, describe
 from .model import TOOL_VERSION
 
@@ -36,6 +39,9 @@ LOOPBACK_ONLY_MESSAGE = (
 
 TOKEN_ENV = "QRCONNECT_TOKEN"
 TOKEN_BYTES = 32
+UI_COOKIE = "qrc_ui"
+PAIR_TTL_SECONDS = 120
+UI_SESSION_SECONDS = 8 * 3600
 
 
 def _is_loopback(host: str) -> bool:
@@ -115,7 +121,20 @@ def make_handler(
         def log_message(self, fmt: str, *args: Any) -> None:  # keep stdout clean
             return
 
+        def _cookie_session(self) -> str | None:
+            for part in (self.headers.get("Cookie") or "").split(";"):
+                name, _, value = part.strip().partition("=")
+                if name == UI_COOKIE and value:
+                    return value
+            return None
+
         def _authorized(self) -> bool:
+            # The browser UI cannot send an Authorization header on a navigation, so it is
+            # authenticated by a session cookie issued once, through a single-use pairing code.
+            # Both paths are equivalent proof; neither is a bypass.
+            sid = self._cookie_session()
+            if sid is not None and self.server.session_valid(sid):  # type: ignore[attr-defined]
+                return True
             scheme, _, value = self.headers.get("Authorization", "").partition(" ")
             if scheme.lower() != "bearer" or not value.strip():
                 return False
@@ -130,6 +149,25 @@ def make_handler(
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
             self.wfile.write(body)
+
+        def _send_html(self, body: str, code: int = 200, headers: dict[str, str] | None = None) -> None:
+            data = body.encode("utf-8")
+            self.send_response(code)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("X-Frame-Options", "DENY")
+            self.send_header("Referrer-Policy", "no-referrer")
+            # The page ships its own stylesheet inline and loads nothing; the policy says so.
+            self.send_header(
+                "Content-Security-Policy",
+                "default-src 'none'; style-src 'unsafe-inline'; form-action 'none'; frame-ancestors 'none'",
+            )
+            for name, value in (headers or {}).items():
+                self.send_header(name, value)
+            self.end_headers()
+            self.wfile.write(data)
 
         def _deny(self) -> None:
             # 401 before routing: an unauthenticated caller learns nothing about which paths exist.
@@ -148,11 +186,90 @@ def make_handler(
             self.end_headers()
             self.wfile.write(body)
 
+        def _pair(self, parsed: Any) -> None:
+            """Exchange a single-use code for a session cookie. The only unauthenticated route.
+
+            It is not a hole: the code is printed once by `qrconnect serve`, lives 120 seconds,
+            is consumed on first use, and the server is loopback-only. A local process that can
+            read the server's stdout can read the token file anyway.
+            """
+            server = self.server
+            code = (parse_qs(parsed.query).get("code") or [""])[0]
+            if not server.take_pair_code(code):  # type: ignore[attr-defined]
+                self._send({"error": "invalid or expired pairing code"}, 401)
+                return
+            sid = secrets.token_hex(32)
+            server.add_session(sid)  # type: ignore[attr-defined]
+            self._send_html(
+                "<!doctype html><meta charset='utf-8'><title>paired</title>"
+                "<p>Paired. <a href='/ui'>Open the control centre</a>.</p>",
+                303,
+                headers={
+                    "Location": "/ui",
+                    "Set-Cookie": f"{UI_COOKIE}={sid}; HttpOnly; SameSite=Strict; Path=/; Max-Age={UI_SESSION_SECONDS}",
+                },
+            )
+
+        def _ui_dataset(self, name: str) -> None:
+            if not name or "/" in name or "\\" in name or name.startswith("."):
+                self._send_html(ui.dataset_detail(name=name, manifest=None, quality=None), 400)
+                return
+            directory = (root / name).resolve()
+            if root.resolve() not in directory.parents or not directory.is_dir():
+                self._send_html(ui.dataset_detail(name=name, manifest=None, quality=None), 404)
+                return
+            manifest: dict[str, Any] | None = None
+            quality: dict[str, Any] | None = None
+            for filename, slot in (("manifest.json", "manifest"), ("quality_report.json", "quality")):
+                path = directory / filename
+                if not path.exists():
+                    continue
+                try:
+                    payload = json.loads(path.read_text(encoding="utf-8"))
+                except ValueError:
+                    payload = {"error": f"{filename} is not valid JSON"}
+                if slot == "manifest":
+                    manifest = payload
+                else:
+                    quality = payload
+            self._send_html(ui.dataset_detail(name=name, manifest=manifest, quality=quality))
+
         def do_GET(self) -> None:
+            parsed = urlparse(self.path)
+            if parsed.path.rstrip("/") == "/ui/pair":
+                self._pair(parsed)
+                return
             if not self._authorized():
                 self._deny()
                 return
-            path = urlparse(self.path).path.rstrip("/") or "/"
+            path = parsed.path.rstrip("/") or "/"
+            if path == "/ui":
+                store = JobStore(job_state)
+                self._send_html(
+                    ui.overview(
+                        version=TOOL_VERSION,
+                        root=str(root),
+                        datasets=datasets(root),
+                        jobs=[describe(job) for job in store.jobs()],
+                        state_dir=str(store.root),
+                    )
+                )
+                return
+            if path == "/ui/datasets":
+                self._send_html(ui.dataset_list(datasets(root)))
+                return
+            if path.startswith("/ui/datasets/"):
+                self._ui_dataset(path[len("/ui/datasets/") :])
+                return
+            if path == "/ui/jobs":
+                store = JobStore(job_state)
+                self._send_html(
+                    ui.jobs_page([describe(job) for job in store.jobs()], str(store.root))
+                )
+                return
+            if path == "/ui/limits":
+                self._send_html(ui.limits_page(TOOL_VERSION))
+                return
             if path == "/v1/health":
                 self._send({"status": "ok", "tool": "qril-connect", "version": TOOL_VERSION})
                 return
@@ -229,6 +346,51 @@ class APIServer(ThreadingHTTPServer):
     auth_token_created: bool = False
     auth_token_file: pathlib.Path | None = None
     jobs_root: pathlib.Path | None = None
+    ui_sessions: dict[str, float]
+    pair_code: str | None
+    pair_expires: float
+    _pair_lock: threading.Lock
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.ui_sessions = {}
+        # One code, one browser, two minutes. Restarting the server mints a new one.
+        self.pair_code = secrets.token_urlsafe(24)
+        self.pair_expires = time.time() + PAIR_TTL_SECONDS
+        self._pair_lock = threading.Lock()
+
+    def take_pair_code(self, code: str) -> bool:
+        """Consume the pairing code. Single use, constant-time, TTL enforced."""
+        with self._pair_lock:
+            if self.pair_code is None or not code or time.time() > self.pair_expires:
+                return False
+            if not hmac.compare_digest(code, self.pair_code):
+                return False
+            self.pair_code = None
+            return True
+
+    def add_session(self, sid: str) -> None:
+        now = time.time()
+        for stale in [key for key, expiry in self.ui_sessions.items() if expiry <= now]:
+            self.ui_sessions.pop(stale, None)
+        self.ui_sessions[sid] = now + UI_SESSION_SECONDS
+
+    def session_valid(self, sid: str) -> bool:
+        expiry = self.ui_sessions.get(sid)
+        if expiry is None:
+            return False
+        if expiry <= time.time():
+            self.ui_sessions.pop(sid, None)
+            return False
+        return True
+
+    @property
+    def pair_url(self) -> str | None:
+        if self.pair_code is None:
+            return None
+        host, port = self.server_address[:2]
+        host_text = host.decode("ascii", "replace") if isinstance(host, bytes) else str(host)
+        return f"http://{host_text}:{port}/ui/pair?code={self.pair_code}"
 
 
 def make_server(

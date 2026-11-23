@@ -6,6 +6,25 @@ entries under *Unreleased* are on `main` but not published.
 
 ## [Unreleased]
 
+### Added — local control centre with an explicit pairing step (WP-14, first slice)
+
+- **A read-only control centre at `/ui`**, served by `qrconnect serve`: overview (datasets, quality
+  verdicts, queue counts), dataset list and detail (manifest, coverage, failing cells), jobs, and a
+  *Limits* page that names what this release does not do instead of rendering a zero.
+- **Pairing instead of a token in a URL.** `serve` prints a single-use link with a 120-second code;
+  opening it exchanges the code for an `HttpOnly; SameSite=Strict` session cookie (8 h). The code is
+  consumed on first use, compared in constant time, and the exchange is the only unauthenticated
+  route — the server stays loopback-only. A cookie opens the JSON API too; it is the same proof.
+- **Server-rendered, no JavaScript.** The page ships its own stylesheet and loads nothing: no CDN,
+  no font, no telemetry. A CSP header (`default-src 'none'`) says so, and a test asserts no
+  `http(s)://`, no `<script`, no `src=` in any page.
+- **Every dynamic value is escaped.** Dataset names come from the file system; a directory called
+  `evil"><img src=x onerror=alert(1)>` is rendered as text (tested).
+- The UI shows only what the API can prove. There is no live latency, no account balance and no
+  order flow on these pages because this release has no source for them.
+- 9 tests; verified in a real browser against the demo dataset (screenshots in
+  `qril-share/QRIL-CONNECT-UI-*-2026-11-23.png`).
+
 ### Added — trading-hours templates and sessions that cross midnight (WP-13)
 
 - **`qrconnect calendar FILE --start D --end D`** prints what a template claims for each day:

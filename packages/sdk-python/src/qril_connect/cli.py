@@ -475,11 +475,23 @@ def cmd_serve(args: argparse.Namespace) -> int:
     server, thread = serve_in_background(
         pathlib.Path(args.root), args.host, args.port, token_file, jobs_root
     )
-    print(f"qril-connect API on {_address(server)}  (read-only, loopback, bearer token required)")
+    print(
+        f"qril-connect API on {_address(server)}  (read-only, loopback, bearer token required)",
+        flush=True,
+    )
     print(
         "endpoints: /v1/health  /v1/datasets  /v1/datasets/<name>/manifest  /v1/quality/<name>"
-        "  /v1/jobs  /v1/jobs/<id>  /v1/openapi.json"
+        "  /v1/jobs  /v1/jobs/<id>  /v1/openapi.json",
+        flush=True,
     )
+    pair_url = server.pair_url
+    if pair_url:
+        # Flushed immediately: a URL that sits in a buffer for four kilobytes is not a URL the
+        # user can open, and this one expires after two minutes.
+        print(
+            f"control centre: {pair_url}  (single use, valid for 120 s; the page then uses a cookie)",
+            flush=True,
+        )
     _print_auth(server, token_file)
     try:
         thread.join()

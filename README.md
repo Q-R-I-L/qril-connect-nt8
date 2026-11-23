@@ -49,7 +49,7 @@ finds exactly those three and no others.
 | `qrconnect jobs submit --csv SRC --out DIR --tz ZONE [--kind tick]` | validate the request and put it in the queue; nothing is exported yet |
 | `qrconnect jobs list \| show ID \| run [--max N] \| resume ID \| cancel ID \| recover` | the queue: survives the process, resumes by checksum, stops between partitions |
 | `qrconnect manifest DIR` | recompute every SHA-256 recorded in the manifest |
-| `qrconnect serve DIR [--state JOBS]` | read-only API on loopback, **bearer token required**, `/v1/health`, `/v1/datasets`, `/v1/quality/{name}`, `/v1/jobs`, `/v1/datasets/{name}/manifest`, OpenAPI 3.1 |
+| `qrconnect serve DIR [--state JOBS]` | read-only API on loopback, **bearer token required**, `/v1/health`, `/v1/datasets`, `/v1/quality/{name}`, `/v1/jobs`, `/v1/datasets/{name}/manifest`, OpenAPI 3.1; prints a single-use link to the local control centre (`/ui`) |
 | `qrconnect mock` | the same API over synthetic data, for client development (token included) |
 | `qrconnect mcp DIR` | read-only MCP server over stdio — four tools, no path arguments, no writes |
 | `qrconnect doctor` | what this installation can and cannot do |
