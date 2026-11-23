@@ -34,6 +34,18 @@ entries under *Unreleased* are on `main` but not published.
   installed wheel in a clean venv (demo 4 s, `validate demo/clean` → PASS, exit 0).
 - Publication to PyPI remains gated (Rule 8); the artefact and the install path are verified, the
   upload is not performed.
+### Added — light mode for the control centre (WP-14, second slice)
+
+- **The control centre follows the operating system's colour scheme.** Light mode is a token swap on
+  the same stylesheet, not a second page: same markup, same server rendering, no JavaScript, and the
+  `color-scheme` meta tag tells the browser both schemes exist.
+- **Contrast is computed, not eyeballed.** A test parses the two palettes out of the stylesheet and
+  asserts the WCAG ratio (≥ 4.5:1) for foreground, muted text, accent and all three status colours
+  in both schemes — 16 assertions, because "looks fine on my monitor" is not a check.
+- Verified in a real browser with `prefers-color-scheme: light` emulated: white background, dark
+  text, readable tiles (screenshot in `qril-share/QRIL-CONNECT-UI-LIGHT-2026-11-23.png`).
+- Suite 279 → 296.
+
 ### Added — the rollover report: the seam of a continuous series (WP-13, second half)
 
 - **`qrconnect rollover --dataset DIR [--max-gap-points N] [--report FILE]`** reads the rolls
