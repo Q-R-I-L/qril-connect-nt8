@@ -56,6 +56,7 @@ finds exactly those three and no others.
 | `qrconnect mock` | the same API over synthetic data, for client development (token included) |
 | `qrconnect mcp DIR` | read-only MCP server over stdio — four tools, no path arguments, no writes |
 | `qrconnect doctor` | what this installation can and cannot do |
+| `qrconnect support-bundle --out FILE [--root DIR] [--state DIR]` | one ZIP for a bug report: doctor output, dataset/job metadata, **redacted** paths and token, no data rows |
 
 The intended 0.1 workflow, since the add-on is not here yet:
 
@@ -143,6 +144,9 @@ explicit IANA zone.
   npx skills add ./path/to/this/checkout      # verified 2026-11-06: "Installed 3 skills"
   npx skills add Q-R-I-L/qril-connect-nt8     # works once the repository is public
   ```
+- `qrconnect support-bundle --out report.zip --root mnq/` — when something goes wrong. The bundle
+  carries metadata only (no prices), replaces your home directory, dataset paths and API token, and
+  refuses to be written if the token still appears on the bytes it is about to write.
 - `qrconnect mcp <root>` — read-only MCP over stdio: `list_datasets`, `get_quality`,
   `get_manifest`, `read_bars`.
 - `qrconnect serve <root>` — read-only HTTP with an OpenAPI 3.1 description. It binds to loopback
