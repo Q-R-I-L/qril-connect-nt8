@@ -37,6 +37,9 @@ A pull request is closed without discussion if it adds:
 
 ## Process
 
+The maintainer workflow — branches, what needs approval before merge, and which gates are not
+negotiable — is `docs/DEVELOPMENT_WORKFLOW.md`. It applies to maintainers and to AI-assisted changes.
+
 1. Open an issue first for anything larger than a typo. It saves both sides a
    rewrite.
 2. Fork, branch from `main`, keep the branch narrow.
@@ -53,7 +56,7 @@ A pull request is closed without discussion if it adds:
 Any change to a schema in `packages/data-contracts/`:
 
 - bumps the contract version,
-- documents the change and the migration in `docs/DATA_CONTRACTS.md`,
+- documents the change and the migration in `packages/data-contracts/SCHEMA.md`,
 - states which stored datasets become unreadable, if any.
 
 Silent schema changes are the one category of bug that destroys trust in the
