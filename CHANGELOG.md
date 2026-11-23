@@ -29,7 +29,7 @@ entries under *Unreleased* are on `main` but not published.
   `socket.create_connection` and runs `version`, `doctor`, `pair status`, `qril-prepare` and
   `manifest`: zero connections. The release gate still wants a monitor on a real machine — the test
   proves the code path, not the binary.
-- 15 tests. Suite 296 → 311.
+- 17 tests. Suite 296 → 313.
 
 ### Added — light mode for the control centre (WP-14, second slice)
 
