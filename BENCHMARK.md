@@ -26,6 +26,30 @@ No market data, no NinjaTrader, no network.
 | Machine | Linux 6.8 (container), 6 vCPU AMD EPYC, Python 3.11.16, pyarrow 25.0.1 |
 | Verdict reported | `UNKNOWN` — correct, the run supplies no session calendar |
 
+## Measured result — 2026-11-23, after the streaming validator
+
+Same script, same workload, one machine later; the row above stays because a number is only true
+for the machine it was measured on.
+
+| | |
+|---|---|
+| Rows | 500,000 (1 instrument, 1 contract, 1,283 day-partitions) |
+| Input | CSV, 34.0 MB |
+| Output | Parquet, 11.2 MB (1,283 files, zstd), first partition `70638aed…` — unchanged by this work |
+| Export | **20.7 s** — 24,134 rows/s, including manifest, checkpoint and quality report |
+| Validate | **17.3 s** — 28,877 rows/s over the same 1,283 files |
+| Peak RSS (script) | **321 MB**, down from 711 MB |
+| Peak RSS, `qrconnect export` alone | **310 MB** (was 636 MB) |
+| Peak RSS, `qrconnect validate` alone | **92.6 MB** — and 89.4 MB at 150,000 bars, so it no longer follows the row count |
+| Machine | Linux 6.8, 6 vCPU, Python 3.14.9, pyarrow 26.0.1 |
+
+Like-for-like on one fixed input (identical CSV checksum and identical partition hashes):
+
+| | before | after |
+|---|---|---|
+| `qrconnect validate`, 150,000 bars | 245.2 MB / 6.5 s | 89.4 MB / 4.8 s |
+| `qrconnect export`, 150,000 bars | 218.5 MB / 9.7 s | 140.4 MB / 5.8 s |
+
 ## What this does and does not say
 
 **It says:** the pipeline writes and re-reads half a million bars in about a minute, its
@@ -35,11 +59,10 @@ hashes (asserted in `tests/test_export.py`, not only measured here).
 **It does not say:**
 
 - Anything about a Windows trading host with a live NinjaTrader instance.
-- Anything about multi-instrument or multi-year workloads. Memory is proportional to the input:
-  ≈ 1.3 KB per row measured end-to-end (636 MB for 500,000 bars). The source is streamed — raw
-  CSV rows are never held — but the bars and then the report rows are, and the report pass is now
-  the largest single block (681 MB on its own before the fix, 636 MB after it). A decade of ticks
-  needs a streaming *validator*, not just a streaming reader; that is future work.
+- Anything about multi-instrument or multi-year workloads. Memory now follows the *export*: the
+  exporter holds the bar list before it sorts and partitions (~0.6 KB per bar, 310 MB at 500,000
+  bars), while the validator peaks near 90 MB whatever the row count. A decade of ticks would hit
+  the write path first, then the per-file overhead.
 - Anything about a cold disk. This is warm-cache local storage.
 - Anything about correctness. A fast wrong export is still wrong; correctness is `qrconnect
   verify` against a second export, plus the quality report.
@@ -53,10 +76,11 @@ resume, coverage and verification comprehensible. If you export years of tick da
 per-file overhead to matter more than the row throughput, and measure your own case.
 
 Memory: the 500k-row export used to peak at 965 MB because the raw row dicts, the bars and the
-report rows were alive at the same time. Reading the CSV as a stream and releasing the bars before
-the report is built brought that to 636 MB (−34 %) with byte-identical partitions. The remaining
-block is the report's own row list, which is why streaming validation is the next step.
+report rows were alive at the same time. Streaming the CSV and releasing the bars before the report
+brought that to 636 MB (−34 %) with byte-identical partitions. Since the validator streams
+partitions and the exporter folds each partition while it is in memory, the peak is 310 MB — and
+the report no longer contributes to it at all.
 
-Validation cost is dominated by re-reading the partitions. When the exporter validates its own
-output it passes the rows in memory and skips that second read — `benchmark.py` deliberately
-measures the colder path (`qrconnect validate` on an existing dataset).
+Validation cost is dominated by re-reading the partitions, which is why the exporter folds each
+partition while it is still in memory and never reads its own output back; `benchmark.py`
+deliberately measures the colder path (`qrconnect validate` on an existing dataset).

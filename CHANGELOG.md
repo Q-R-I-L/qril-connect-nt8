@@ -6,6 +6,32 @@ entries under *Unreleased* are on `main` but not published.
 
 ## [Unreleased]
 
+### Changed — the validator streams, so memory no longer follows the row count
+
+- **`qrconnect validate` reads one partition at a time** (`io_parquet.iter_bars_parquet_dir`) and
+  keeps per contract only what a verdict needs: for each session a row count and the first and last
+  timestamp, for each day outside the calendar the same. A decade of ticks has ~2,500 days per
+  contract; it does not have to fit in RAM.
+- **Measured on one fixed input** (same CSV checksum `94532d8d…`, same first-partition hash
+  `68b044a3…` before and after): 150,000 bars validate at **89.4 MB instead of 245.2 MB** (−64 %)
+  and in 4.8 s instead of 6.5 s. At 500,000 bars the validator peaks at **92.6 MB** — the same
+  number as at 150,000, which is the point.
+- **The export folds its partitions while writing them** instead of building a second in-memory
+  copy of the rows for the report: 150,000 bars **140.4 MB instead of 218.5 MB** (−36 %) and 5.8 s
+  instead of 9.7 s; 500,000 bars 309.9 MB instead of 636 MB (`BENCHMARK.md` has the table).
+  The exporter never reads back what it just wrote, and the report it writes is byte-identical to
+  the one `qrconnect validate` produces on the same dataset.
+- **Equivalence is a test, not a claim.** `tests/test_streaming_validate.py` compares the streamed
+  report with the report from rows in memory and requires them to be equal; six golden reports
+  (demo with/without calendar, a 385-day synthetic dataset with the RTH and ETH templates) were
+  diffed before and after the change and are identical apart from `generated_at`.
+- **What stayed local:** duplicate detection runs per partition. A duplicated row is a duplicated
+  row in the same file, because the layout is contract by day; a duplicated *file* still shows up
+  as doubled coverage, and `KNOWN_LIMITATIONS.md` says so in one sentence instead of implying a
+  global dedupe.
+- 40 new/returned tests in the streaming path, the suite is 417, `mypy --strict` clean over 31
+  modules, `ruff` clean.
+
 ### Added — the contracts now have typed bindings, generated, in two languages (WP-03)
 
 - **`qrconnect types`** writes `qril_connect/contracts.py` and `packages/sdk-typescript/src/contracts.ts`

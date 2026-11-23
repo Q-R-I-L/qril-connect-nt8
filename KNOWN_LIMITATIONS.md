@@ -73,9 +73,12 @@ Last reviewed: 2026-11-23, for `0.1.0.dev0`.
 - **Performance is measured on synthetic data on one Linux machine.** See `BENCHMARK.md` for
   the number, the command and the exact machine; nothing there covers years × many symbols on a
   Windows trading host.
-- **Memory grows with the dataset** (~1.3 KB per row, 636 MB for 500,000 bars). The source CSV is
-  streamed, but the bars and the report rows are held; the report pass is the largest block. A
-  decade of ticks needs a streaming validator, which does not exist yet.
+- **Memory follows the export, not the verdict.** Judging a dataset streams it: 150,000 and 500,000
+  bars both peak near 90 MB, because a contract keeps one summary per session, not its rows. The
+  *exporter* still holds the whole bar list before it sorts and partitions it (310 MB at 500,000
+  bars), which is the block a decade of ticks would run into. Duplicate detection is per partition:
+  a duplicated row in the same file is found, a duplicated *file* shows up as doubled coverage
+  rather than as a de-duplicated dataset.
 - **Continuous series roll at a day boundary**, not intraday. A session that straddles a roll
   is taken wholly from one contract. Rolling intraday would need a per-second volume history,
   which a 1-minute export does not contain.
