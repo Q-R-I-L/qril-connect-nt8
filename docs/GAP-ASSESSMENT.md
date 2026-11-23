@@ -246,8 +246,8 @@ that cannot be tested on this Linux host, which is why the estimate carries a wi
 
 | Level | Statement |
 |---|---|
-| What is genuinely done | Python data core (86 tests), C# core + guards (132 self-test checks), governance, provenance/licence audit, two NT8 fixes re-synced |
-| What is one step away | 0.1 as a *CSV-front-ended* export with an auditable quality report |
+| What is genuinely done | Python data core (**248 tests** on `integration/0.2`, mypy `--strict` clean, wheel builds and installs clean), C# core + guards (132 self-test checks), governance, provenance/licence audit, NT8 fixes re-synced, job engine, source depth, trading-hours templates + session-keyed coverage, roll plan, read-only API with single-use-paired control centre, support bundle |
+| What is one step away | 0.1 as a *CSV-front-ended* export with an auditable quality report: the export, the verdict, the UI, the queue and the wheel exist; what is missing is the Windows acceptance run and the release decision |
 | What makes it a product rather than a converter | the NT8 history bridge (WP-04/05) and the installer (WP-09) |
 | What makes it competitive | the integrity laboratory (partly done), execution sync, the UI |
 | What must not be claimed | reference parity, "live", completeness, "supported NT8 version" |
