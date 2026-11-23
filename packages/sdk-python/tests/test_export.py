@@ -190,3 +190,12 @@ def test_mixed_instruments_are_refused(tmp_path, source_csv):
 
     with pytest.raises(UsageError):
         export_rows(mixed, ExportRequest(source=source, out=tmp_path / "mixed", tz=TZ))
+
+
+def test_reading_a_dataset_accepts_a_plain_string_path(exported):
+    """The first call a new user makes must not require importing pathlib."""
+    from qril_connect.io_parquet import read_bars_parquet_dir
+
+    rows = read_bars_parquet_dir(str(exported / "bars"))
+    assert rows
+    assert {"instrument", "contract", "bar_utc_us"} <= set(rows[0])

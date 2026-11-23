@@ -1,0 +1,115 @@
+# Quickstart
+
+Ten minutes from an empty machine to a dataset you can audit. No NinjaTrader is needed for
+steps 1–3: the demo dataset is generated locally.
+
+## 1. Install
+
+The wheel is built from `packages/sdk-python` and is **not yet on PyPI** (publication is a
+release decision, see `docs/GAP-ASSESSMENT.md` §12):
+
+```bash
+python -m venv .venv && . .venv/bin/activate      # Windows: .venv\Scripts\activate
+pip install qril_connect-0.1.0.dev0-py3-none-any.whl
+qrconnect version
+qrconnect doctor
+```
+
+`doctor` states what this installation can and cannot do. It is the fastest way to answer
+"is this thing working here".
+
+## 2. See it work on synthetic data
+
+```bash
+qrconnect demo --out demo
+qrconnect validate demo/with_calendar    # exit 2: three deliberate defects, named
+qrconnect validate demo/no_calendar      # exit 2: same defects, completeness UNKNOWN
+qrconnect validate demo/clean            # exit 0: PASS
+```
+
+Exit codes are the interface: `0` PASS, `1` usage, `2` FAIL, `3` UNKNOWN. Do not check them
+through a pipe (`echo $?` would report the pipe's status, not the validator's).
+
+## 3. Read the dataset in Python
+
+```python
+from qril_connect.io_parquet import read_bars_parquet_dir
+rows = read_bars_parquet_dir("demo/clean/bars")
+print(len(rows), rows[0]["contract"], rows[0]["bar_utc_us"])
+```
+
+Every timestamp is UTC microseconds; `timestamp_semantics` in the manifest says whether a bar is
+stamped at its open or its close. Nothing is inferred.
+
+## 4. Export your own NinjaTrader history
+
+In NinjaTrader: **Tools → Historical Data Manager → Export**, one instrument and contract per
+file. Then:
+
+```bash
+qrconnect depth --csv "MNQ 12-26.csv" --tz America/New_York
+qrconnect export --csv "MNQ 12-26.csv" --out mnq --tz America/New_York \
+                 --calendar cme-equity-index-rth-2026
+qrconnect validate mnq --calendar cme-equity-index-rth-2026 --html report.html
+```
+
+- `depth` answers "what do I have" before a long export: rows, days with data, first/last day,
+  rows/day per contract. Without a calendar it reports `UNKNOWN` completeness.
+- `export` writes `manifest.json` **before** the first data file, with a SHA-256 per file.
+- `validate` judges coverage against the session calendar; market closures are not data gaps, and
+  an unknown is reported as `UNKNOWN`, never as `PASS`.
+
+Trading-hours templates ship **inside the package** (CME equity index ETH and RTH, 2026), so the
+wheel works offline. Inspect one before trusting it:
+
+```bash
+qrconnect calendar --list
+qrconnect calendar cme-equity-index-rth-2026 --start 2026-11-23 --end 2026-11-30
+```
+
+A template is a claim, not a fact: `halt_at` cuts short the session that ends on a halt day, an
+empty `segments` list means no session opens (half day), and a holiday that says `early_close`
+without either is reported `UNKNOWN` rather than guessed.
+
+## 5. Long exports: queue them
+
+```bash
+qrconnect jobs submit --csv "MNQ 12-26.csv" --out mnq --tz America/New_York --calendar cme-equity-index-rth-2026.json
+qrconnect jobs list
+qrconnect jobs run            # one job; --max N for more
+qrconnect jobs recover        # a killed worker is INTERRUPTED, not lost
+qrconnect jobs resume <id>    # skips partitions whose checksum still matches
+```
+
+The queue lives in `~/.local/state/qril-connect/jobs` (`--state` or `$QRCONNECT_JOBS`), never in
+the dataset.
+
+## 6. The local API and the control centre
+
+```bash
+qrconnect serve . --state ~/.local/state/qril-connect/jobs
+```
+
+It prints the API address, the token file, and a **single-use link** to the control centre. Open
+that link in a browser within two minutes: it exchanges the code for an `HttpOnly` cookie and
+redirects to `/ui`. The API itself needs the bearer token on every path:
+
+```bash
+curl -H "Authorization: Bearer $(cat ~/.local/state/qril-connect/api-token)" http://127.0.0.1:8765/v1/datasets
+```
+
+The server binds to loopback only and refuses any other host. There are no write endpoints.
+
+## 7. Agents
+
+```bash
+qrconnect mcp .     # read-only MCP over stdio: list_datasets, get_quality, get_manifest, read_bars
+```
+
+`llms.txt` and three skills live in the repository for agent hosts that read them.
+
+## What this release does not do
+
+No live streaming, no order routing, no `.ncd` reader, no telemetry. `qrconnect doctor` and `/ui`
+both say so, and `KNOWN_LIMITATIONS.md` explains why. A dataset produced here is a file on disk
+that you can hash, diff and re-validate — that is the whole product.

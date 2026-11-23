@@ -145,13 +145,34 @@ def cmd_depth(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _template_dir() -> pathlib.Path:
+    return pathlib.Path(__file__).with_name("templates") / "calendars"
+
+
 def cmd_calendar(args: argparse.Namespace) -> int:
     """Show what a trading-hours template claims for a window of days."""
     import datetime as dt
 
+    if args.list:
+        directory = _template_dir()
+        names = sorted(path.stem for path in directory.glob("*.json")) if directory.is_dir() else []
+        print("shipped templates (pass the name, with or without .json):")
+        for name in names:
+            print(f"  {name}")
+        return EXIT_OK
+
+    if not args.file:
+        raise UsageError("give a calendar file or a shipped template name (--list shows them)")
     path = pathlib.Path(args.file)
     if not path.exists():
-        raise UsageError(f"calendar does not exist: {path}")
+        name = args.file if args.file.endswith(".json") else f"{args.file}.json"
+        candidate = _template_dir() / name
+        if not candidate.exists():
+            raise UsageError(
+                f"calendar does not exist: {path} (and {name} is not a shipped template; "
+                "`qrconnect calendar --list` shows them)"
+            )
+        path = candidate
     calendar = Calendar.from_dict(json.loads(path.read_text(encoding="utf-8")))
     try:
         first = dt.date.fromisoformat(args.start) if args.start else dt.date.today()
@@ -569,7 +590,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_depth.set_defaults(func=cmd_depth)
 
     p_cal = sub.add_parser("calendar", help="show the sessions a trading-hours template claims")
-    p_cal.add_argument("file", help="calendar JSON (see packages/data-contracts/calendars/)")
+    p_cal.add_argument("file", nargs="?", help="calendar JSON, or a shipped template name")
+    p_cal.add_argument("--list", action="store_true", help="list the templates that ship with the package")
     p_cal.add_argument("--start", help="first local day (default today)")
     p_cal.add_argument("--end", help="last local day (default start + 13 days)")
     p_cal.add_argument("--json", help="write the full window here")

@@ -42,6 +42,19 @@ def test_the_templates_ship_and_parse():
         assert calendar.holidays
 
 
+def test_the_shipped_package_copy_matches_the_data_contract_copy():
+    """Two copies exist so the wheel works offline; a hash test keeps them one file."""
+    import hashlib
+
+    packaged = pathlib.Path(__file__).resolve().parents[1] / "src" / "qril_connect" / "templates" / "calendars"
+    for path in sorted(CONTRACTS.glob("*.json")):
+        twin = packaged / path.name
+        assert twin.exists(), f"{path.name} is not shipped in the wheel"
+        assert hashlib.sha256(path.read_bytes()).hexdigest() == hashlib.sha256(twin.read_bytes()).hexdigest(), (
+            f"{path.name} drifted between data-contracts/calendars and the packaged templates"
+        )
+
+
 def test_the_templates_validate_against_the_session_schema():
     from jsonschema import Draft202012Validator
 

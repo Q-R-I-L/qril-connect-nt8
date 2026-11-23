@@ -71,6 +71,9 @@ tool says which part of the data it could not judge; and no README claim lacks a
       halts and half days expressed as `halt_at` / `segments`, sessions identified by the day they
       open. Roll decisions were already recorded by `continuous` (rule, day, from/to) in the
       manifest; a rollover *report* per contract family is still open.
+- [~] Python SDK release (WP-10): wheel and sdist build without warnings, install into a clean
+      venv, templates ship inside the package, quickstart written and verified. PyPI upload waits
+      for the release decision (Rule 8).
 - [ ] Installer, NinjaScript import archive, uninstall, diagnostics (WP-09)
 - [ ] Installer-free path for the data core, bundled as one executable (`apps/local-agent`)
 - [ ] Decision on the `.ncd` reader, with the licensing question answered in writing first

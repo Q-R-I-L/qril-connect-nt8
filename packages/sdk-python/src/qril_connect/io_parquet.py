@@ -96,15 +96,20 @@ def write_bars_csv(path: pathlib.Path, bars: Iterable[Bar]) -> dict[str, Any]:
     return {"path": path.name, "sha256": sha256_file(path), "rows": len(ordered)}
 
 
-def read_bars_parquet(path: pathlib.Path) -> list[dict[str, Any]]:
-    table: pa.Table = pq.read_table(path)
+def read_bars_parquet(path: pathlib.Path | str) -> list[dict[str, Any]]:
+    table: pa.Table = pq.read_table(pathlib.Path(path))
     rows: list[dict[str, Any]] = table.to_pylist()
     return rows
 
 
-def read_bars_parquet_dir(directory: pathlib.Path) -> list[dict[str, Any]]:
+def read_bars_parquet_dir(directory: pathlib.Path | str) -> list[dict[str, Any]]:
+    """Read every parquet file below a directory, sorted by path.
+
+    A `str` is accepted because this is the first function a new user calls, and making them
+    import `pathlib` to read their own dataset is a papercut with no upside.
+    """
     rows: list[dict[str, Any]] = []
-    for path in sorted(directory.rglob("*.parquet")):
+    for path in sorted(pathlib.Path(directory).rglob("*.parquet")):
         rows.extend(read_bars_parquet(path))
     return rows
 

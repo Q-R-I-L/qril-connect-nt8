@@ -5,6 +5,9 @@ Open-source bridge between NinjaTrader 8 and external research tooling.
 **Status: pre-release (`0.1.0.dev0`). Not announced, not supported, not ready for users.**
 The Python data core works and is tested; the NinjaTrader add-on is not part of this release.
 
+`docs/QUICKSTART.md` takes an empty machine to a validated dataset in ten minutes (install, demo,
+export, queue, local control centre), and every command in it was run from the built wheel.
+
 ## The problem this solves
 
 You export futures history out of NinjaTrader, load it in Python, run a backtest — and then

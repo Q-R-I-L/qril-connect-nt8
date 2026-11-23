@@ -6,6 +6,25 @@ entries under *Unreleased* are on `main` but not published.
 
 ## [Unreleased]
 
+### Added — packaging and a verified quickstart (WP-10, publication still gated)
+
+- **Wheel and sdist build without warnings** and install into a clean venv: `license = "Apache-2.0"`
+  plus `license-files` replaces the deprecated license classifier, and `LICENSE` ships in the
+  wheel (`dist-info/licenses/LICENSE`). Built artefacts: 33 files, 101 KB wheel.
+- **The trading-hours templates ship inside the package** (`qril_connect/templates/calendars/`), so
+  `qrconnect calendar cme-equity-index-rth-2026` works offline from an installed wheel. The
+  authoritative copy stays in `packages/data-contracts/calendars/`; a hash test fails if the two
+  drift.
+- **`qrconnect calendar --list`** names the shipped templates; a bare template name resolves to the
+  packaged file, a path still wins when it exists.
+- `read_bars_parquet_dir` / `read_bars_parquet` accept a plain string as well as a `Path` — the
+  first function a new user calls should not require importing `pathlib`.
+- **`docs/QUICKSTART.md`**: install → demo → read in Python → export a NinjaTrader CSV → depth →
+  queue → serve/UI → MCP, with the exit codes and the limits. Every command in it was run from the
+  installed wheel in a clean venv (demo 4 s, `validate demo/clean` → PASS, exit 0).
+- Publication to PyPI remains gated (Rule 8); the artefact and the install path are verified, the
+  upload is not performed.
+
 ### Added — local control centre with an explicit pairing step (WP-14, first slice)
 
 - **A read-only control centre at `/ui`**, served by `qrconnect serve`: overview (datasets, quality

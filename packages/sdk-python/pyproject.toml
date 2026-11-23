@@ -8,13 +8,13 @@ version = "0.1.0.dev0"
 description = "NinjaTrader 8 history to research-ready parquet — with a data quality report you can audit."
 readme = "README.md"
 requires-python = ">=3.10"
-license = { text = "Apache-2.0" }
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 authors = [{ name = "QRIL", email = "connect@qril.io" }]
 keywords = ["ninjatrader", "futures", "parquet", "market-data", "data-quality", "research", "mcp"]
 classifiers = [
   "Development Status :: 3 - Alpha",
   "Intended Audience :: Financial and Insurance Industry",
-  "License :: OSI Approved :: Apache Software License",
   "Programming Language :: Python :: 3",
   "Programming Language :: Python :: 3.10",
   "Programming Language :: Python :: 3.11",
@@ -40,7 +40,7 @@ Issues = "https://github.com/Q-R-I-L/qril-connect-nt8/issues"
 where = ["src"]
 
 [tool.setuptools.package-data]
-qril_connect = ["py.typed", "openapi.json"]
+qril_connect = ["py.typed", "openapi.json", "templates/calendars/*.json"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]
