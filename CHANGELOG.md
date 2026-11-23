@@ -6,6 +6,28 @@ entries under *Unreleased* are on `main` but not published.
 
 ## [Unreleased]
 
+### Added — the agent half of the NT8 history bridge (WP-04, protocol 1)
+
+- **`qrconnect history --pipe NAME --instrument ES --contract "ES 12-26" --start … --end …`**
+  pulls history from the add-on over the named pipe and exports it in one step — no CSV export by
+  hand. `--out DIR` writes the dataset (the received rows are kept under `source/`), without `--out`
+  the pull only measures.
+- **The protocol is written down and enforced before the add-on exists** (`history.py`): one JSON
+  object per line, the add-on greets with `hello` (protocol/agent/NT8 version), `seq` contiguous from
+  zero, `hist.done` as the only successful ending, `hist.error` with a named code, a 4 MiB frame cap
+  and a requested row cap per block.
+- **Two independent integrity checks.** Blocks that do not match the announced counts stop the pull,
+  and the agent computes a hash over the canonical rows and compares it with `rows_sha256` from
+  `hist.done` — a stream that changed on the way is refused instead of exported.
+- **`truncated` is carried into the verdict:** a pull where NT8 delivered less than was asked for
+  ends `UNKNOWN` (exit 3), never `PASS`.
+- **Prices stay decimal strings on the wire.** A JSON number in a price field is refused, as on the
+  order path.
+- 35 tests against a stand-in add-on, including the unix-socket transport on POSIX; coverage of
+  `history.py` is 90 %, the whole suite is 374.
+- Not proven here: the C# half — `BarsRequest` needs a licensed Windows host. `KNOWN_LIMITATIONS.md`
+  says so in one sentence instead of the changelog claiming a feature.
+
 ### Fixed — the lint gate is green again, and a lint verdict cannot drift (CI)
 
 - **`ruff` is pinned (`==0.17.6`) and the rule set is written down** in

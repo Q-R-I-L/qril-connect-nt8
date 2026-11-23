@@ -51,6 +51,14 @@ Last reviewed: 2026-11-23, for `0.1.0.dev0`.
   `COMPATIBILITY.md`; not one `.ncd` file was decoded, because nothing in this release reads that
   format.
 
+- **The pipe protocol exists, the add-on that speaks it does not.** `qrconnect history` implements
+  the agent half of protocol 1 (`hist.request` / `hist.block` / `hist.done` / `hist.error`) and is
+  tested against a stand-in add-on, including the refusal paths: a sequence gap, a closed pipe
+  before `hist.done`, a float price, an oversized block, a stream hash that does not match. What no
+  test here proves is the C# half: `BarsRequest` is a NinjaTrader API and needs a licensed Windows
+  host to build and to run. Until that exists, "reads history from NinjaTrader without a manual CSV
+  step" is an unfinished sentence, not a feature.
+
 - **Reference parity is not closable in 0.1, by construction.** `qrconnect verify` compares a
   dataset with a *second, independent* export of the same period. In 0.1 the only ingest path is
   NT8's own CSV export, so a dataset built from that CSV and compared with that CSV agrees with

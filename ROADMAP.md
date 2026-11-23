@@ -65,7 +65,10 @@ tool says which part of the data it could not judge; and no README claim lacks a
       between partitions with a `PARTIAL` manifest; resume skips the partitions whose checksum
       matches. No scheduler, and no write path into the queue: the agent has to be the only writer
       before anything asynchronous can submit or cancel work.
-- [ ] NT8 history bridge: job request over the named pipe, block-wise delivery (WP-04)
+- [~] NT8 history bridge (WP-04): the **agent half is in** — protocol 1 over the pipe
+      (`hist.request` / `hist.block` / `hist.done` / `hist.error`), sequence and hash
+      verification, `qrconnect history` pulls and exports in one step, 35 tests against a
+      stand-in add-on. The C# half (`BarsRequest` in the add-on) needs the Windows host.
 - [x] Trading-hours templates and session-keyed coverage (WP-13, first half): CME equity ETH and
       RTH 2026 under `packages/data-contracts/calendars/`, `qrconnect calendar` to inspect them,
       halts and half days expressed as `halt_at` / `segments`, sessions identified by the day they
