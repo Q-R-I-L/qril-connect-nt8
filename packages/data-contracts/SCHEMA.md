@@ -13,6 +13,36 @@ the rules that a JSON Schema cannot express.
 | Session | `session.schema.json` | trading session calendar (the only basis for judging a missing day) |
 | Export manifest | `export_manifest.schema.json` | one record per export: inputs, outputs, refusals, conventions |
 | Quality report | `quality_report.schema.json` | per-cell verdicts with evidence |
+| Execution | `execution.schema.json` | one fill as the broker reported it |
+| Order | `order.schema.json` | one order with its closed state list |
+| Position | `position.schema.json` | a position snapshot as reported |
+| Account snapshot | `account_snapshot.schema.json` | reported account measures at one moment |
+| Export job | `export_job.schema.json` | request, progress and checkpoint of one export job |
+| Dataset registration | `dataset_manifest.schema.json` | the dataset as a citable object, with validation and research state |
+
+## Native records and derived records are different records
+
+Four pairs are easy to confuse, and confusing them silently changes what a research result means:
+
+| Native (as reported) | Derived (computed) | Rule |
+|---|---|---|
+| `execution` — one fill | trade round-trip | Several executions make one round-trip. The derived round-trip never replaces the fills. |
+| `order` — one order, closed state list | position | A position is a snapshot as reported (`position.schema.json`), not the sum of the tool's own fills. |
+| `position` / `account_snapshot` | performance series | Numbers here are reported, never computed. A computed value carries its own price basis and belongs to a derived record. |
+| `export_manifest` — one export run | `dataset_manifest` — the dataset as an object | The manifest says which files exist and what was refused; the registration says what may be cited, validated and approved. |
+
+`null` and `0` are not interchangeable anywhere in these schemas: `commission: null` means the broker
+did not report a fee, `commission: 0` means it reported zero. `commission_source` must name where the
+number came from — a fee with no stated origin is a guess with decimals.
+
+## Research state is not validation state
+
+`dataset_manifest.quality.status` is `PASS`, `FAIL` or `UNKNOWN` and starts at `UNKNOWN`. Importing a
+dataset does not create a report, and a report does not create an approval:
+`research.status` moves `unregistered → registered → approved` (or `withdrawn`) only by a human
+decision that names its purpose. A dataset used for hold-out evaluation must say so *before* results
+are computed — `holdout` is `null` when nobody stated it, which is not the same as `false`.
+
 
 ## Versioning
 

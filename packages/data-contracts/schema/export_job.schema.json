@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://qril.io/schema/qril-connect/export_job/1.0.0.json",
+  "title": "Export job",
+  "description": "The job record: what was requested, what was finished, and what it cost. A job that stopped early is `partial`, never `complete`. The checkpoint is part of the record, because a resume that cannot say which partitions were verified is a guess with a checksum.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version", "job_id", "created_at", "updated_at", "state",
+    "request", "counts", "checkpoint"
+  ],
+  "properties": {
+    "schema_version": { "const": "1.0.0" },
+    "job_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "created_at": { "type": "string", "format": "date-time" },
+    "updated_at": { "type": "string", "format": "date-time" },
+    "state": {
+      "enum": ["queued", "running", "paused", "aborted", "failed", "partial", "complete"],
+      "description": "partial = the run ended before the requested scope was covered and says so. complete is reserved for full coverage of the requested period."
+    },
+    "request": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["instruments", "contracts", "kind", "start_utc_us", "end_utc_us", "formats"],
+      "properties": {
+        "instruments": { "type": "array", "minItems": 1, "items": { "type": "string", "pattern": "^[A-Z0-9]{1,6}$" } },
+        "contracts": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1, "maxLength": 32 } },
+        "kind": { "enum": ["bar", "tick"] },
+        "timeframe": { "type": ["string", "null"], "description": "e.g. 1m; null for tick jobs." },
+        "start_utc_us": { "type": "integer", "minimum": 0 },
+        "end_utc_us": { "type": "integer", "minimum": 0 },
+        "formats": { "type": "array", "minItems": 1, "items": { "enum": ["parquet", "csv"] } },
+        "timezone": { "type": ["string", "null"] },
+        "price_types": { "type": "array", "items": { "enum": ["last", "bid", "ask"] } }
+      }
+    },
+    "counts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["partitions_total", "partitions_done", "rows_written", "rows_rejected"],
+      "properties": {
+        "partitions_total": { "type": "integer", "minimum": 0 },
+        "partitions_done": { "type": "integer", "minimum": 0 },
+        "rows_written": { "type": "integer", "minimum": 0 },
+        "rows_rejected": { "type": "integer", "minimum": 0, "description": "Rows the writer refused. Rejected rows are counted here and named in the manifest; they never disappear silently." },
+        "bytes_written": { "type": ["integer", "null"], "minimum": 0 }
+      }
+    },
+    "checkpoint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["partitions"],
+      "properties": {
+        "partitions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["partition", "sha256", "rows"],
+            "properties": {
+              "partition": { "type": "string", "minLength": 1, "description": "e.g. bars/MNQ/MNQ 12-26/20260914.parquet" },
+              "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+              "rows": { "type": "integer", "minimum": 0 },
+              "completed_at": { "type": ["string", "null"], "format": "date-time" }
+            }
+          }
+        },
+        "resumable": { "type": "boolean", "description": "False once the request changed; resuming across a changed request is a new job." }
+      }
+    },
+    "error": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "properties": {
+        "code": { "type": "string" },
+        "message": { "type": "string" },
+        "at_utc_us": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "dataset_id": { "type": ["string", "null"] }
+  }
+}
