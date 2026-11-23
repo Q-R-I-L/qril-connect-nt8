@@ -40,6 +40,8 @@ from .mcp import serve_stdio
 from .model import FAIL, PASS, SCHEMA_VERSION, UNKNOWN, Calendar, UsageError
 from .quality import render_text, validate_dataset
 from .reconcile import reconcile, render as render_reconcile
+from .releasebundle import build as build_release_bundle
+from .releasebundle import render as render_release_bundle
 from .report import render_html
 from .source import iter_csv
 from .tick import export_ticks, validate_ticks
@@ -495,6 +497,21 @@ def _print_auth(server: Any, token_file: pathlib.Path | None) -> None:
     print(f"          override with ${TOKEN_ENV} for tests and CI")
 
 
+def cmd_release_bundle(args: argparse.Namespace) -> int:
+    """Build the downloadable bundle; it installs a wheel and ships the NT8 sources, nothing else."""
+    summary = build_release_bundle(
+        pathlib.Path(args.out),
+        repo_root=pathlib.Path(args.root),
+        wheel=pathlib.Path(args.wheel) if args.wheel else None,
+        sdist=pathlib.Path(args.sdist) if args.sdist else None,
+        version=args.version,
+        commit=args.commit,
+    )
+    for line in render_release_bundle(summary):
+        print(line)
+    return EXIT_OK
+
+
 def cmd_serve(args: argparse.Namespace) -> int:
     token_file = pathlib.Path(args.token_file) if args.token_file else None
     jobs_root = pathlib.Path(args.state) if getattr(args, "state", None) else None
@@ -682,6 +699,18 @@ def build_parser() -> argparse.ArgumentParser:
     p_cont.add_argument("--tz", default="America/New_York")
     p_cont.add_argument("--timeframe")
     p_cont.set_defaults(func=cmd_continuous)
+
+    p_rb = sub.add_parser(
+        "release-bundle",
+        help="build the download: wheel, installer, uninstaller, NinjaScript sources, checksums",
+    )
+    p_rb.add_argument("--out", required=True, help="directory for qril-connect-<version>-bundle.zip")
+    p_rb.add_argument("--root", default=".", help="repository root (default: current directory)")
+    p_rb.add_argument("--wheel", help="wheel to ship (default: newest in packages/sdk-python/dist)")
+    p_rb.add_argument("--sdist", help="optional sdist to ship as well")
+    p_rb.add_argument("--version", help="version string for the bundle name (default: the package's)")
+    p_rb.add_argument("--commit", help="commit hash to record in the manifest, when known")
+    p_rb.set_defaults(func=cmd_release_bundle)
 
     p_serve = sub.add_parser("serve", help="read-only local API (loopback only, bearer token)")
     p_serve.add_argument("root", help="directory containing datasets")

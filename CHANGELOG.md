@@ -6,6 +6,34 @@ entries under *Unreleased* are on `main` but not published.
 
 ## [Unreleased]
 
+### Added — the release bundle: installer, uninstaller, NinjaScript sources (WP-09, second half)
+
+- **`qrconnect release-bundle --out DIR [--wheel W] [--commit SHA]`** builds
+  `qril-connect-<version>-bundle.zip`: the wheel, `install.ps1`/`install.sh`,
+  `uninstall.ps1`/`uninstall.sh`, the NinjaScript sources with `IMPORT.txt`, the licence files,
+  `SHA256SUMS` and `manifest.json`.
+- **No administrator, no PATH change, no registry.** The installer creates a virtual environment
+  under the user's own directory, installs the bundled wheel and runs `qrconnect doctor`; the only
+  network use is PyPI for dependencies, it is announced before it happens, and
+  `-NoIndex`/`QRCONNECT_NO_INDEX=1` forbids it.
+- **The uninstaller cannot eat a dataset.** It removes the environment, offers to remove the state
+  directory (token, job queue) and prints that datasets were left alone. A test asserts the wording
+  *and* that the only recursive delete targets the state directory.
+- **The archive is reproducible and self-verifying:** fixed ZIP dates, sorted entries, a sha256 per
+  member in `manifest.json`, `SHA256SUMS` covering every member, and a test that builds twice and
+  compares the bytes. Scripts are shipped executable (0755) on POSIX.
+- **The installer was hardened by running it.** On the first end-to-end run pip answered "already
+  installed with the same version" (a PYTHONPATH in the environment) and installed no console
+  script; both scripts now force-reinstall the bundled wheel without dependencies and refuse to
+  report success if `qrconnect` is missing.
+- 12 tests. Suite 259 → 271.
+- End-to-end on Linux, from a real wheel: bundle built (164 KiB), `sha256sum -c SHA256SUMS` all OK,
+  `install.sh` into a fresh prefix → `doctor` green, `reconcile` PASS (exit 0) and FAIL (exit 2)
+  against a real execution dataset, `uninstall.sh` removed the venv, kept the state directory and
+  left the dataset intact.
+- Not proven here: the PowerShell scripts have never run on Windows (no `pwsh` on this host) and the
+  net48 add-on build is Windows-only. The bundle is Linux-verified only.
+
 ### Added — reconciliation against the broker's statement (WP-12, second half)
 
 - **`qrconnect reconcile --dataset DIR --statement CSV`** asks one question per statement row: does

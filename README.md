@@ -55,6 +55,7 @@ finds exactly those three and no others.
 | `qrconnect mcp DIR` | read-only MCP server over stdio — four tools, no path arguments, no writes |
 | `qrconnect doctor` | what this installation can and cannot do |
 | `qrconnect support-bundle --out FILE [--root DIR] [--state DIR]` | one ZIP for a bug report: doctor output, dataset/job metadata, **redacted** paths and token, no data rows |
+| `qrconnect release-bundle --out DIR [--wheel W] [--commit SHA]` | the download: wheel, per-user install/uninstall scripts, NinjaScript sources, `SHA256SUMS`, manifest — reproducible |
 
 The intended 0.1 workflow, since the add-on is not here yet:
 
