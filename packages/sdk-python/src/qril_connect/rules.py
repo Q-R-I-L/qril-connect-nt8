@@ -145,6 +145,45 @@ RULES: dict[str, Rule] = {
         "A `bid` or `ask` tick has a non-zero volume. A quote has no traded size; the value either "
         "belongs to a trade that was mislabelled or to a provider that reuses the field.",
     ),
+    "DUPLICATE_EXECUTION": Rule(
+        "DUPLICATE_EXECUTION",
+        INFO,
+        "Duplicate execution collapsed",
+        "The same `(account, execution_id)` arrived twice with identical content, so it was counted "
+        "once. Reported as an information, because a sync that re-delivers is normal and silence "
+        "about it would hide how much was collapsed.",
+    ),
+    "DUPLICATE_EXECUTION_CONFLICT": Rule(
+        "DUPLICATE_EXECUTION_CONFLICT",
+        ERROR,
+        "Two different fills under one id",
+        "The same `(account, execution_id)` arrived with different price, size or timestamp. One of the "
+        "two is wrong and the tool cannot tell which, so the first is kept, the conflict is reported "
+        "and the dataset is not `PASS`.",
+    ),
+    "MISSING_COMMISSION": Rule(
+        "MISSING_COMMISSION",
+        WARN,
+        "Commission not reported",
+        "At least one execution of this account carries no commission. Net P&L stays null for the "
+        "affected round-trips: an unknown fee is not zero, and a net number built on a guess is worse "
+        "than no number.",
+    ),
+    "INVALID_EXECUTION": Rule(
+        "INVALID_EXECUTION",
+        ERROR,
+        "Execution record unusable",
+        "A row that cannot become an execution record: missing account or id, a non-positive size or "
+        "price, an unknown side, or a timestamp that is not usable. Counted and reported, never "
+        "silently dropped.",
+    ),
+    "UNCLOSED_TRADE": Rule(
+        "UNCLOSED_TRADE",
+        INFO,
+        "Position still open at the end",
+        "The derived round-trip series ends with an open quantity. That is a fact about the requested "
+        "window, not a defect: the exit happened before it or has not happened yet.",
+    ),
 }
 
 

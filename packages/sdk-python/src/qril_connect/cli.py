@@ -21,6 +21,7 @@ from typing import Any
 from . import __version__
 from .api import serve_in_background
 from .continuous import ROLL_RULES, build_continuous
+from .executions import read_executions_csv, write_executions
 from .demo import build_demo
 from .export import ExportRequest, export_rows
 from .manifest import verify_manifest
@@ -212,6 +213,33 @@ def cmd_export(args: argparse.Namespace) -> int:
     return _status_exit(report["summary"]["status"])
 
 
+def cmd_executions(args: argparse.Namespace) -> int:
+    """Import native fills, de-duplicate them, and derive round-trips as separate files."""
+    source = pathlib.Path(args.csv)
+    rows = read_executions_csv(source, tz=args.tz)
+    report = write_executions(
+        pathlib.Path(args.out),
+        rows,
+        source_path=source,
+        tz=args.tz,
+        derive_trades=not args.no_trades,
+    )
+    summary = report["summary"]
+    print(f"dataset   {pathlib.Path(args.out).resolve()}")
+    print(f"dataset_id {report['dataset_id']}   ruleset {report['ruleset_version']}")
+    print(f"status    {summary['status']}")
+    print(
+        f"fills     {summary['executions']} written, {summary['duplicates_collapsed']} duplicates collapsed, "
+        f"{summary['conflicts']} conflicting ids, {summary['invalid_rows']} invalid"
+    )
+    print(f"accounts  {summary['accounts']}   derived round-trips {summary['trades']}")
+    if report["findings"]:
+        print("")
+        for finding in report["findings"]:
+            print(f"{finding['code']:<28} {finding['severity']:<6} {finding['detail']}")
+    return _status_exit(summary["status"])
+
+
 def cmd_continuous(args: argparse.Namespace) -> int:
     manifest = build_continuous(
         pathlib.Path(args.dataset),
@@ -336,6 +364,20 @@ def build_parser() -> argparse.ArgumentParser:
     p_ver.add_argument("--volume-tolerance", type=int, default=0)
     p_ver.add_argument("--json")
     p_ver.set_defaults(func=cmd_verify)
+
+    p_exec = sub.add_parser(
+        "executions",
+        help="import fills (CSV), de-duplicate them, derive round-trips into trades/",
+    )
+    p_exec.add_argument("--csv", required=True, help="canonical executions CSV")
+    p_exec.add_argument("--out", required=True, help="dataset directory to write")
+    p_exec.add_argument("--tz", default="America/New_York", help="zone used for day partitions")
+    p_exec.add_argument(
+        "--no-trades",
+        action="store_true",
+        help="write native fills only, without the derived round-trip series",
+    )
+    p_exec.set_defaults(func=cmd_executions)
 
     p_exp = sub.add_parser("export", help="export a canonical CSV to a partitioned dataset, with manifest")
     p_exp.add_argument("--csv", required=True)

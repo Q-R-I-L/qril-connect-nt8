@@ -6,6 +6,25 @@ entries under *Unreleased* are on `main` but not published.
 
 ## [Unreleased]
 
+### Added — execution and trade sync (WP-12)
+
+- **`qrconnect executions --csv SRC --out DIR`** imports fills, writes them natively to
+  `executions/<account>/<day>.parquet`, and derives FIFO round-trips into `trades/` — one dataset,
+  two file trees, every file marked `native` or `derived` in the manifest. The derived series never
+  touches the native records, so a disputed number walks back to its fills.
+- **De-duplication that reports itself.** An exact repeat of `(account, execution_id)` is collapsed
+  *and counted*; the same id with different price or size is a conflict — first record kept, dataset
+  `FAIL`, because one of the two is wrong and the tool cannot know which. Ids are unique per account,
+  not globally: two accounts may legitimately reuse a broker-local id.
+- **Missing fees are not zero.** `commission: null` keeps `net_pnl` null and the dataset `UNKNOWN`;
+  commission is prorated per unit across partial fills.
+- **16 tests** (`tests/test_executions.py`): partial fills become their own round-trip chunks, FIFO
+  ordering, the sign of a short, an open position reported as open, byte-identical partitions over two
+  runs, account separation, and a local timestamp without `--tz` refused.
+- Five codes registered in `rules.py` (`DUPLICATE_EXECUTION`, `DUPLICATE_EXECUTION_CONFLICT`,
+  `MISSING_COMMISSION`, `INVALID_EXECUTION`, `UNCLOSED_TRADE`), so `test_rules.py` now also scans
+  `executions.py` for emitted codes.
+
 ### Added — rule registry and a report you can hand to someone else (WP-08)
 
 - **`rules.py`: every finding code with its meaning**, and both emitters (`quality.py`, `tick.py`)

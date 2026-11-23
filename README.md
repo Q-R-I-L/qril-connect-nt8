@@ -43,6 +43,7 @@ finds exactly those three and no others.
 | `qrconnect validate DIR [--calendar FILE] [--html FILE]` | coverage matrix, gaps, duplicates, DST, OHLC and volume checks; `--html` writes one self-contained, fully escaped report page |
 | `qrconnect verify DIR --reference NT8.csv` | compare against an independent NinjaTrader export |
 | `qrconnect continuous DIR --out DIR2 --rule volume\|calendar` | derived continuous series, never back-adjusted |
+| `qrconnect executions --csv SRC --out DIR [--tz ZONE]` | import fills, collapse duplicates, write native records to `executions/` and FIFO round-trips to `trades/` (one dataset, two trees) |
 | `qrconnect manifest DIR` | recompute every SHA-256 recorded in the manifest |
 | `qrconnect serve DIR` | read-only API on loopback, **bearer token required**, `/v1/health`, `/v1/datasets`, `/v1/quality/{name}`, OpenAPI 3.1 |
 | `qrconnect mock` | the same API over synthetic data, for client development (token included) |
@@ -149,6 +150,19 @@ explicit IANA zone.
   curl -H "Authorization: Bearer $(cat ~/.local/state/qril-connect/api-token)" \
        http://127.0.0.1:8765/v1/datasets
   ```
+
+### Fills in, round-trips derived — never the other way round
+
+`qrconnect executions` writes what the broker reported (`executions/<account>/<day>.parquet`) and,
+separately, the FIFO round-trips computed from it (`trades/<account>/<day>.parquet`). The manifest
+marks each file `native` or `derived`. Nothing overwrites the fills, so a disputed trade can always
+be walked back to the executions that produced it.
+
+- An exact repeat of `(account, execution_id)` is collapsed **and counted** (`DUPLICATE_EXECUTION`).
+- The same id with different price or size is a conflict: the first record is kept, the dataset is
+  `FAIL` (`DUPLICATE_EXECUTION_CONFLICT`). One of the two is wrong and the tool cannot tell which.
+- A missing commission stays `null`, `net_pnl` stays `null` and the dataset is `UNKNOWN` — an unknown
+  fee is not zero.
 
 There is no write endpoint and no order endpoint anywhere in this package.
 
