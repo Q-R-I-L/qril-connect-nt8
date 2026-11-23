@@ -6,6 +6,20 @@ entries under *Unreleased* are on `main` but not published.
 
 ## [Unreleased]
 
+### Fixed — the lint gate is green again, and a lint verdict cannot drift (CI)
+
+- **`ruff` is pinned (`==0.17.6`) and the rule set is written down** in
+  `[tool.ruff.lint] select`. It used to run with whatever the resolver picked, and ruff's
+  default selection widened underneath the project: 38 style items appeared on `main` in files
+  nobody had touched, so the lint job could not be green and a real regression would have hidden
+  in the noise.
+- **The pylint thresholds (`PL`) are deliberately not selected** — they count statements and
+  branches, which the CLI dispatch and the calendar rules exceed by design.
+- 44 items cleaned on `integration/0.2` (import order, `collections.abc`, `dict()` literals,
+  `zip(..., strict=False)` where the lengths are equal by construction). No behaviour change:
+  339 tests green, `mypy --strict` clean, coverage 89 %.
+- `ruff check packages/sdk-python` → `All checks passed!`
+
 ### Added — roll plan before a continuous series exists (WP-13, second part)
 
 - **`qrconnect roll-plan DIR [--rule volume|calendar] [--roll-days N] [--contracts FILE] [--json F]`**

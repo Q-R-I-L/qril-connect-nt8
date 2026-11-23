@@ -26,18 +26,19 @@ import hashlib
 import itertools
 import json
 import pathlib
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
-from typing import Any, Callable, Iterable
+from typing import Any
 from zoneinfo import ZoneInfo
 
 from .io_parquet import sha256_file, write_bars_csv, write_bars_parquet
 from .manifest import build_manifest, write_manifest
 from .model import (
-    QcError,
     TOOL_VERSION,
     US_PER_SECOND,
     Bar,
     Calendar,
+    QcError,
     UsageError,
     day_in_tz,
     utc_us,
@@ -297,11 +298,15 @@ def export_rows(
                 suffix = "parquet" if fmt == "parquet" else "csv"
                 rel = partition_path(part_instrument, part_contract, day, suffix)
                 target = request.out / BARS_DIR / rel
-                if request.resume and rel in done and target.exists():
-                    if sha256_file(target) == done[rel].get("sha256"):
-                        facts = dict(done[rel], **{"skipped": True})
-                        files.append(facts)
-                        continue
+                if (
+                    request.resume
+                    and rel in done
+                    and target.exists()
+                    and sha256_file(target) == done[rel].get("sha256")
+                ):
+                    facts = dict(done[rel], skipped=True)
+                    files.append(facts)
+                    continue
                 if fmt == "parquet":
                     facts = write_bars_parquet(target, subset)
                 else:
@@ -403,10 +408,10 @@ def iso_utc(us: int) -> str:
 __all__ = [
     "CHECKPOINT_NAME",
     "COMPLETE",
-    "ExportRequest",
     "IN_PROGRESS",
-    "ManifestMissingError",
     "PARTIAL",
+    "ExportRequest",
+    "ManifestMissingError",
     "bars_from_rows",
     "export_rows",
     "iso_utc",

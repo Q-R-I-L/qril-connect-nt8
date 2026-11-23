@@ -48,7 +48,7 @@ def _is_loopback(host: str) -> bool:
     try:
         return ipaddress.ip_address(host).is_loopback
     except ValueError:
-        return host in ("localhost",)
+        return host == "localhost"
 
 
 def default_token_path() -> pathlib.Path:

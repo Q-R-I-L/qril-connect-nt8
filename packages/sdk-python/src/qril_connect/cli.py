@@ -19,9 +19,9 @@ from typing import Any
 
 from . import __version__
 from .api import serve_in_background
-from .continuous import ROLL_RULES, build_continuous, roll_plan
 from .calendars import render as render_calendar
 from .calendars import summarise as summarise_calendar
+from .continuous import ROLL_RULES, build_continuous, roll_plan
 from .demo import build_demo
 from .depth import measure as measure_depth
 from .depth import render as render_depth
@@ -40,13 +40,13 @@ from .mcp import serve_stdio
 from .model import FAIL, PASS, SCHEMA_VERSION, UNKNOWN, Calendar, UsageError
 from .qril import adopt as qril_adopt
 from .qril import prepare as qril_prepare
-from .qril import read_token_file
-from .qril import render_prepare
+from .qril import read_token_file, render_prepare
 from .qril import render_status as render_pairing
 from .qril import revoke as qril_revoke
 from .qril import status as qril_status
 from .quality import render_text, validate_dataset
-from .reconcile import reconcile, render as render_reconcile
+from .reconcile import reconcile
+from .reconcile import render as render_reconcile
 from .releasebundle import build as build_release_bundle
 from .releasebundle import render as render_release_bundle
 from .report import render_html
@@ -456,7 +456,7 @@ def cmd_executions(args: argparse.Namespace) -> int:
     )
     print(f"accounts  {summary['accounts']}   derived round-trips {summary['trades']}")
     if report["findings"]:
-        print("")
+        print()
         for finding in report["findings"]:
             print(f"{finding['code']:<28} {finding['severity']:<6} {finding['detail']}")
     return _status_exit(summary["status"])
@@ -474,21 +474,21 @@ def cmd_roll_plan(args: argparse.Namespace) -> int:
     if args.json:
         pathlib.Path(args.json).write_text(json.dumps(plan, indent=2) + "\n", encoding="utf-8")
     print(f"roll plan  {plan['dataset']}  (instrument {plan['instrument']}, rule {plan['rule']})")
-    print("")
+    print()
     print(f"{'contract':<16}{'bars':>8}{'sessions':>10}{'first day':>13}{'last day':>13}{'volume':>14}")
     for entry in plan["contracts"]:
         print(
             f"{entry['contract']:<16}{entry['bars']:>8,}{entry['sessions']:>10}"
             f"{entry['first_day']:>13}{entry['last_day']:>13}{entry['volume']:>14,}"
         )
-    print("")
+    print()
     if not plan["rolls"]:
         print("no roll: one contract covers the whole dataset")
         return EXIT_OK
     print(f"rolls ({len(plan['rolls'])})")
     for roll in plan["rolls"]:
         print(f"  {roll['day']}  {roll['from']} → {roll['to']}   {roll['reason']}")
-    print("")
+    print()
     print(plan["note"])
     return EXIT_OK
 

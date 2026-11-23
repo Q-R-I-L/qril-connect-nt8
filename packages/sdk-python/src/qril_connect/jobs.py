@@ -18,8 +18,8 @@ Five rules, each one paid for by a failure mode the product must not have:
    job record is a pointer to it. If the two disagree the job becomes `PARTIAL` and says why.
 5. **Disk space is checked as a lower bound, not as an estimate.** Free space must be at least the
    source's size before the first byte is written. The compressed output is smaller, but by how
-   much is a property of the data, not something this tool can promise — so it warns below 2×
-   instead of inventing a multiplier.
+   much is a property of the data, not something this tool can promise — so it warns below twice
+   the source size instead of inventing a multiplier.
 
 Layout of the state directory (default `~/.local/state/qril-connect/jobs`, `$QRCONNECT_JOBS`):
 

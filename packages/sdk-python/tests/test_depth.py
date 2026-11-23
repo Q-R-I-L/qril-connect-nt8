@@ -11,12 +11,11 @@ import json
 import pathlib
 
 import pytest
+from conftest import TZ, session_rows, write_source
 
 from qril_connect.cli import main
 from qril_connect.depth import measure
 from qril_connect.model import UsageError
-
-from conftest import TZ, session_rows, write_source
 
 
 def test_depth_counts_rows_days_and_span(source_csv):

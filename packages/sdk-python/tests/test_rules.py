@@ -79,4 +79,4 @@ def test_the_ruleset_version_is_declared_once():
     assert re.fullmatch(r"\d+\.\d+\.\d+", RULESET_VERSION)
     assert rules.RULESET_VERSION == RULESET_VERSION
     for rule in rules.RULES.values():
-        assert rule.since == "1.0.0" or rules.RULESET_VERSION >= rule.since
+        assert rule.since == "1.0.0" or rule.since <= rules.RULESET_VERSION

@@ -81,7 +81,7 @@ def calendar_file(tmp_path: pathlib.Path) -> pathlib.Path:
                 "timezone": TZ,
                 "segments": [
                     {"day_of_week": day, "start": "09:30", "end": "10:00", "crosses_midnight": False}
-                    for day in range(0, 5)
+                    for day in range(5)
                 ],
                 "holidays": [],
                 "source": "test fixture",
@@ -113,4 +113,4 @@ def partition_days(dataset: pathlib.Path) -> list[str]:
     return sorted(p.stem for p in (dataset / "bars").rglob("*.parquet"))
 
 
-__all__ = ["TZ", "day_in_tz", "US_PER_MINUTE", "exported", "partition_days", "session_rows", "write_source"]
+__all__ = ["TZ", "US_PER_MINUTE", "day_in_tz", "exported", "partition_days", "session_rows", "write_source"]

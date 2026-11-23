@@ -78,7 +78,7 @@ class _Row:
 
 def _fold(name: str) -> str:
     """Header text without the punctuation brokers disagree about: `Fill Price` == `fill_price`."""
-    return "".join(character for character in name.strip().casefold() if character.isalnum() or character in "/")
+    return "".join(character for character in name.strip().casefold() if character.isalnum() or character == "/")
 
 
 _FOLDED_ALIASES = {
@@ -254,7 +254,7 @@ def _index(rows: list[_Row], key: tuple[str, ...], side: str) -> tuple[dict[tupl
             duplicates.append(
                 Difference(
                     kind="duplicate_in_statement",
-                    key=dict(zip(key, composite)),
+                    key=dict(zip(key, composite, strict=False)),
                     field=None,
                     dataset_value=None,
                     statement_value=row.origin,
@@ -292,7 +292,7 @@ def compare(
 
     for composite, statement_row in sorted(statement_index.items()):
         dataset_row = dataset_index.get(composite)
-        key_dict = dict(zip(key, composite))
+        key_dict = dict(zip(key, composite, strict=False))
         if dataset_row is None:
             differences.append(
                 Difference(
@@ -356,7 +356,7 @@ def compare(
         differences.append(
             Difference(
                 kind="missing_in_statement" if not complete_statement else "missing_in_statement_strict",
-                key=dict(zip(key, composite)),
+                key=dict(zip(key, composite, strict=False)),
                 field=None,
                 dataset_value=dataset_row.origin,
                 statement_value=None,

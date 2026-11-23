@@ -79,7 +79,7 @@ def test_validate_writes_json_and_html(tmp_path, capsys):
 
 
 def test_export_then_manifest_then_verify(tmp_path, capsys, source_csv, calendar_file):
-    source, rows = source_csv
+    source, _rows = source_csv
     out = tmp_path / "ds"
     assert (
         run(
@@ -108,7 +108,7 @@ def test_manifest_fails_after_tampering(tmp_path, source_csv):
     source, _rows = source_csv
     out = tmp_path / "ds"
     run("export", "--csv", str(source), "--out", str(out), "--tz", "America/New_York")
-    target = sorted((out / "bars").rglob("*.parquet"))[0]
+    target = min((out / "bars").rglob("*.parquet"))
     target.write_bytes(target.read_bytes() + b"\x00")
     assert run("manifest", str(out)) == 2
 

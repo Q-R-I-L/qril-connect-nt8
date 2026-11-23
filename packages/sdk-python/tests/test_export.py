@@ -183,9 +183,7 @@ def test_an_empty_generator_is_a_usage_error(tmp_path, source_csv):
 
 def test_mixed_instruments_are_refused(tmp_path, source_csv):
     source, rows = source_csv
-    mixed = list(rows) + [
-        dict(rows[0], instrument="MES", contract="MES 12-26")
-    ]
+    mixed = [*list(rows), dict(rows[0], instrument="MES", contract="MES 12-26")]
     from qril_connect.model import UsageError
 
     with pytest.raises(UsageError):

@@ -10,8 +10,9 @@ in futures history, and this package refuses to reproduce it.
 from __future__ import annotations
 
 import datetime as dt
+from collections.abc import Iterator
 from dataclasses import dataclass, field
-from typing import Any, Iterator
+from typing import Any
 from zoneinfo import ZoneInfo
 
 SCHEMA_VERSION = "1.0.0"
@@ -63,7 +64,7 @@ def utc_us(moment: dt.datetime) -> int:
     """Convert an aware datetime to UTC microseconds."""
     if moment.tzinfo is None:
         raise UsageError("refusing to convert a naive datetime: attach a timezone first")
-    return int(round(moment.astimezone(dt.timezone.utc).timestamp() * US_PER_SECOND))
+    return round(moment.astimezone(dt.timezone.utc).timestamp() * US_PER_SECOND)
 
 
 def from_utc_us(us: int) -> dt.datetime:
@@ -188,7 +189,7 @@ class Calendar:
     source: str | None = None
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> "Calendar":
+    def from_dict(cls, data: dict[str, Any]) -> Calendar:
         segments = [
             SessionSegment(
                 day_of_week=int(s["day_of_week"]),
@@ -304,8 +305,7 @@ class Calendar:
             if closing is not None and closing.halt_at and closing.kind != "closed":
                 hh, mm = (int(part) for part in closing.halt_at.split(":"))
                 halted = dt.datetime.combine(end_day, dt.time(hh, mm), tzinfo=zone)
-                if halted < end:
-                    end = halted
+                end = min(end, halted)
             sessions.append((utc_us(start), utc_us(end)))
         return sorted(sessions)
 
@@ -331,9 +331,8 @@ class Calendar:
         best: tuple[dt.date, int, int] | None = None
         for candidate in (local_day - dt.timedelta(days=1), local_day, local_day + dt.timedelta(days=1)):
             for start, end in self.sessions_for(candidate):
-                if start <= stamp_us <= end:
-                    if best is None or start < best[1]:
-                        best = (candidate, start, end)
+                if start <= stamp_us <= end and (best is None or start < best[1]):
+                    best = (candidate, start, end)
         return best
 
     def expected_days(self, first: dt.date, last: dt.date) -> Iterator[dt.date]:

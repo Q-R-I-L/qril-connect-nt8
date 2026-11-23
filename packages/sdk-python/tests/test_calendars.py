@@ -11,8 +11,6 @@ import datetime as dt
 import json
 import pathlib
 
-import pytest
-
 from qril_connect.calendars import render, summarise
 from qril_connect.export import ExportRequest, export_rows
 from qril_connect.model import Calendar, Holiday, SessionSegment, from_utc_us
@@ -87,7 +85,7 @@ def test_the_eth_session_is_identified_by_the_day_it_opens():
 def test_a_halt_truncates_the_session_that_opened_the_day_before():
     calendar = load(ETH)
     # Memorial Day 2026: the Sunday session stops at 12:00 CT on Monday.
-    sunday = [s for s in calendar.sessions_for(dt.date(2026, 5, 24))]
+    sunday = list(calendar.sessions_for(dt.date(2026, 5, 24)))
     assert len(sunday) == 1
     start, end = sunday[0]
     assert local(start) == "2026-05-24 17:00"
@@ -197,7 +195,7 @@ def test_a_half_day_validates_against_its_shortened_session(tmp_path):
     export_rows(iter(rows), ExportRequest(source=source, out=out, tz=CT))
 
     report = validate_dataset(out, calendar=calendar, tz=CT)
-    cell = [c for c in report["cells"] if c["expected"] == "required"][0]
+    cell = next(c for c in report["cells"] if c["expected"] == "required")
     assert cell["day"] == "2026-11-27"
     assert cell["status"] == "PASS"
     assert cell["rows"] == 225

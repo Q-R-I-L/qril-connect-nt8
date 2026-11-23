@@ -26,25 +26,26 @@ import itertools
 import json
 import pathlib
 from collections import defaultdict
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
-from typing import Any, Callable, Iterable
+from typing import Any
 
 import pyarrow as pa
 import pyarrow.parquet as pq
 
+from . import rules
 from .export import (
     BARS_DIR,
-    COMPLETE,
     CHECKPOINT_NAME,
+    COMPLETE,
+    IN_PROGRESS,
     MANIFEST_NAME,
     PARTIAL,
-    IN_PROGRESS,
     parse_local_time,
     require_manifest,
 )
 from .io_parquet import sha256_file
 from .manifest import build_manifest, write_manifest
-from . import rules
 from .model import (
     ERROR,
     FAIL,
@@ -99,14 +100,14 @@ TICK_ARROW_SCHEMA = pa.schema(
     },
 )
 
-WRITE_OPTIONS = dict(
-    compression="zstd",
-    version="2.6",
-    write_statistics=False,
-    data_page_version="2.0",
-    use_dictionary=True,
-    row_group_size=1_000_000,
-)
+WRITE_OPTIONS = {
+    "compression": "zstd",
+    "version": "2.6",
+    "write_statistics": False,
+    "data_page_version": "2.0",
+    "use_dictionary": True,
+    "row_group_size": 1_000_000,
+}
 
 
 @dataclass

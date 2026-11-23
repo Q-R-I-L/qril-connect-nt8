@@ -53,7 +53,7 @@ def test_manifest_verifies_and_detects_tampering(tmp_path):
     dataset = paths["with_calendar"]
     assert verify_manifest(dataset) == []
 
-    target = sorted((dataset / "bars").glob("*.parquet"))[0]
+    target = min((dataset / "bars").glob("*.parquet"))
     original = target.read_bytes()
     target.write_bytes(original[:-8] + b"tampered")
     problems = verify_manifest(dataset)

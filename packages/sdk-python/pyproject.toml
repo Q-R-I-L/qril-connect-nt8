@@ -26,7 +26,7 @@ classifiers = [
 dependencies = ["pyarrow>=14"]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "pytest-cov>=5", "ruff>=0.6", "mypy>=1.10", "jsonschema>=4.18"]
+dev = ["pytest>=8", "pytest-cov>=5", "ruff==0.17.6", "mypy>=1.10", "jsonschema>=4.18"]
 
 [project.scripts]
 qrconnect = "qril_connect.cli:main"
@@ -64,6 +64,30 @@ exclude_lines = [
 [tool.ruff]
 line-length = 100
 target-version = "py310"
+
+# The rule set is explicit on purpose. `ruff` used to run with its defaults, and a
+# newer ruff release silently widened those defaults until CI was red on code nobody
+# had touched. A pinned version plus a written-down selection means a lint verdict
+# changes when this file changes, not when a dependency resolves differently.
+[tool.ruff.lint]
+select = [
+  "E4",   # imports (duplicate module name)
+  "E7",   # statements (comparison mistakes)
+  "E9",   # runtime errors (syntax, IO)
+  "F",    # pyflakes: unused imports and names
+  "I",    # import order
+  "UP",   # pyupgrade
+  "B",    # bugbear
+  "SIM",  # simplifications
+  "RUF",  # ruff-specific
+  "C4",   # comprehensions
+  "PIE",  # misc lints
+  "FURB", # refurb-ported lints
+]
+# Deliberately not selected: the `PL` (pylint) codes. They measure function length
+# and branch counts, which this codebase exceeds on purpose in the CLI dispatch and
+# the calendar rules; a threshold that has to be raised for every function teaches
+# nothing.
 
 [tool.mypy]
 python_version = "3.10"
