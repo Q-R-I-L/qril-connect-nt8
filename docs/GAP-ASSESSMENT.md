@@ -1,0 +1,244 @@
+# OpenBridge / QRIL Connect — Readiness & Gap Assessment
+
+**Plan reference:** QRIL-OB-EMP-001 v1.0, §23 (the mandatory first work package)
+**Assessment date:** 2026-11-23 · **Product name:** QRIL Connect · **Repository:** `Q-R-I-L/qril-connect-nt8` (private)
+**Assessed by:** measured against the working tree, not against the plan's intentions.
+
+Every claim below is either a file, a command output or a test name. Where something is unknown it
+says `UNKNOWN` — the same rule this product applies to market data.
+
+---
+
+## 1. Inventory of the existing NT8 add-on
+
+Measured on the working tree (`apps/`, `packages/`, `tests/selftest`):
+
+| Component | Files | Lines | State |
+|---|---:|---:|---|
+| `packages/core` (`QrilConnector.Core`) | 6 | 3,703 | builds `netstandard2.0` on Linux, self-tested |
+| `apps/nt8-addon` (`QrilConnector.Nt8`) | 2 | 2,617 | `net48`; builds only on a licensed Windows host |
+| `tests/selftest` | 2 | 1,012 | **132 checks, all green** (Linux, .NET 8) |
+| `packages/sdk-python` | 14 | 3,852 | 86 pytest checks green; coverage gate ≥ 85 % in CI |
+| `packages/data-contracts` | 8 | — | 7 versioned JSON schemas + `SCHEMA.md` |
+
+Functional inventory of the C# side (what the code actually does today):
+
+- Protocol v1 over WebSocket with envelope rules, decimal strings, sequence numbers, ack handling.
+- Frame spool (disk buffering) with overflow policy, restart survival, precedence rules.
+- Tick ingestion with out-of-order tolerance, bid/ask/last classification, no invented bars.
+- Bar aggregation with configurable buckets, documented non-guaranteed ordering.
+- Instrument and account publishing with throttling; account state-change publish (WP-02b).
+- Counter/diagnostic block with a frame-size cap (WP-02b).
+- Order submission path: single OCO bracket, `client_order_id`, fail-closed grant, `OrderGuard`
+  (risk limits, account allowlist, kill switch, idempotency, bracket side check, audit trail).
+- **No** history request path (`BarsRequest`/`Bars` export) exists in the extracted code.
+- **No** execution/trade export path exists; `Account.Executions` is read via reflection only.
+
+## 2. Reusability of what exists
+
+| Component | Reuse for the product | Reasoning |
+|---|---|---|
+| `Protocol` / `Frame` / decimal encoding | **as is** | independent of QRIL; frame cap now enforced and tested |
+| `FrameSpool` | **as is** | a disk buffer is exactly what a resumable export needs |
+| `BarAggregator` | **as is** | no invented bars; ordering caveat documented |
+| `Integritaet` | **as is** | counters become the agent's diagnostic surface |
+| `Nt8HostAdapter` | **with rework** | hosts QRIL-specific wiring, `C:\qril\…` paths, German comments; the history path is missing entirely |
+| `ConnectorClient` | **partly** | WebSocket client for the QRIL server; the product needs a **named pipe** to a local agent instead |
+| `OrderGuard` | **as is, on a branch** | closes S1–S6; useless until a policy source exists |
+| NT8 add-on bootstrap (`AddOn.cs`) | **with rework** | 1,000-line config/menu/file handling tied to `C:\qril\connector.json` |
+| Python core + schemas + tests | **as is** | this already is the 0.1 product |
+
+Judgement: the reusable part is the **protocol discipline and the write-side quality**, not the
+architecture. The product's architecture (named pipe, local agent, no server) does not exist in the
+extracted code — it is a port, not a refactor.
+
+## 3. Masterplan conformance (modules OB-01 … OB-11)
+
+`done` = shipped and tested · `partial` = part of it exists · `none` = no code · `out` = deliberately
+out of scope
+
+| Module | State | What exists | What is missing |
+|---|---|---|---|
+| OB-01 Connection Center | **none** | — | no GUI, no NT8 version detection, no pairing UI |
+| OB-02 Historical Data Studio | **partial** | CSV → partitioned Parquet/CSV, manifest with SHA-256, checkpoint/resume, abort, tick/minute/day kinds, deterministic output | **the NT8 side**: no history request, no in-app export, no batch/scheduled jobs, no GUI |
+| OB-03 Data Integrity Laboratory | **partial (strong)** | coverage matrix, gap classification vs. session calendar, duplicates, DST shifts, OHLC/volume checks, `PASS`/`FAIL`/`UNKNOWN` with evidence, reference comparison command | HTML report, versioned rule registry, integrity of a *second* ingest path |
+| OB-04 Contract & Rollover Studio | **partial** | delivery month parsing, `continuous` with volume/calendar roll, forward-only, never back-adjusted, source untouched (tested) | trading-hours templates, roll decision report, GUI |
+| OB-05 Trade & Execution Sync | **none** | schemas missing | whole feature |
+| OB-06 Quote Monitor | **none** | snapshot publishing exists inside the connector | product surface, freshness display, staleness marking |
+| OB-07 Order & Execution Gateway | **partial, unshipped** | bracket submission + `OrderGuard` (S1–S6 closed), fail-closed default | policy source, cancel/modify under the guard, SIM matrix run, reconciliation, no build exposes it |
+| OB-08 Local API Gateway | **partial** | loopback-only read API: `/v1/health`, `/v1/datasets`, `/v1/quality/{name}`, OpenAPI 3.1, mock server | **no token/pairing**, no manifest/ticks endpoints, no jobs API, no event stream |
+| OB-09 Developer SDK | **partial** | Python SDK + `qrconnect` CLI (11 commands), OpenAPI, demo datasets, MCP server (4 tools), `llms.txt`, 3 skills | published package, TypeScript SDK, importer examples |
+| OB-10 Diagnostics & Support Center | **partial** | `qrconnect doctor`, exit codes as an interface, `KNOWN_LIMITATIONS.md` | support bundles with redaction, log viewer, resource usage, config validation |
+| OB-11 Optional QRIL Integration | **none** | — | whole feature, and it must stay off by default |
+
+Sections §6 (chart terminal hand-over), §7 (SI-LE registration), §10 (UI), §11 (installer), §13
+(website), §14 (growth) have **no** implementation. §12 (repository standard) is largely met:
+LICENSE/NOTICE/PROVENANCE/THIRD_PARTY_NOTICES/SUPPORT/ROADMAP/ARCHITECTURE/COMPATIBILITY/
+KNOWN_LIMITATIONS/TRADEMARKS, issue and PR templates, CI with `mypy --strict`, coverage gate,
+determinism job, SBOM, gitleaks, tree hygiene.
+
+## 4. Architecture: what is decided, what is open
+
+Decided and recorded (`ARCHITECTURE.md`): add-on does not export, agent is the Python package (one
+implementation, one verdict), transport is a named pipe (no port), API is loopback with a token,
+order path is gated and SIM-only.
+
+Open, and blocking before WP-04 starts coding:
+
+| # | Open decision | Why it blocks | Owner |
+|---|---|---|---|
+| A1 | Pipe protocol framing for history blocks (`hist.request` / `hist.block` / `hist.done`) vs. reusing `Frame` | defines both sides' contract; changes later break the SDK | Technical Lead |
+| A2 | Where the job state lives (`%LOCALAPPDATA%\QRIL Connect\jobs`) and its schema | resume, abort and installer all depend on it | Backend |
+| A3 | Token/pairing mechanism for the local API | OB-08 gate; "loopback only" is not authentication | Security |
+| A4 | Whether the agent ships as a bundled executable (PyInstaller/Nuitka) and how it is signed | installer size, AV false positives, upgrade path | Full-Stack |
+| A5 | NT8 history depth semantics (`BarsRequest` returns what the platform has, not what was asked) | the honest coverage claim depends on it | Technical Lead |
+
+## 5. Licence and rights
+
+| Item | Finding | Status |
+|---|---|---|
+| Foreign code | 0 shared 5-line sequences against `hunter547/ninjatrader-bridge`; 22 identical single lines are mandatory NT8 signatures | **cleared** |
+| NT8 assemblies | referenced at compile time only, `Private=false`, never redistributed | **cleared** |
+| Dependencies | `System.Text.Json` 8.0.5 (MIT), reference assemblies (MIT), `pyarrow` (Apache-2.0) | **cleared**, in `THIRD_PARTY_NOTICES.md` |
+| Project licence | Apache-2.0, `LICENSE` + `NOTICE` in tree | **cleared** |
+| Market data | the tool exports data the user already licensed from their provider; redistribution is not permitted and not offered | **documented**, needs a plain sentence in the README and on the website |
+| `.ncd` format | unofficial; a reader would depend on an unspecified layout and on unclear data rights | **UNKNOWN**, deliberately not planned |
+| Trademarks | NinjaTrader, CME marks | `TRADEMARKS.md` present; website wording still to be checked |
+
+## 6. Historical export paths — assessment
+
+| Path | Availability | Verdict |
+|---|---|---|
+| NT8 Historical Data Manager → CSV → `qrconnect export` | **works today**, tested | only path in 0.1; requires a manual step by the user |
+| Add-on `BarsRequest` → pipe → agent | **does not exist** | the actual product claim; WP-04 + WP-05 |
+| Direct `.ncd` read | not implemented, format unspecified | not planned until the licensing question is answered in writing |
+| NT8 "Export" of tick data to CSV | works, but per-period and manual | usable for 0.1, painful for years × symbols |
+
+Consequence for the release gate: **reference parity cannot close in 0.1.** `qrconnect verify`
+compares a dataset with a second, independent export; with one ingest path the comparison agrees
+with itself. Measured on the reference host on 06.11.2026: 8,339 minute `.ncd` files (60 MB), 2,142
+tick files (492 MB), 148 day files, and **no CSV export at all** — so even the self-comparison has no
+input. The gate needs WP-04 (add-on) or an NCD reader.
+
+## 7. Security assessment of the existing order path
+
+| # | Finding | Severity | Status |
+|---|---|---|---|
+| S1 | no local risk limits | P0 | **closed** — `OrderGuard` (qty, notional, rate) |
+| S2 | no account allowlist; any account in the frame was served | P0 | **closed** — explicit list, empty = none, `SimOnly` |
+| S3 | no local kill switch | P0 | **closed** — `Halt`/`Resume`, checked first |
+| S4 | no local idempotency | P0 | **closed** — ledger + `Account.Orders` reconciliation |
+| S5 | bracket prices not side-checked | P1 | **closed** |
+| S6 | no audit trail | P1 | **closed** — capped decision log |
+| S7 | no dry run | P1 | **open** |
+| S8 | no local flatten | P1 | **open** |
+| S9 | add-on sets `ConnectOnStartup=true` | P2 | **open**, must become opt-in |
+
+Still open beyond the list: policy source (file/API/UI), cancel and modify under the guard,
+end-to-end SIM matrix, reconciliation after an unclear submission status, and the fact that
+**no released build exposes the order path at all** — which is the current, correct state.
+
+Additional finding from this assessment, not in the WP-02 list:
+
+| # | Finding | Severity |
+|---|---|---|
+| S10 | the local API has **no token and no pairing**; it relies on loopback binding alone (enforced in code and tested) | P1 — blocks the OB-08 gate in a multi-user or proxied environment |
+
+## 8. Data contracts for QRIL and SI-LE
+
+Present (7): `instrument`, `contract`, `session`, `bar`, `tick`, `quality_report`, `export_manifest`.
+Missing for the plan (6): `execution`, `order`, `position`, `account_snapshot`, `export_job`,
+`dataset_manifest` (the last overlaps `export_manifest`, needs a decision not a duplicate).
+
+What SI-LE needs and does not have yet: a **dataset registration record** (id, schema version,
+provenance, validation state, rule version, approval status) and a stated rule that an imported
+dataset never inherits "validated" from the act of import. Both are cheap to specify (WP-03) and
+expensive to retrofit.
+
+## 9. Feature prioritisation
+
+**P0 — release blockers for 0.1 (no public release without them)**
+1. NT8 history bridge (WP-04) — otherwise the product is a CSV converter
+2. Agent job engine with checkpoint/resume/abort (WP-05)
+3. One Windows acceptance run: install, export, interrupt, resume, verify (WP-09, WP-11)
+4. API token/pairing (WP-07)
+5. Reference-parity statement made honest in README/website (already honest in `KNOWN_LIMITATIONS.md`)
+
+**P1 — 0.2, the differentiator**
+6. Execution/trade sync (WP-12), six missing schemas (WP-03)
+7. Rollover studio + trading-hours templates (WP-13)
+8. Control centre UI (WP-14) — largest single item
+9. Diagnostics and support bundles (WP-09)
+
+**P2 — 0.3+ and only with a separate gate**
+10. SIM order gateway matrix (WP-15)
+11. QRIL pairing and DataVault import (WP-16)
+12. Website, launch artefacts, growth (WP-17/18)
+
+## 10. Work packages, dependencies, acceptance
+
+Each package: goal → dependencies → components → tests → acceptance. Roles: TL (NT8), BE (backend/
+data), FS (full-stack), QA (quality/security), PD (product/docs).
+
+| WP | Goal | Depends on | Components | Acceptance (evidence) | Role |
+|---|---|---|---|---|---|
+| **00** | depth per instrument shown before export | — | agent | a command prints available depth per contract from a real host | BE |
+| **02b** | re-sync NT8 fixes made after extraction | 02 | add-on, core | self-test 132/132 + net48 build on host — **done on Linux, host build open** | TL |
+| **03** | six missing schemas + generated types + negative tests | — | data-contracts | a test per schema that rejects a malformed record; JS/TS types generated, not typed by hand | BE |
+| **04** | NT8 history bridge: job request over pipe, block delivery | 03, A1, A5 | add-on, core | an export of one contract-day from a live NT8, byte-identical over two runs | TL |
+| **05** | agent job engine: queue, checkpoint, resume, abort, disk check | 04, A2 | agent | kill -9 mid-export → resume completes, manifest says `PARTIAL` until it does | BE |
+| **07** | API v1 + token/pairing, jobs and manifest endpoints | 05, A3 | agent | a request without a token is 401; a non-loopback bind is refused (both tested) | BE/QA |
+| **08** | HTML quality report + versioned rule registry | 03 | agent | a report renders from the demo dataset and names every rule version | BE |
+| **09** | installer, NinjaScript archive, uninstall, diagnostics bundle | 05, A4 | FS | fresh Windows VM: install → export → uninstall leaves no residue | FS |
+| **10** | Python SDK published, CLI parity | 07 | sdk | `pip install qril-connect` from a clean venv, quickstart under 10 minutes | BE |
+| **11** | Windows acceptance (net48 build, reconnect, ≤10 min export) | 04, 09 | all | a dated transcript per §17.3 critical case | QA |
+| **12** | execution/trade sync as standalone export, de-duplicated | 03 | add-on, agent | partial fills and a cancelled-after-fill order reconcile to one round-trip | TL/BE |
+| **13** | contract/rollover studio + trading-hours templates | 03 | agent | CME holiday and half-day calendars handled; roll decisions recorded | BE |
+| **14** | control centre UI, 12 areas, dark/light | 07 | FS | screenshots per area; no area shows a value the API cannot prove | FS |
+| **15** | SIM order gateway: matrix, cancel/modify, reconciliation | 12, security review | add-on, agent | the §17.3 order matrix passes on the host; kill switch demonstrated | TL/QA |
+| **16** | QRIL pairing: explicit, revocable, off by default | 07, 15 | agent, QRIL | a fresh install makes zero network calls; pairing is a deliberate act, revocable | BE |
+| **17** | website, docs, launch artefacts, checksums | 09, 10 | PD | every claim on the site has a test or a measured run behind it | PD |
+| **18** | growth: releases, discussions, SEO, benchmarks | 17 | PD | monthly release cadence, published benchmark, no fabricated numbers | PD |
+
+## 11. Effort estimate
+
+Assumption, stated because every estimate needs one: **one experienced developer at 4 productive
+days per week**, working alone, on this machine plus a licensed Windows host. Ranges, not dates.
+
+| Block | Person-days |
+|---|---|
+| 0.1 completion (WP-00, 03, 04, 05, 07, 09, 11) | 34 – 48 |
+| 0.2 (WP-08, 12, 13, 10) | 24 – 36 |
+| 0.3 (WP-14 UI, 15 gateway) | 38 – 58 |
+| 1.0 hardening + launch (WP-16, 17) | 20 – 30 |
+| **Total to a defensible public 1.0** | **116 – 172** |
+| Growth (WP-18) | continuous |
+
+Local agent, installer and the net48 verification dominate the 0.1 share; they are also the parts
+that cannot be tested on this Linux host, which is why the estimate carries a wide band.
+
+## 12. Publication gates (no release before all of these)
+
+1. Security and licence review closed (§5, §7 — S7–S10 included).
+2. Standalone installation and clean uninstall on a fresh Windows VM.
+3. A working historical export from NT8 **without** a manual CSV step.
+4. Reference parity documented: either two independent ingest paths agree, or the README states in
+   one sentence that 0.1 has one path and what that means.
+5. Trade sync at least as a standalone export.
+6. API documentation a stranger can follow without reading the source.
+7. Verified release artefacts: tag, SHA-256 sums, changelog, compatibility matrix.
+8. Website live, GitHub documentation complete, `KNOWN_LIMITATIONS.md` current.
+9. Every claim on the website traceable to a test or a measured run.
+10. No telemetry, no network call on by default (verified with a network monitor, not by reading code).
+
+---
+
+## Status summary in one table
+
+| Level | Statement |
+|---|---|
+| What is genuinely done | Python data core (86 tests), C# core + guards (132 self-test checks), governance, provenance/licence audit, two NT8 fixes re-synced |
+| What is one step away | 0.1 as a *CSV-front-ended* export with an auditable quality report |
+| What makes it a product rather than a converter | the NT8 history bridge (WP-04/05) and the installer (WP-09) |
+| What makes it competitive | the integrity laboratory (partly done), execution sync, the UI |
+| What must not be claimed | reference parity, "live", completeness, "supported NT8 version" |

@@ -6,11 +6,17 @@ is not. Items move up only when a gate below them is closed.
 
 Legend: `[ ]` planned · `[~]` in progress · `[x]` done · `[—]` not planned
 
+Ordering, dependencies and effort come from `docs/GAP-ASSESSMENT.md` (the master plan's §23
+deliverable): what exists, what is missing, what blocks a release and in which order.
+
 ## Now — foundation
 
 - [x] Repository, licence, provenance, contribution and security rules (WP-01)
 - [x] Extraction of the existing Core / add-on / self-test, with provenance and
       security audit (WP-02) — on the `wp/wp-02-extraction` branch, awaiting approval
+- [x] Re-sync of the NT8 fixes made after the extraction: account state change as a publish
+      trigger, cap on the per-instrument counter block (WP-02b) — `wp/wp-02b-nt8-resync`,
+      core self-test 132/132 green, `net48` build on the host still open
 - [x] Canonical data contracts v1: seven schemas plus the rules a schema cannot express
       (`packages/data-contracts/`). Generated types and the remaining six schemas
       (execution, order, position, account, job, dataset) are tracked under WP-03.

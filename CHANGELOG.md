@@ -6,6 +6,22 @@ entries under *Unreleased* are on `main` but not published.
 
 ## [Unreleased]
 
+### Added — readiness assessment and NT8 re-sync
+
+- `docs/GAP-ASSESSMENT.md`: the master plan's §23 deliverable — inventory, reusability,
+  module-by-module conformance (OB-01 … OB-11), licence and rights status, assessment of every
+  historical export path, security status of the order path, contract gaps, prioritisation,
+  work packages with dependencies and acceptance, effort bands and the publication gates.
+- **NT8 fixes made after the extraction are back in the tree** (WP-02b,
+  `docs/audit/WP-02b-NT8-RESYNC.md`): a connection-state change now publishes the account snapshot
+  immediately (the panel stayed empty after pairing/reconnect), and the per-instrument counter block
+  is capped at 200 rows sorted by activity — 1,605 instruments were 287,525 B, over
+  `Protocol.MaxFrameBytes`, so every session setup threw and the device looped on reconnect every
+  2.5 s. Self-test 127 → 132 checks; one of the new checks proves the pre-fix row shape still
+  throws, so the cap is asserted against the cause and not against a symptom.
+- Assessment finding **S10**: the local API has no token and no pairing; it relies on loopback
+  binding alone. Recorded as a blocker for the API gate, not fixed here.
+
 ### Added — 0.1 completion (data core, still no add-on)
 
 - **Partitioned export.** `qrconnect export` now writes `bars/<instrument>/<contract>/<YYYYMMDD>.parquet`
