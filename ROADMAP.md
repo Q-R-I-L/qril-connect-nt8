@@ -20,7 +20,10 @@ deliverable): what exists, what is missing, what blocks a release and in which o
 - [x] Canonical data contracts: thirteen schemas plus the rules a schema cannot express
       (`packages/data-contracts/`), with 48 negative tests (WP-03). Generated language types are
       still open — a consumer hand-writes the mapping today.
-- [ ] Data source depth measured per instrument and shown before any export (WP-00)
+- [x] Data source depth measured per instrument and shown before any export (WP-00):
+      `qrconnect depth --csv … --tz …` prints rows, days with data, first/last day and
+      rows/day per contract, and states `completeness UNKNOWN` unless `validate` judges it.
+      Measured on a synthetic 40-session source; the real-host run is still to be recorded.
 
 ## Release 0.1 — "Export that tells you the truth"
 

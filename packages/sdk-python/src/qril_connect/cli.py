@@ -21,6 +21,9 @@ from . import __version__
 from .api import serve_in_background
 from .continuous import ROLL_RULES, build_continuous
 from .demo import build_demo
+from .depth import measure as measure_depth
+from .depth import render as render_depth
+from .diagnostics import build_bundle, doctor_lines
 from .executions import read_executions_csv, write_executions
 from .export import ExportRequest, export_rows
 from .jobs import (
@@ -56,28 +59,34 @@ def cmd_version(_: argparse.Namespace) -> int:
 
 def cmd_doctor(args: argparse.Namespace) -> int:
     """Print what this installation can and cannot do. Evidence, not marketing."""
-    import importlib.util
-    import platform
-
-    checks: list[tuple[str, bool, str]] = []
-    checks.append(("python >= 3.10", sys.version_info >= (3, 10), platform.python_version()))
-    checks.append(
-        (
-            "pyarrow",
-            importlib.util.find_spec("pyarrow") is not None,
-            getattr(__import__("pyarrow"), "__version__", "missing"),
-        )
-    )
-    checks.append(("zoneinfo", importlib.util.find_spec("zoneinfo") is not None, "stdlib"))
     root = pathlib.Path(args.root) if args.root else None
-    if root is not None:
-        checks.append(("dataset root exists", root.is_dir(), str(root)))
-    print(f"qril-connect {__version__}  schema {SCHEMA_VERSION}")
-    for name, ok, detail in checks:
-        print(f"  [{'ok' if ok else 'MISSING'}] {name:<20} {detail}")
-    print("\nnot available in this release: NT8 add-on, .ncd reader, order submission,")
-    print("exact-tick live streaming, GUI. See KNOWN_LIMITATIONS.md.")
-    return EXIT_OK if all(ok for _, ok, _ in checks) else EXIT_USAGE
+    lines = doctor_lines(root)
+    for line in lines:
+        print(line)
+    healthy = "MISSING" not in "\n".join(lines)
+    return EXIT_OK if healthy else EXIT_USAGE
+
+
+def cmd_support_bundle(args: argparse.Namespace) -> int:
+    """A redacted ZIP to attach to a bug report: metadata, no data, no credentials."""
+    summary = build_bundle(
+        pathlib.Path(args.out),
+        dataset_root=pathlib.Path(args.root) if args.root else None,
+        state_dir=pathlib.Path(args.state) if getattr(args, "state", None) else None,
+        token_file=pathlib.Path(args.token_file) if args.token_file else None,
+    )
+    print(f"bundle    {summary['path']}  ({summary['bytes']:,} bytes)")
+    print(f"members   {', '.join(summary['members'])}")
+    print(f"content   {summary['datasets']} dataset(s), {summary['jobs']} job(s) — metadata only")
+    counts = summary["redactions"]
+    print(
+        "redacted  "
+        f"{counts['token']} token occurrence(s), {counts['home']} home path(s), "
+        f"{counts['root']} root path(s), {counts['profile']} Windows profile(s)"
+    )
+    if not summary["secrets_present"]:
+        print("          no API token found on this machine; nothing to redact in that class")
+    return EXIT_OK
 
 
 def cmd_demo(args: argparse.Namespace) -> int:
@@ -118,6 +127,20 @@ def cmd_validate(args: argparse.Namespace) -> int:
     if args.json and not args.quiet:
         print(f"\nreport: {args.json}")
     return _status_exit(report["summary"]["status"])
+
+
+def cmd_depth(args: argparse.Namespace) -> int:
+    """Measure what the source holds before an export is started. Never estimates."""
+    source = pathlib.Path(args.csv)
+    if not source.exists():
+        raise UsageError(f"source does not exist: {source}")
+    depth = measure_depth(iter_csv(source), tz=args.tz, start=args.start, end=args.end)
+    if args.json:
+        pathlib.Path(args.json).write_text(json.dumps(depth, indent=2) + "\n", encoding="utf-8")
+    print(render_depth(depth, source=source))
+    if args.json:
+        print(f"\nreport: {args.json}")
+    return EXIT_OK
 
 
 def cmd_verify(args: argparse.Namespace) -> int:
@@ -501,6 +524,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_val.add_argument("--quiet", action="store_true")
     p_val.set_defaults(func=cmd_validate)
 
+    p_depth = sub.add_parser("depth", help="measure what a source holds, per contract, before any export")
+    p_depth.add_argument("--csv", required=True, help="source CSV (NinjaTrader export)")
+    p_depth.add_argument("--tz", default=None, help="IANA zone of the rows and of day boundaries")
+    p_depth.add_argument("--start", help="measure only from this local date (YYYY-MM-DD)")
+    p_depth.add_argument("--end", help="measure only up to this local date (YYYY-MM-DD)")
+    p_depth.add_argument("--json", help="also write the measurement here")
+    p_depth.set_defaults(func=cmd_depth)
+
     p_ver = sub.add_parser("verify", help="compare a dataset with an independent reference export")
     p_ver.add_argument("dataset")
     p_ver.add_argument("--reference", required=True, help="NinjaTrader export CSV of the same period")
@@ -573,6 +604,16 @@ def build_parser() -> argparse.ArgumentParser:
     p_mcp = sub.add_parser("mcp", help="read-only MCP server over stdio (for agents)")
     p_mcp.add_argument("root", help="directory containing datasets")
     p_mcp.set_defaults(func=cmd_mcp)
+
+    p_sup = sub.add_parser(
+        "support-bundle",
+        help="write a redacted ZIP to attach to a bug report (metadata only)",
+    )
+    p_sup.add_argument("--out", required=True, help="path of the .zip to write")
+    p_sup.add_argument("--root", help="dataset root to summarise")
+    p_sup.add_argument("--state", help="job state directory to summarise")
+    p_sup.add_argument("--token-file", help="token file to look for and redact")
+    p_sup.set_defaults(func=cmd_support_bundle)
 
     p_man = sub.add_parser("manifest", help="recompute every checksum recorded in a manifest")
     p_man.add_argument("dataset")

@@ -6,6 +6,20 @@ entries under *Unreleased* are on `main` but not published.
 
 ## [Unreleased]
 
+### Added — source depth before an export (WP-00)
+
+- **`qrconnect depth --csv SRC [--tz ZONE] [--start D] [--end D] [--json FILE]`** answers "what do I
+  actually have" in one streaming pass: rows, days with data, first and last day, calendar span and
+  rows/day (min/median/max) per instrument and contract, plus duplicate timestamps and a tick
+  breakdown by `last`/`bid`/`ask`.
+- Days are counted in the **requested zone**, not in UTC: a 19:30 ET session is one day in New York
+  and two in UTC, and the report says which one it used instead of silently picking one. A source
+  with local timestamps and no `--tz` is refused.
+- `--start`/`--end` filter the measurement and report `rows_outside_period`, so "3 days" can be read
+  against the period that was asked for.
+- Completeness stays `UNKNOWN` here with a pointer to `validate`: depth is a measurement, not a
+  verdict. 7 tests, including the UTC-day trap, the duplicate count and the missing-zone refusal.
+
 ### Added — the queue and the manifests are readable over the API (WP-07, second half)
 
 - **`GET /v1/jobs`, `GET /v1/jobs/{id}`, `GET /v1/datasets/{name}/manifest`.** The read-only API now
