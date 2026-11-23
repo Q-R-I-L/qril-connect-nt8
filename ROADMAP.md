@@ -63,8 +63,8 @@ tool says which part of the data it could not judge; and no README claim lacks a
 - [x] Agent job engine: queue, checkpoint, resume, cancel, disk check (WP-05) — on
       `wp/wp-05-job-engine`. A killed worker is `INTERRUPTED`, not lost; a cancelled job stops
       between partitions with a `PARTIAL` manifest; resume skips the partitions whose checksum
-      matches. No scheduler and no API endpoint for the queue yet, deliberately: the agent has to
-      be the only writer before anything asynchronous can queue work into it.
+      matches. No scheduler, and no write path into the queue: the agent has to be the only writer
+      before anything asynchronous can submit or cancel work.
 - [ ] NT8 history bridge: job request over the named pipe, block-wise delivery (WP-04)
 - [x] Trading-hours templates and session-keyed coverage (WP-13, first half): CME equity ETH and
       RTH 2026 under `packages/data-contracts/calendars/`, `qrconnect calendar` to inspect them,
@@ -79,7 +79,8 @@ tool says which part of the data it could not judge; and no README claim lacks a
 
 - [x] Execution and trade sync as a standalone export, de-duplicated (WP-12) — CSV in, native
       fills and derived FIFO round-trips out, one dataset with `native`/`derived` marked files.
-      Live sync from the add-on is still open.
+      Reconciliation against a broker statement is in (`qrconnect reconcile`, report only, never a
+      repair). Live sync from the add-on is still open.
 - [~] Control centre UI (WP-14): **first slice shipped** — read-only `/ui` with overview,
       datasets, dataset detail, jobs and limits, paired by a single-use code and a session cookie.
       Open: the remaining areas (live quotes, order/SIM, reconciliation), light theme, and a

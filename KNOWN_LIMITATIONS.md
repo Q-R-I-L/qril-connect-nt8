@@ -19,11 +19,19 @@ Last reviewed: 2026-11-23, for `0.1.0.dev0`.
 - **No live tick stream.** Permanently out of scope (master plan §24.4): the NT8 delivery path
   adds tens of seconds of latency, and calling that live would be a false claim. Snapshot
   quotes only, in a later release.
-- **No GUI.** CLI, read-only API and MCP. The control centre is 0.2/0.3.
+- **No full GUI.** CLI, read-only API, MCP, and a read-only control centre at `/ui` (overview,
+  datasets, detail, jobs, limits). The write half of WP-14 — live quotes, order/SIM pages,
+  reconciliation screens, light theme — is not in this release, and several of those areas have no
+  data source in it either.
+- **Reconciliation reads statements as CSV, not as PDF.** A broker that only offers a PDF statement
+  needs the CSV export or a converted copy; the tool does not guess at a layout it cannot parse.
 - **No cloud, no registration, no telemetry.** The tool makes no network call.
-- **The job queue has no scheduler and no API.** `qrconnect jobs run` is the only worker: there is no
-  cron-like schedule, no `POST /v1/jobs`, and one worker per state directory. The queue survives the
-  process, but nothing starts it for you, and a queued job is not visible over HTTP yet.
+- **The job queue has no scheduler and no write API.** `qrconnect jobs run` is the only worker: there
+  is no cron-like schedule, no `POST /v1/jobs`, no cancel over HTTP, and one worker per state
+  directory. The queue is readable (`GET /v1/jobs`), but nothing starts it for you.
+- **A support bundle is metadata only, on purpose.** It carries names, counts, statuses and the
+  doctor output — no market data, no environment dump. If a maintainer needs a row to reproduce a
+  defect, that row has to come through a channel the user chooses knowingly.
 - **A job does not rewrite what a killed run left behind.** If the process dies, the files written
   after the last checkpoint (25 partitions) are on disk but not in the checkpoint; resume rewrites
   those partitions and the checksums land in the manifest. Nothing is deleted silently, and nothing

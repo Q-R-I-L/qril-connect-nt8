@@ -184,6 +184,43 @@ RULES: dict[str, Rule] = {
         "The derived round-trip series ends with an open quantity. That is a fact about the requested "
         "window, not a defect: the exit happened before it or has not happened yet.",
     ),
+    "RECONCILE_MISSING_FILL": Rule(
+        "RECONCILE_MISSING_FILL",
+        ERROR,
+        "Statement lists a fill the dataset lacks",
+        "The broker's own statement names an execution that the dataset does not hold. The dataset is "
+        "incomplete for the reconciled period; the importer or the export has lost a fill.",
+    ),
+    "RECONCILE_UNMATCHED_FILL": Rule(
+        "RECONCILE_UNMATCHED_FILL",
+        INFO,
+        "Dataset fill not on the statement",
+        "The dataset holds an execution the statement does not list. Statements are usually exported "
+        "for a window, so this is information — until the operator declares the statement complete "
+        "for the dataset's period, at which point the same code is emitted as an error.",
+    ),
+    "RECONCILE_FIELD_DIFF": Rule(
+        "RECONCILE_FIELD_DIFF",
+        ERROR,
+        "Fill fields disagree",
+        "The same execution id carries different side, quantity, price or fill time on the two sides. "
+        "Both values and the delta are recorded; the tool does not decide which record is right.",
+    ),
+    "RECONCILE_UNSETTLED": Rule(
+        "RECONCILE_UNSETTLED",
+        WARN,
+        "Net figure cannot be settled",
+        "Commission or fill time cannot be compared (one side is silent, or the values differ beyond "
+        "the tolerance). The verdict stays `UNKNOWN`: a net number built on a rounded fee is worse "
+        "than no number.",
+    ),
+    "RECONCILE_DUPLICATE_STATEMENT_ROW": Rule(
+        "RECONCILE_DUPLICATE_STATEMENT_ROW",
+        ERROR,
+        "Statement lists one execution twice",
+        "Two statement rows share the same key. One of them is not a fill, or the statement is not "
+        "de-duplicated; either way it cannot be matched one-to-one.",
+    ),
 }
 
 

@@ -46,6 +46,7 @@ finds exactly those three and no others.
 | `qrconnect verify DIR --reference NT8.csv` | compare against an independent NinjaTrader export |
 | `qrconnect continuous DIR --out DIR2 --rule volume\|calendar` | derived continuous series, never back-adjusted |
 | `qrconnect executions --csv SRC --out DIR [--tz ZONE]` | import fills, collapse duplicates, write native records to `executions/` and FIFO round-trips to `trades/` (one dataset, two trees) |
+| `qrconnect reconcile --dataset DIR --statement CSV [--key COLS] [--report FILE]` | compare the fills with the broker's statement: matched, differing, missing on either side — a report, never a repair |
 | `qrconnect jobs submit --csv SRC --out DIR --tz ZONE [--kind tick]` | validate the request and put it in the queue; nothing is exported yet |
 | `qrconnect jobs list \| show ID \| run [--max N] \| resume ID \| cancel ID \| recover` | the queue: survives the process, resumes by checksum, stops between partitions |
 | `qrconnect manifest DIR` | recompute every SHA-256 recorded in the manifest |
@@ -53,6 +54,7 @@ finds exactly those three and no others.
 | `qrconnect mock` | the same API over synthetic data, for client development (token included) |
 | `qrconnect mcp DIR` | read-only MCP server over stdio — four tools, no path arguments, no writes |
 | `qrconnect doctor` | what this installation can and cannot do |
+| `qrconnect support-bundle --out FILE [--root DIR] [--state DIR]` | one ZIP for a bug report: doctor output, dataset/job metadata, **redacted** paths and token, no data rows |
 
 The intended 0.1 workflow, since the add-on is not here yet:
 
@@ -140,6 +142,9 @@ explicit IANA zone.
   npx skills add ./path/to/this/checkout      # verified 2026-11-06: "Installed 3 skills"
   npx skills add Q-R-I-L/qril-connect-nt8     # works once the repository is public
   ```
+- `qrconnect support-bundle --out report.zip --root mnq/` — when something goes wrong. The bundle
+  carries metadata only (no prices), replaces your home directory, dataset paths and API token, and
+  refuses to be written if the token still appears on the bytes it is about to write.
 - `qrconnect mcp <root>` — read-only MCP over stdio: `list_datasets`, `get_quality`,
   `get_manifest`, `read_bars`.
 - `qrconnect serve <root>` — read-only HTTP with an OpenAPI 3.1 description. It binds to loopback

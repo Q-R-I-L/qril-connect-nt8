@@ -39,6 +39,7 @@ from .manifest import verify_manifest
 from .mcp import serve_stdio
 from .model import FAIL, PASS, SCHEMA_VERSION, UNKNOWN, Calendar, UsageError
 from .quality import render_text, validate_dataset
+from .reconcile import reconcile, render as render_reconcile
 from .report import render_html
 from .source import iter_csv
 from .tick import export_ticks, validate_ticks
@@ -427,6 +428,31 @@ def cmd_executions(args: argparse.Namespace) -> int:
     return _status_exit(summary["status"])
 
 
+def cmd_reconcile(args: argparse.Namespace) -> int:
+    """Compare the dataset's fills with the broker's statement; write a report, never a dataset."""
+    key = tuple(part.strip() for part in args.key.split(",") if part.strip())
+    if not key:
+        raise UsageError("--key needs at least one column name")
+    report = reconcile(
+        pathlib.Path(args.dataset),
+        pathlib.Path(args.statement),
+        tz=args.tz,
+        key=key,
+        price_tolerance=args.price_tolerance,
+        quantity_tolerance=args.quantity_tolerance,
+        time_tolerance_us=int(args.time_tolerance * 1_000_000),
+        commission_tolerance=args.commission_tolerance,
+        complete_statement=args.complete_statement,
+        report_path=pathlib.Path(args.report) if args.report else None,
+    )
+    if args.json:
+        print(json.dumps(report, indent=2, sort_keys=True))
+    else:
+        for line in render_reconcile(report):
+            print(line)
+    return _status_exit(report["summary"]["status"])
+
+
 def cmd_continuous(args: argparse.Namespace) -> int:
     manifest = build_continuous(
         pathlib.Path(args.dataset),
@@ -598,6 +624,33 @@ def build_parser() -> argparse.ArgumentParser:
         help="write native fills only, without the derived round-trip series",
     )
     p_exec.set_defaults(func=cmd_executions)
+
+    p_rec = sub.add_parser(
+        "reconcile",
+        help="compare a dataset's fills with a broker statement (reads only, writes a report)",
+    )
+    p_rec.add_argument("--dataset", required=True, help="dataset written by `qrconnect executions`")
+    p_rec.add_argument("--statement", required=True, help="broker statement CSV")
+    p_rec.add_argument("--tz", default="America/New_York", help="zone for zone-less statement timestamps")
+    p_rec.add_argument(
+        "--key",
+        default="account_id,execution_id",
+        help="comma-separated columns that identify one fill (default: account_id,execution_id)",
+    )
+    p_rec.add_argument("--price-tolerance", type=float, default=0.0, help="absolute price tolerance")
+    p_rec.add_argument("--quantity-tolerance", type=float, default=1e-9, help="absolute quantity tolerance")
+    p_rec.add_argument("--time-tolerance", type=float, default=1.0, help="fill-time tolerance in seconds")
+    p_rec.add_argument(
+        "--commission-tolerance", type=float, default=0.005, help="absolute commission tolerance"
+    )
+    p_rec.add_argument(
+        "--complete-statement",
+        action="store_true",
+        help="the statement covers the dataset's whole period; a fill it does not list is then a failure",
+    )
+    p_rec.add_argument("--report", help="write the reconciliation report (JSON) to this path")
+    p_rec.add_argument("--json", action="store_true", help="print the report instead of the summary")
+    p_rec.set_defaults(func=cmd_reconcile)
 
     p_exp = sub.add_parser("export", help="export a canonical CSV to a partitioned dataset, with manifest")
     p_exp.add_argument("--csv", required=True)
