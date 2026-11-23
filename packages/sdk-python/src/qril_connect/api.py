@@ -26,6 +26,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 from urllib.parse import urlparse
 
+from .jobs import JobNotFound, JobStore, describe
 from .model import TOOL_VERSION
 
 LOOPBACK_ONLY_MESSAGE = (
@@ -102,8 +103,11 @@ def datasets(root: pathlib.Path) -> list[dict[str, Any]]:
     return out
 
 
-def make_handler(root: pathlib.Path, token: str) -> type[BaseHTTPRequestHandler]:
+def make_handler(
+    root: pathlib.Path, token: str, jobs_root: pathlib.Path | None = None
+) -> type[BaseHTTPRequestHandler]:
     expected = token.encode()
+    job_state = jobs_root
 
     class Handler(BaseHTTPRequestHandler):
         server_version = f"qril-connect/{TOOL_VERSION}"
@@ -166,6 +170,35 @@ def make_handler(root: pathlib.Path, token: str) -> type[BaseHTTPRequestHandler]
                     return
                 self._send(json.loads(target.read_text(encoding="utf-8")))
                 return
+            if path == "/v1/jobs":
+                store = JobStore(job_state)
+                self._send({"state": str(store.root), "jobs": [describe(job) for job in store.jobs()]})
+                return
+            if path.startswith("/v1/jobs/"):
+                job_id = path.split("/", 3)[3]
+                # The id is a filename component here; anything with a separator or a dot is not
+                # an id this queue ever wrote, so it is refused before the file system sees it.
+                if not job_id or "/" in job_id or "\\" in job_id or job_id.startswith("."):
+                    self._send({"error": "invalid job id"}, 400)
+                    return
+                try:
+                    job = JobStore(job_state).get(job_id)
+                except JobNotFound:
+                    self._send({"error": "no such job"}, 404)
+                    return
+                self._send(job)
+                return
+            if path.startswith("/v1/datasets/") and path.endswith("/manifest"):
+                name = path[len("/v1/datasets/") : -len("/manifest")]
+                target = (root / name / "manifest.json").resolve()
+                if root.resolve() not in target.parents:
+                    self._send({"error": "invalid dataset name"}, 400)
+                    return
+                if not target.exists():
+                    self._send({"error": "no manifest for this dataset"}, 404)
+                    return
+                self._send(json.loads(target.read_text(encoding="utf-8")))
+                return
             if path == "/v1/openapi.json":
                 spec = pathlib.Path(__file__).with_name("openapi.json")
                 if spec.exists():
@@ -195,6 +228,7 @@ class APIServer(ThreadingHTTPServer):
     auth_token: str = ""
     auth_token_created: bool = False
     auth_token_file: pathlib.Path | None = None
+    jobs_root: pathlib.Path | None = None
 
 
 def make_server(
@@ -202,14 +236,19 @@ def make_server(
     host: str = "127.0.0.1",
     port: int = 8765,
     token_file: pathlib.Path | None = None,
+    jobs_root: pathlib.Path | None = None,
 ) -> APIServer:
     if not _is_loopback(host):
         raise SystemExit(LOOPBACK_ONLY_MESSAGE.format(host=host))
     token, created = load_or_create_token(token_file)
-    server = APIServer((host, port), make_handler(pathlib.Path(dataset_root), token))
+    server = APIServer(
+        (host, port),
+        make_handler(pathlib.Path(dataset_root), token, pathlib.Path(jobs_root) if jobs_root else None),
+    )
     server.auth_token = token
     server.auth_token_created = created
     server.auth_token_file = token_file
+    server.jobs_root = pathlib.Path(jobs_root) if jobs_root else None
     return server
 
 
@@ -218,8 +257,9 @@ def serve_in_background(
     host: str = "127.0.0.1",
     port: int = 8765,
     token_file: pathlib.Path | None = None,
+    jobs_root: pathlib.Path | None = None,
 ) -> tuple[APIServer, threading.Thread]:
-    server = make_server(dataset_root, host, port, token_file)
+    server = make_server(dataset_root, host, port, token_file, jobs_root)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     return server, thread

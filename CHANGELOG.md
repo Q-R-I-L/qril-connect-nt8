@@ -6,6 +6,19 @@ entries under *Unreleased* are on `main` but not published.
 
 ## [Unreleased]
 
+### Added — the queue and the manifests are readable over the API (WP-07, second half)
+
+- **`GET /v1/jobs`, `GET /v1/jobs/{id}`, `GET /v1/datasets/{name}/manifest`.** The read-only API now
+  exposes what the agent knows instead of only what it produced: the queue in submission order
+  (state, kind, source, counts, quality status) and one job with its full state history. A queued job
+  reports `rows: 0, partitions: 0` — progress is measured, never estimated.
+- `qrconnect serve --state DIR` points the server at a job state directory; without it the endpoint
+  answers with an empty queue rather than inventing one.
+- A job id from a URL is refused before it reaches the file system (separators, leading dot), and a
+  manifest request is resolved inside the dataset root — `..%2f` stays a 400/404, not a read.
+- OpenAPI 3.1 document extended for all three paths; tests cover listing, history, the id refusal and
+  the manifest read against a real exported dataset.
+
 ### Added — job engine (WP-05): a queue that outlives the process
 
 - **`qrconnect jobs submit|list|show|run|resume|cancel|recover`.** A request is validated and written

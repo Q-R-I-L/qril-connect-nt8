@@ -162,3 +162,70 @@ def test_unknown_dataset_and_escaping_name_are_refused(served):
     assert _get(base, "/v1/quality/nope", token)[0] == 404
     status, _payload = _get(base, "/v1/quality/..%2f..%2fetc", token)
     assert status in (400, 404)
+
+
+@pytest.fixture
+def served_with_queue(exported, source_csv, tmp_path: pathlib.Path):
+    """A server that also exposes a state directory with one queued job."""
+    from qril_connect.jobs import JobRequest, JobStore
+
+    source, _rows = source_csv
+    state = tmp_path / "state"
+    job = JobStore(state).submit(JobRequest(source=source, out=tmp_path / "queued", tz=TZ))
+    token_file = tmp_path.parent / f"{tmp_path.name}-queue-api" / "api-token"
+    server, thread = serve_in_background(
+        exported.parent, port=0, token_file=token_file, jobs_root=state
+    )
+    host, port = server.server_address[:2]
+    yield f"http://{host}:{port}", server.auth_token, job
+    server.shutdown()
+    thread.join(timeout=5)
+
+
+def test_the_queue_is_visible_over_the_api(served_with_queue, tmp_path):
+    base, token, job = served_with_queue
+    status, payload = _get(base, "/v1/jobs", token)
+    assert status == 200
+    assert payload["state"] == str(tmp_path / "state")
+    assert [entry["job_id"] for entry in payload["jobs"]] == [job["job_id"]]
+    assert payload["jobs"][0]["state"] == "QUEUED"
+    # Progress is measured, not predicted: a queued job reports zero, not an estimate.
+    assert payload["jobs"][0]["rows"] == 0
+    assert payload["jobs"][0]["partitions"] == 0
+
+
+def test_one_job_keeps_its_history(served_with_queue):
+    base, token, job = served_with_queue
+    status, payload = _get(base, f"/v1/jobs/{job['job_id']}", token)
+    assert status == 200
+    assert payload["job_id"] == job["job_id"]
+    assert payload["history"][0]["state"] == "QUEUED"
+    assert payload["request"]["out"].endswith("queued")
+
+
+def test_an_unknown_or_hostile_job_id_is_refused(served_with_queue):
+    base, token, _job = served_with_queue
+    assert _get(base, "/v1/jobs/job-doesnotexist", token)[0] == 404
+    # A path separator never reaches the file system as part of an id.
+    assert _get(base, "/v1/jobs/..%2f..%2fapi-token", token)[0] in (400, 404)
+
+
+def test_the_manifest_endpoint_serves_the_export_manifest(served):
+    base, token, _file = served
+    status, payload = _get(base, "/v1/datasets/dataset/manifest", token)
+    assert status == 200
+    assert payload["dataset_id"]
+    assert payload["files"]
+    assert payload["export_status"] == "COMPLETE"
+
+
+def test_the_manifest_endpoint_refuses_an_unknown_or_escaping_name(served):
+    base, token, _file = served
+    assert _get(base, "/v1/datasets/nope/manifest", token)[0] == 404
+    assert _get(base, "/v1/datasets/..%2f..%2fetc/manifest", token)[0] in (400, 404)
+
+
+def test_openapi_declares_the_queue_and_manifest_paths(served):
+    base, token, _file = served
+    _status, payload = _get(base, "/v1/openapi.json", token)
+    assert {"/v1/jobs", "/v1/jobs/{job_id}", "/v1/datasets/{name}/manifest"} <= set(payload["paths"])

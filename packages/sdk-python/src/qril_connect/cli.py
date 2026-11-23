@@ -424,9 +424,15 @@ def _print_auth(server: Any, token_file: pathlib.Path | None) -> None:
 
 def cmd_serve(args: argparse.Namespace) -> int:
     token_file = pathlib.Path(args.token_file) if args.token_file else None
-    server, thread = serve_in_background(pathlib.Path(args.root), args.host, args.port, token_file)
+    jobs_root = pathlib.Path(args.state) if getattr(args, "state", None) else None
+    server, thread = serve_in_background(
+        pathlib.Path(args.root), args.host, args.port, token_file, jobs_root
+    )
     print(f"qril-connect API on {_address(server)}  (read-only, loopback, bearer token required)")
-    print("endpoints: /v1/health  /v1/datasets  /v1/quality/<name>  /v1/openapi.json")
+    print(
+        "endpoints: /v1/health  /v1/datasets  /v1/datasets/<name>/manifest  /v1/quality/<name>"
+        "  /v1/jobs  /v1/jobs/<id>  /v1/openapi.json"
+    )
     _print_auth(server, token_file)
     try:
         thread.join()
@@ -555,6 +561,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_serve.add_argument("--host", default="127.0.0.1")
     p_serve.add_argument("--port", type=int, default=8765)
     p_serve.add_argument("--token-file", default=None, help="where the API token lives (default: user state dir)")
+    p_serve.add_argument("--state", default=None, help="job state directory to expose (default: user state dir)")
     p_serve.set_defaults(func=cmd_serve)
 
     p_mock = sub.add_parser("mock", help="serve synthetic data for API client development")
