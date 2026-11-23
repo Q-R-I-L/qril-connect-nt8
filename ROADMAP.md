@@ -98,6 +98,13 @@ tool says which part of the data it could not judge; and no README claim lacks a
       fills and derived FIFO round-trips out, one dataset with `native`/`derived` marked files.
       Reconciliation against a broker statement is in (`qrconnect reconcile`, report only, never a
       repair). Live sync from the add-on is still open.
+- [x] Position and account snapshots as standalone exports (`qrconnect positions` / `accounts`,
+      OB-05) — what the account surface *reported*, per moment, with manifest and quality report.
+      A sign that contradicts the reported direction is fatal, a row missing a required field is
+      refused and counted, an unreported measure stays absent (zero is never used as a stand-in).
+      Release gate 5 is closed by this: the trade sync exists as a standalone export. Open: no live
+      sync, and `completeness` stays `unverified` — whether the file holds every open position can
+      only be judged against the broker
 - [~] Control centre UI (WP-14): **first slice shipped** — read-only `/ui` with overview,
       datasets, dataset detail, jobs and limits, paired by a single-use code and a session cookie.
       Light mode shipped (same page, token swap, contrast asserted). Open: the remaining areas

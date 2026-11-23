@@ -6,6 +6,32 @@ entries under *Unreleased* are on `main` but not published.
 
 ## [Unreleased]
 
+### Added — positions and accounts as exports, so "trade sync" is no longer only fills (WP-12 / OB-05)
+
+- **`qrconnect positions`** writes a broker position snapshot as a dataset: `positions/<account>/<day>.parquet`,
+  manifest with SHA-256, quality report — the same auditable unit as every other export.
+- **`qrconnect accounts`** does the same for account snapshots (cash, realized/unrealized P&L, buying
+  power, margin, equity, commission today). Both take the broker's own CSV, folded
+  punctuation-insensitively, because `Fill Price`, `fill_price` and `FILLPRICE` are one column.
+- **Nothing is derived and nothing is repaired.** A position rebuilt from fills belongs in `trades/`;
+  a row whose reported direction contradicts the sign of its quantity is written as it came and the
+  export is `FAIL` (`POSITION_SIGN_CONFLICT`) — the schema keeps both fields so the disagreement can
+  be seen rather than resolved by preference.
+- **A refused row is fatal, not silent.** A position without a required field would vanish from the
+  export, so it is counted and named (`SNAPSHOT_ROW_REJECTED`); a refused export is safer than a
+  quietly incomplete one.
+- **Zero is not a stand-in.** A measure the provider does not report stays absent, an empty cell
+  stays `null`, and `0` means the provider reported zero — the difference between "no buying power
+  reported" and "buying power is zero" decides whether a file is usable.
+- **A timestamp without a zone is refused** (`--tz` names the zone), never read as UTC.
+- `completeness` is `unverified` and printed as such: whether the file holds *every* open position can
+  only be judged against the broker. The verdict `PASS` covers internal consistency.
+- Ruleset `1.2.0` adds eight codes (`SNAPSHOT_ROW_REJECTED`, `SNAPSHOT_IN_FUTURE`, `SNAPSHOT_DUPLICATE`,
+  `POSITION_DUPLICATE_SNAPSHOT`, `POSITION_SIGN_CONFLICT`, `POSITION_FLAT_WITH_PRICE`,
+  `ACCOUNT_VALUES_EMPTY`, `ACCOUNT_MODE_UNKNOWN`); the registry test now covers `snapshots.py` in both
+  directions. 15 tests; the suite is 429 on `wp/wp-05b-position-accounts`, `mypy --strict` clean over
+  32 modules, `ruff` clean, coverage 90 %.
+
 ### Added — the contracts now have typed bindings, generated, in two languages (WP-03)
 
 - **`qrconnect types`** writes `qril_connect/contracts.py` and `packages/sdk-typescript/src/contracts.ts`

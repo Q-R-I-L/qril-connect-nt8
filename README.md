@@ -51,6 +51,8 @@ finds exactly those three and no others.
 | `qrconnect continuous DIR --out DIR2 --rule volume\|calendar` | derived continuous series, never back-adjusted |
 | `qrconnect rollover --dataset DIR [--max-gap-points N]` | the seams of a continuous series: declared rolls checked against the files, volumes on both sides, unadjusted gap |
 | `qrconnect executions --csv SRC --out DIR [--tz ZONE]` | import fills, collapse duplicates, write native records to `executions/` and FIFO round-trips to `trades/` (one dataset, two trees) |
+| `qrconnect positions --csv SRC --out DIR [--tz ZONE]` | import a broker position snapshot: what was open, at which moment, per account — sign/flag conflicts and refused rows are reported, never repaired |
+| `qrconnect accounts --csv SRC --out DIR [--tz ZONE]` | import broker account snapshots: cash, equity, buying power as reported — an unreported measure stays absent, an empty one stays `null` |
 | `qrconnect reconcile --dataset DIR --statement CSV [--key COLS] [--report FILE]` | compare the fills with the broker's statement: matched, differing, missing on either side — a report, never a repair |
 | `qrconnect jobs submit --csv SRC --out DIR --tz ZONE [--kind tick]` | validate the request and put it in the queue; nothing is exported yet |
 | `qrconnect jobs list \| show ID \| run [--max N] \| resume ID \| cancel ID \| recover` | the queue: survives the process, resumes by checksum, stops between partitions |
@@ -189,6 +191,25 @@ be walked back to the executions that produced it.
   fee is not zero.
 
 There is no write endpoint and no order endpoint anywhere in this package.
+
+### Snapshots are what the broker said, not what could be computed
+
+`qrconnect positions` and `qrconnect accounts` write what an account surface *reported*, one dataset
+each: `positions/<account>/<day>.parquet` and `accounts/<account>/<day>.parquet`, with the same
+manifest, checksums and quality report as every other export. They are imports — there is no live
+sync yet, and the report says so (`completeness: "unverified"`): whether the file holds *every* open
+position can only be judged against the broker, not against the file.
+
+- **A position is never reconstructed here.** Rebuilt state from fills belongs in `trades/`, marked
+  derived. Writing a computed average price next to the broker's would create a second truth.
+- **A sign that contradicts the reported direction is fatal** (`POSITION_SIGN_CONFLICT`): the schema
+  keeps both `quantity` and `market_position` on purpose, so their disagreement is a defect to see.
+- **A row missing a required field is refused and counted** (`SNAPSHOT_ROW_REJECTED`), because a
+  position that silently vanishes from an export is more dangerous than a failed export.
+- **An unreported number is absent, an empty one is `null`, and zero means zero.** A provider that
+  does not report buying power must not end up looking like an account with none.
+- **A timestamp without a zone is refused**, not read as UTC: `--tz` is required exactly when the
+  source does not carry an offset.
 
 ### A queue, because a decade of ticks is not one command
 

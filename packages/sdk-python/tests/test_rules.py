@@ -13,7 +13,7 @@ import re
 from qril_connect import rules
 
 SRC = pathlib.Path(__file__).resolve().parents[1] / "src/qril_connect"
-EMITTING_MODULES = ("quality.py", "tick.py", "executions.py", "reconcile.py", "rollover.py")
+EMITTING_MODULES = ("quality.py", "tick.py", "executions.py", "reconcile.py", "rollover.py", "snapshots.py")
 
 # `_finding("CODE"` or `_finding(\n    "CODE"`
 CALL = re.compile(r"_finding\(\s*\"([A-Z][A-Z0-9_]+)\"")
