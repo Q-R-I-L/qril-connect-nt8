@@ -107,7 +107,10 @@ tool says which part of the data it could not judge; and no README claim lacks a
 - [~] Release process and content plan (WP-18): documented, and both are machine-checked — the
       process may only name real CLI commands, the content plan may only cite existing claims.
       Open: the monthly cadence itself, which starts with the first published release.
-- [ ] TypeScript SDK
+- [~] TypeScript SDK (WP-03b): the contracts exist as generated types
+      (`packages/sdk-typescript/src/contracts.ts`, re-derived from the schemas by
+      `node scripts/check.mjs` — no toolchain, no hand-written mapping). Open: a client
+      (types only today)
 - [ ] Streaming validator: memory is ~1.3 KB per row (636 MB at 500k bars) because the report
       holds its rows. The CSV reader is streamed already; the report pass is what has to change
       before a decade of ticks fits on a laptop
