@@ -16,7 +16,7 @@ entries under *Unreleased* are on `main` but not published.
   in both schemes — 16 assertions, because "looks fine on my monitor" is not a check.
 - Verified in a real browser with `prefers-color-scheme: light` emulated: white background, dark
   text, readable tiles (screenshot in `qril-share/QRIL-CONNECT-UI-LIGHT-2026-11-23.png`).
-- Suite 279 → 295.
+- Suite 279 → 296.
 
 ### Added — the rollover report: the seam of a continuous series (WP-13, second half)
 
