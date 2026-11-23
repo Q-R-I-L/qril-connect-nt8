@@ -228,4 +228,166 @@ def test_the_manifest_endpoint_refuses_an_unknown_or_escaping_name(served):
 def test_openapi_declares_the_queue_and_manifest_paths(served):
     base, token, _file = served
     _status, payload = _get(base, "/v1/openapi.json", token)
-    assert {"/v1/jobs", "/v1/jobs/{job_id}", "/v1/datasets/{name}/manifest"} <= set(payload["paths"])
+    assert {"/v1/jobs", "/v1/jobs/{job_id}", "/v1/datasets/{name}/manifest"} <= set(
+        payload["paths"]
+    )
+
+
+# ── OB-08 rest: ticks and the event stream ────────────────────────────────────
+
+
+@pytest.fixture
+def served_with_ticks(tmp_path: pathlib.Path):
+    """A served root holding one tick dataset (two days, one contract) plus a bar dataset."""
+    import datetime as dt
+    from zoneinfo import ZoneInfo
+
+    from qril_connect.tick import export_ticks
+
+    root = tmp_path / "roots"
+    root.mkdir()
+    rows = []
+    for day in (dt.date(2026, 11, 19), dt.date(2026, 11, 20)):
+        start = dt.datetime.combine(day, dt.time(9, 30), tzinfo=ZoneInfo(TZ))
+        for index in range(6):
+            moment = start + dt.timedelta(seconds=index * 5)
+            rows.append(
+                {
+                    "instrument": "MNQ",
+                    "contract": "MNQ 12-26",
+                    "price_type": "last",
+                    "utc_us": int(moment.timestamp() * 1_000_000),
+                    "price": 21_000.0 + index * 0.25,
+                    "volume": 1,
+                    "sequence": index + 1,
+                }
+            )
+    source = tmp_path / "ticks.csv"
+    source.write_text("synthetic\n", encoding="utf-8")
+    export_ticks(rows, root / "tickds", source=source, tz=TZ)
+    token_file = tmp_path.parent / f"{tmp_path.name}-ticks" / "api-token"
+    server, thread = serve_in_background(root, port=0, token_file=token_file)
+    host, port = server.server_address[:2]
+    yield f"http://{host}:{port}", server.auth_token
+    server.shutdown()
+    thread.join(timeout=5)
+
+
+def test_ticks_are_paged_in_time_order_and_paging_does_not_repeat(served_with_ticks):
+    base, token = served_with_ticks
+    status, first = _get(base, "/v1/datasets/tickds/ticks?limit=4", token)
+    assert status == 200
+    assert first["count"] == 4 and first["has_more"] is True
+    assert [row["utc_us"] for row in first["ticks"]] == sorted(
+        row["utc_us"] for row in first["ticks"]
+    )
+
+    _status, second = _get(
+        base, f"/v1/datasets/tickds/ticks?limit=4&after={first['next_after']}", token
+    )
+    assert second["count"] == 4
+    assert second["ticks"][0]["utc_us"] > first["next_after"]
+    # No row appears on both pages: `after` is exclusive, ties included.
+    seen = {row["utc_us"] for row in first["ticks"]} & {row["utc_us"] for row in second["ticks"]}
+    assert seen == set()
+
+
+def test_ticks_refuse_a_dataset_without_ticks_and_a_bad_limit(served_with_ticks):
+    base, token = served_with_ticks
+    status, _payload = _get(base, "/v1/datasets/nope/ticks", token)
+    assert status == 404
+    assert _get(base, "/v1/datasets/tickds/ticks?limit=0", token)[0] == 400
+    assert _get(base, "/v1/datasets/tickds/ticks?limit=abc", token)[0] == 400
+    assert _get(base, "/v1/datasets/tickds/ticks?after=abc", token)[0] == 400
+
+
+def test_ticks_can_be_filtered_by_contract(served_with_ticks):
+    base, token = served_with_ticks
+    _status, page = _get(base, "/v1/datasets/tickds/ticks?limit=50&contract=MNQ%2012-26", token)
+    assert page["count"] == 12
+    assert {row["contract"] for row in page["ticks"]} == {"MNQ 12-26"}
+    _status, none = _get(base, "/v1/datasets/tickds/ticks?contract=ES%2012-26", token)
+    assert none["count"] == 0 and none["has_more"] is False
+
+
+def test_ticks_and_events_need_a_token(served_with_ticks):
+    base, _token = served_with_ticks
+    assert _get(base, "/v1/datasets/tickds/ticks")[0] == 401
+    assert _get(base, "/v1/events")[0] == 401
+
+
+def _sse_events(
+    base: str, token: str, query: str, stop_after: int = 1, timeout_s: float = 8.0
+) -> list[tuple[str, dict]]:
+    """Read a finite stream until `stop_after` events arrived or the budget is spent."""
+    import http.client
+    import time
+    from urllib.parse import urlparse
+
+    parsed = urlparse(base)
+    conn = http.client.HTTPConnection(parsed.hostname, parsed.port, timeout=5)
+    conn.request("GET", f"/v1/events?{query}", headers={"Authorization": f"Bearer {token}"})
+    response = conn.getresponse()
+    assert response.status == 200
+    assert response.getheader("Content-Type", "").startswith("text/event-stream")
+    events: list[tuple[str, dict]] = []
+    name = ""
+    deadline = time.monotonic() + timeout_s
+    try:
+        while len(events) < stop_after and time.monotonic() < deadline:
+            line = response.readline()
+            if not line:
+                break
+            text = line.decode().rstrip("\n")
+            if text.startswith("event: "):
+                name = text[len("event: ") :]
+            elif text.startswith("data: "):
+                events.append((name, json.loads(text[len("data: ") :])))
+    finally:
+        conn.close()
+    return events
+
+
+def test_the_event_stream_greets_with_the_current_picture(served_with_queue):
+    base, token, _job = served_with_queue
+    events = _sse_events(base, token, "max_events=1&heartbeat=0.1")
+    assert [name for name, _payload in events] == ["hello"]
+    hello = events[0][1]
+    assert hello["tool"] == "qril-connect"
+    assert hello["jobs"] == 1  # exactly the one queued job
+    assert hello["state"]
+
+
+def test_a_job_that_changes_while_the_stream_is_open_is_reported(tmp_path, source_csv):
+    """The stream is the queue's state, not a file watcher — and it must see a change live."""
+    import threading
+    import time
+
+    from qril_connect.jobs import JobRequest, JobStore
+
+    source, _rows = source_csv
+    state = tmp_path / "events-state"
+    store = JobStore(state)
+    token_file = tmp_path.parent / f"{tmp_path.name}-events" / "api-token"
+    root = tmp_path / "events-root"
+    root.mkdir()
+    server, thread = serve_in_background(root, port=0, token_file=token_file, jobs_root=state)
+    host, port = server.server_address[:2]
+    base = f"http://{host}:{port}"
+
+    def submit_later() -> None:
+        time.sleep(0.4)
+        store.submit(JobRequest(source=source, out=tmp_path / "out-events", tz=TZ))
+
+    threading.Thread(target=submit_later, daemon=True).start()
+    try:
+        events = _sse_events(base, server.auth_token, "max_events=2&heartbeat=0.1", stop_after=2)
+    finally:
+        server.shutdown()
+        thread.join(timeout=5)
+
+    names = [name for name, _payload in events]
+    assert names == ["hello", "job"]
+    job_event = events[1][1]
+    assert job_event["state"] == "QUEUED"
+    assert job_event["job_id"].startswith("job-")

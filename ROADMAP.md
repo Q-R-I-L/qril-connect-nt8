@@ -44,7 +44,9 @@ manifest, a coverage matrix and a reference comparison instead of a feature list
 - [x] Reference comparison against an independent NinjaTrader export (`qrconnect verify`)
 - [x] Tick data export (`--kind tick`): last/bid/ask, exact-repeat duplicate identity, per-day coverage
 - [x] Continuous series as derived data only, forward-only roll, never back-adjusted
-- [x] Read-only loopback API with OpenAPI 3.1 and a mock server; non-loopback bind refused (test)
+- [x] Read-only loopback API with OpenAPI 3.1 and a mock server; non-loopback bind refused (test).
+      Ticks are paged (`/v1/datasets/{name}/ticks?after=…`) and job changes are pushed as
+      server-sent events (`/v1/events`) — the stream reports changes, `/v1/jobs` the history
 - [x] Read-only MCP server (four tools) and three agent skills + `llms.txt`
 - [x] Demo dataset with exactly three deliberate defects, asserted by a test
 - [x] Packaging: wheel + sdist, install and uninstall verified in a clean venv

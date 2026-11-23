@@ -16,12 +16,14 @@ No write endpoints exist in this version.
 
 from __future__ import annotations
 
+import contextlib
 import hmac
 import ipaddress
 import json
 import os
 import pathlib
 import secrets
+import socket
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -31,6 +33,7 @@ from urllib.parse import parse_qs, urlparse
 from . import ui
 from .jobs import JobNotFound, JobStore, describe
 from .model import TOOL_VERSION
+from .tick import read_ticks_page
 
 LOOPBACK_ONLY_MESSAGE = (
     "refusing to listen on {host!r}: this API is loopback-only. "
@@ -90,7 +93,11 @@ def datasets(root: pathlib.Path) -> list[dict[str, Any]]:
         if not entry.is_dir():
             continue
         manifest = entry / "manifest.json"
-        item: dict[str, Any] = {"name": entry.name, "path": str(entry), "has_manifest": manifest.exists()}
+        item: dict[str, Any] = {
+            "name": entry.name,
+            "path": str(entry),
+            "has_manifest": manifest.exists(),
+        }
         if manifest.exists():
             data = json.loads(manifest.read_text(encoding="utf-8"))
             item.update(
@@ -150,7 +157,9 @@ def make_handler(
             self.end_headers()
             self.wfile.write(body)
 
-        def _send_html(self, body: str, code: int = 200, headers: dict[str, str] | None = None) -> None:
+        def _send_html(
+            self, body: str, code: int = 200, headers: dict[str, str] | None = None
+        ) -> None:
             data = body.encode("utf-8")
             self.send_response(code)
             self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -168,6 +177,142 @@ def make_handler(
                 self.send_header(name, value)
             self.end_headers()
             self.wfile.write(data)
+
+        def _ticks(self, name: str, parsed: Any) -> None:
+            """Read ticks of a dataset in pages. Read-only, bounded, and honest about `has_more`."""
+            if not name or "/" in name or "\\" in name or name.startswith("."):
+                self._send({"error": "invalid dataset name"}, 400)
+                return
+            directory = (root / name).resolve()
+            if root.resolve() not in directory.parents or not directory.is_dir():
+                self._send({"error": "no such dataset"}, 404)
+                return
+            ticks_dir = directory / "ticks"
+            if not ticks_dir.is_dir():
+                self._send(
+                    {
+                        "error": "this dataset holds no ticks",
+                        "detail": "a bar or execution export has no ticks/ tree; export with '--kind tick'",
+                    },
+                    404,
+                )
+                return
+            query = parse_qs(parsed.query)
+            try:
+                limit = int((query.get("limit") or ["1000"])[0])
+                raw_after = query.get("after")
+                after = int(raw_after[0]) if raw_after else None
+            except ValueError:
+                self._send({"error": "limit and after must be integers"}, 400)
+                return
+            if limit < 1 or limit > 100_000:
+                self._send({"error": "limit must be between 1 and 100000"}, 400)
+                return
+            contract = (query.get("contract") or [None])[0] or None
+            rows, has_more = read_ticks_page(
+                ticks_dir, after_us=after, contract=contract, limit=limit
+            )
+            self._send(
+                {
+                    "dataset": name,
+                    "contract": contract,
+                    "count": len(rows),
+                    "has_more": has_more,
+                    # Paging by `after` works because the page is returned in time order; a client
+                    # that pages on `count` alone silently repeats rows on ties.
+                    "next_after": rows[-1]["utc_us"] if rows else after,
+                    "ticks": rows,
+                }
+            )
+
+        def _sse(self, event: str, data: dict[str, Any]) -> None:
+            payload = f"event: {event}\ndata: {json.dumps(data)}\n\n".encode()
+            self.wfile.write(payload)
+            self.wfile.flush()
+
+        def _stream_events(self, parsed: Any) -> None:
+            """Server-sent events: job state changes, from the moment the stream opens.
+
+            Deliberately not a file watcher. The queue is the only thing in this tool whose state
+            changes while it runs, so the stream reports exactly that — one event per job whose
+            state differs from the one this stream last saw. `hello` carries the current picture so
+            a client does not have to poll before it listens.
+            """
+            query = parse_qs(parsed.query)
+            try:
+                heartbeat = float((query.get("heartbeat") or ["15"])[0])
+                max_events = int((query.get("max_events") or ["0"])[0])
+            except ValueError:
+                self._send({"error": "heartbeat and max_events must be numbers"}, 400)
+                return
+            if not 0.05 <= heartbeat <= 300:
+                self._send({"error": "heartbeat must be between 0.05 and 300 seconds"}, 400)
+                return
+            if max_events < 0:
+                self._send({"error": "max_events must not be negative"}, 400)
+                return
+
+            store = JobStore(job_state)
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Connection", "keep-alive")
+            self.send_header(
+                "X-Accel-Buffering", "no"
+            )  # a proxy that buffers would hold every event
+            self.end_headers()
+
+            poll = min(1.0, heartbeat)
+            sent = 0
+            last_beat = time.monotonic()
+            previous: dict[str, str] = {}
+            try:
+                jobs = [describe(job) for job in store.jobs()]
+                self._sse(
+                    "hello",
+                    {
+                        "tool": "qril-connect",
+                        "version": TOOL_VERSION,
+                        "state": str(store.root),
+                        "jobs": len(jobs),
+                    },
+                )
+                sent += 1
+                previous = {job["job_id"]: job["state"] for job in jobs}
+                while not (max_events and sent >= max_events):
+                    current = {
+                        job["job_id"]: job for job in (describe(job) for job in store.jobs())
+                    }
+                    changed = False
+                    for job_id in sorted(current):
+                        job = current[job_id]
+                        if previous.get(job_id) == job["state"]:
+                            continue
+                        self._sse("job", job)
+                        sent += 1
+                        changed = True
+                        if max_events and sent >= max_events:
+                            break
+                    previous = {job_id: job["state"] for job_id, job in current.items()}
+                    if max_events and sent >= max_events:
+                        break
+                    if time.monotonic() - last_beat >= heartbeat:
+                        self.wfile.write(b": keep-alive\n\n")
+                        self.wfile.flush()
+                        last_beat = time.monotonic()
+                    if not changed:
+                        time.sleep(poll)
+            except (BrokenPipeError, ConnectionResetError):
+                # The client went away. That is the normal end of an event stream, not an error.
+                return
+            finally:
+                # A finite stream must look finite: flush, then close the write side so a client
+                # waiting for the end of the response sees EOF instead of blocking forever.
+                with contextlib.suppress(OSError):
+                    self.wfile.flush()
+                self.close_connection = True
+                with contextlib.suppress(OSError):
+                    self.connection.shutdown(socket.SHUT_RDWR)
 
         def _deny(self) -> None:
             # 401 before routing: an unauthenticated caller learns nothing about which paths exist.
@@ -220,7 +365,10 @@ def make_handler(
                 return
             manifest: dict[str, Any] | None = None
             quality: dict[str, Any] | None = None
-            for filename, slot in (("manifest.json", "manifest"), ("quality_report.json", "quality")):
+            for filename, slot in (
+                ("manifest.json", "manifest"),
+                ("quality_report.json", "quality"),
+            ):
                 path = directory / filename
                 if not path.exists():
                     continue
@@ -287,9 +435,17 @@ def make_handler(
                     return
                 self._send(json.loads(target.read_text(encoding="utf-8")))
                 return
+            if path == "/v1/events":
+                self._stream_events(parsed)
+                return
+            if path.startswith("/v1/datasets/") and path.endswith("/ticks"):
+                self._ticks(path[len("/v1/datasets/") : -len("/ticks")], parsed)
+                return
             if path == "/v1/jobs":
                 store = JobStore(job_state)
-                self._send({"state": str(store.root), "jobs": [describe(job) for job in store.jobs()]})
+                self._send(
+                    {"state": str(store.root), "jobs": [describe(job) for job in store.jobs()]}
+                )
                 return
             if path.startswith("/v1/jobs/"):
                 job_id = path.split("/", 3)[3]
@@ -328,7 +484,10 @@ def make_handler(
                 self._deny()
                 return
             self._send(
-                {"error": "this API is read-only", "detail": "no write endpoints exist in this version"},
+                {
+                    "error": "this API is read-only",
+                    "detail": "no write endpoints exist in this version",
+                },
                 405,
             )
 
@@ -405,7 +564,9 @@ def make_server(
     token, created = load_or_create_token(token_file)
     server = APIServer(
         (host, port),
-        make_handler(pathlib.Path(dataset_root), token, pathlib.Path(jobs_root) if jobs_root else None),
+        make_handler(
+            pathlib.Path(dataset_root), token, pathlib.Path(jobs_root) if jobs_root else None
+        ),
     )
     server.auth_token = token
     server.auth_token_created = created

@@ -6,6 +6,24 @@ entries under *Unreleased* are on `main` but not published.
 
 ## [Unreleased]
 
+### Added — the API answers the two questions it could not: "what ticks?" and "what changed?" (WP-07 / OB-08)
+
+- **`GET /v1/datasets/{name}/ticks?limit=&after=&contract=`** pages a tick dataset in time order.
+  `after` is a UTC-microsecond stamp and exclusive, so paging is reproducible; a client that pages
+  on `count` alone repeats rows on ties. Partitions are grouped by their own day and a day before
+  `after` is skipped from its file name without being opened — one day is held in memory at a
+  time, which is the honest limit of a paging endpoint. A bar dataset answers 404 with the reason
+  (`this dataset holds no ticks`), never an empty page that looks like an outage.
+- **`GET /v1/events`** is a `text/event-stream`: `hello` carries the current job count, then one
+  `job` event per job whose state differs from what the stream last saw. It is deliberately not a
+  file watcher — the queue is the only thing in this tool whose state changes while it runs. A
+  finite stream (`max_events`) closes with EOF instead of leaving the client waiting.
+- Both sit behind the same bearer token/cookie as every other path; without credentials they are
+  401 before routing, so an unauthenticated caller still cannot learn that they exist.
+- OpenAPI 3.1 declares both paths with every parameter, default and bound; the tests call the
+  defaults (`limit`, `after`) instead of only asserting that a route exists. 26 tests in
+  `test_api.py`, 440 in the suite on this branch, `mypy --strict` clean over 32 modules, coverage 90 %.
+
 ### Added — positions and accounts as exports, so "trade sync" is no longer only fills (WP-12 / OB-05)
 
 - **`qrconnect positions`** writes a broker position snapshot as a dataset: `positions/<account>/<day>.parquet`,
