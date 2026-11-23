@@ -85,7 +85,8 @@ tool says which part of the data it could not judge; and no README claim lacks a
 
 - [x] Execution and trade sync as a standalone export, de-duplicated (WP-12) — CSV in, native
       fills and derived FIFO round-trips out, one dataset with `native`/`derived` marked files.
-      Live sync from the add-on is still open.
+      Reconciliation against a broker statement is in (`qrconnect reconcile`, report only, never a
+      repair). Live sync from the add-on is still open.
 - [~] Control centre UI (WP-14): **first slice shipped** — read-only `/ui` with overview,
       datasets, dataset detail, jobs and limits, paired by a single-use code and a session cookie.
       Open: the remaining areas (live quotes, order/SIM, reconciliation), light theme, and a

@@ -39,6 +39,9 @@ from .manifest import verify_manifest
 from .mcp import serve_stdio
 from .model import FAIL, PASS, SCHEMA_VERSION, UNKNOWN, Calendar, UsageError
 from .quality import render_text, validate_dataset
+from .reconcile import reconcile, render as render_reconcile
+from .releasebundle import build as build_release_bundle
+from .releasebundle import render as render_release_bundle
 from .report import render_html
 from .source import iter_csv
 from .tick import export_ticks, validate_ticks
@@ -479,6 +482,31 @@ def cmd_roll_plan(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def cmd_reconcile(args: argparse.Namespace) -> int:
+    """Compare the dataset's fills with the broker's statement; write a report, never a dataset."""
+    key = tuple(part.strip() for part in args.key.split(",") if part.strip())
+    if not key:
+        raise UsageError("--key needs at least one column name")
+    report = reconcile(
+        pathlib.Path(args.dataset),
+        pathlib.Path(args.statement),
+        tz=args.tz,
+        key=key,
+        price_tolerance=args.price_tolerance,
+        quantity_tolerance=args.quantity_tolerance,
+        time_tolerance_us=int(args.time_tolerance * 1_000_000),
+        commission_tolerance=args.commission_tolerance,
+        complete_statement=args.complete_statement,
+        report_path=pathlib.Path(args.report) if args.report else None,
+    )
+    if args.json:
+        print(json.dumps(report, indent=2, sort_keys=True))
+    else:
+        for line in render_reconcile(report):
+            print(line)
+    return _status_exit(report["summary"]["status"])
+
+
 def cmd_continuous(args: argparse.Namespace) -> int:
     manifest = build_continuous(
         pathlib.Path(args.dataset),
@@ -519,6 +547,21 @@ def _print_auth(server: Any, token_file: pathlib.Path | None) -> None:
     else:
         print(f"token     {path}  (existing, mode 600)")
     print(f"          override with ${TOKEN_ENV} for tests and CI")
+
+
+def cmd_release_bundle(args: argparse.Namespace) -> int:
+    """Build the downloadable bundle; it installs a wheel and ships the NT8 sources, nothing else."""
+    summary = build_release_bundle(
+        pathlib.Path(args.out),
+        repo_root=pathlib.Path(args.root),
+        wheel=pathlib.Path(args.wheel) if args.wheel else None,
+        sdist=pathlib.Path(args.sdist) if args.sdist else None,
+        version=args.version,
+        commit=args.commit,
+    )
+    for line in render_release_bundle(summary):
+        print(line)
+    return EXIT_OK
 
 
 def cmd_serve(args: argparse.Namespace) -> int:
@@ -652,6 +695,33 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_exec.set_defaults(func=cmd_executions)
 
+    p_rec = sub.add_parser(
+        "reconcile",
+        help="compare a dataset's fills with a broker statement (reads only, writes a report)",
+    )
+    p_rec.add_argument("--dataset", required=True, help="dataset written by `qrconnect executions`")
+    p_rec.add_argument("--statement", required=True, help="broker statement CSV")
+    p_rec.add_argument("--tz", default="America/New_York", help="zone for zone-less statement timestamps")
+    p_rec.add_argument(
+        "--key",
+        default="account_id,execution_id",
+        help="comma-separated columns that identify one fill (default: account_id,execution_id)",
+    )
+    p_rec.add_argument("--price-tolerance", type=float, default=0.0, help="absolute price tolerance")
+    p_rec.add_argument("--quantity-tolerance", type=float, default=1e-9, help="absolute quantity tolerance")
+    p_rec.add_argument("--time-tolerance", type=float, default=1.0, help="fill-time tolerance in seconds")
+    p_rec.add_argument(
+        "--commission-tolerance", type=float, default=0.005, help="absolute commission tolerance"
+    )
+    p_rec.add_argument(
+        "--complete-statement",
+        action="store_true",
+        help="the statement covers the dataset's whole period; a fill it does not list is then a failure",
+    )
+    p_rec.add_argument("--report", help="write the reconciliation report (JSON) to this path")
+    p_rec.add_argument("--json", action="store_true", help="print the report instead of the summary")
+    p_rec.set_defaults(func=cmd_reconcile)
+
     p_exp = sub.add_parser("export", help="export a canonical CSV to a partitioned dataset, with manifest")
     p_exp.add_argument("--csv", required=True)
     p_exp.add_argument("--out", required=True)
@@ -691,6 +761,18 @@ def build_parser() -> argparse.ArgumentParser:
     p_cont.add_argument("--tz", default="America/New_York")
     p_cont.add_argument("--timeframe")
     p_cont.set_defaults(func=cmd_continuous)
+
+    p_rb = sub.add_parser(
+        "release-bundle",
+        help="build the download: wheel, installer, uninstaller, NinjaScript sources, checksums",
+    )
+    p_rb.add_argument("--out", required=True, help="directory for qril-connect-<version>-bundle.zip")
+    p_rb.add_argument("--root", default=".", help="repository root (default: current directory)")
+    p_rb.add_argument("--wheel", help="wheel to ship (default: newest in packages/sdk-python/dist)")
+    p_rb.add_argument("--sdist", help="optional sdist to ship as well")
+    p_rb.add_argument("--version", help="version string for the bundle name (default: the package's)")
+    p_rb.add_argument("--commit", help="commit hash to record in the manifest, when known")
+    p_rb.set_defaults(func=cmd_release_bundle)
 
     p_serve = sub.add_parser("serve", help="read-only local API (loopback only, bearer token)")
     p_serve.add_argument("root", help="directory containing datasets")

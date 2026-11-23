@@ -71,7 +71,8 @@ def doctor_lines(root: pathlib.Path | None = None) -> list[str]:
         lines.append(f"  [{'ok' if ok else 'MISSING'}] {name:<20} {detail}")
     lines.append("")
     lines.append("not available in this release: NT8 add-on, .ncd reader, order submission,")
-    lines.append("exact-tick live streaming, GUI. See KNOWN_LIMITATIONS.md.")
+    lines.append("exact-tick live streaming, the write half of the control centre (/ui is read-only).")
+    lines.append("See KNOWN_LIMITATIONS.md.")
     return lines
 
 

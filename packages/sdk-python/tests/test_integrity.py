@@ -61,6 +61,39 @@ def test_manifest_verifies_and_detects_tampering(tmp_path):
     assert sha256_file(target)
 
 
+def test_manifest_verifies_an_execution_dataset_that_keeps_files_at_the_root(tmp_path):
+    """`executions/` and `trades/` sit at the dataset root, not under `bars/` — the manifest says so."""
+    import csv
+
+    from qril_connect.executions import read_executions_csv, write_executions
+
+    source = tmp_path / "fills.csv"
+    with source.open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(
+            handle,
+            fieldnames=[
+                "account_id", "instrument", "contract", "execution_id", "order_id", "side",
+                "quantity", "price", "utc_us", "commission", "commission_source",
+            ],
+        )
+        writer.writeheader()
+        writer.writerow(
+            {
+                "account_id": "SIM-1", "instrument": "MNQ", "contract": "MNQ 12-26",
+                "execution_id": "e1", "order_id": "o1", "side": "buy", "quantity": 1,
+                "price": 21000.0, "utc_us": 1_789_000_000_000_000, "commission": 1.25,
+                "commission_source": "broker",
+            }
+        )
+    dataset = tmp_path / "exec"
+    write_executions(dataset, read_executions_csv(source, tz="UTC"), source_path=source, tz="UTC")
+
+    assert verify_manifest(dataset) == []
+    target = min((dataset / "executions").rglob("*.parquet"))
+    target.write_bytes(target.read_bytes()[:-8] + b"tampered")
+    assert "checksum mismatch" in verify_manifest(dataset)[0]
+
+
 def test_api_refuses_non_loopback_bind(tmp_path):
     with pytest.raises(SystemExit) as exc:
         make_server(pathlib.Path(tmp_path), host="0.0.0.0", port=0)

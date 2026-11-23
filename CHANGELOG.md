@@ -34,6 +34,55 @@ entries under *Unreleased* are on `main` but not published.
   installed wheel in a clean venv (demo 4 s, `validate demo/clean` → PASS, exit 0).
 - Publication to PyPI remains gated (Rule 8); the artefact and the install path are verified, the
   upload is not performed.
+### Added — the release bundle: installer, uninstaller, NinjaScript sources (WP-09, second half)
+
+- **`qrconnect release-bundle --out DIR [--wheel W] [--commit SHA]`** builds
+  `qril-connect-<version>-bundle.zip`: the wheel, `install.ps1`/`install.sh`,
+  `uninstall.ps1`/`uninstall.sh`, the NinjaScript sources with `IMPORT.txt`, the licence files,
+  `SHA256SUMS` and `manifest.json`.
+- **No administrator, no PATH change, no registry.** The installer creates a virtual environment
+  under the user's own directory, installs the bundled wheel and runs `qrconnect doctor`; the only
+  network use is PyPI for dependencies, it is announced before it happens, and
+  `-NoIndex`/`QRCONNECT_NO_INDEX=1` forbids it.
+- **The uninstaller cannot eat a dataset.** It removes the environment, offers to remove the state
+  directory (token, job queue) and prints that datasets were left alone. A test asserts the wording
+  *and* that the only recursive delete targets the state directory.
+- **The archive is reproducible and self-verifying:** fixed ZIP dates, sorted entries, a sha256 per
+  member in `manifest.json`, `SHA256SUMS` covering every member, and a test that builds twice and
+  compares the bytes. Scripts are shipped executable (0755) on POSIX.
+- **The installer was hardened by running it.** On the first end-to-end run pip answered "already
+  installed with the same version" (a PYTHONPATH in the environment) and installed no console
+  script; both scripts now force-reinstall the bundled wheel without dependencies and refuse to
+  report success if `qrconnect` is missing.
+- 12 tests. Suite 259 → 271.
+- End-to-end on Linux, from a real wheel: bundle built (164 KiB), `sha256sum -c SHA256SUMS` all OK,
+  `install.sh` into a fresh prefix → `doctor` green, `reconcile` PASS (exit 0) and FAIL (exit 2)
+  against a real execution dataset, `uninstall.sh` removed the venv, kept the state directory and
+  left the dataset intact.
+- Not proven here: the PowerShell scripts have never run on Windows (no `pwsh` on this host) and the
+  net48 add-on build is Windows-only. The bundle is Linux-verified only.
+
+### Added — reconciliation against the broker's statement (WP-12, second half)
+
+- **`qrconnect reconcile --dataset DIR --statement CSV`** asks one question per statement row: does
+  the dataset hold the same fill? Every disagreement records both values and the delta; the dataset
+  is never modified, so the next reconciliation is a comparison and not a merge.
+- **The verdict is the exit code** (0 `PASS`, 2 `FAIL`, 3 `UNKNOWN`). A fill the statement lists and
+  the dataset lacks is a failure — the broker's own record is against us. A fill the dataset holds
+  and the statement does not is `UNKNOWN`, because statements are exported for a window; with
+  `--complete-statement` the same case becomes a failure.
+- **An unknown is not rounded into agreement.** A commission or fill time that only one side reports,
+  or that differs beyond the tolerance, leaves the verdict `UNKNOWN` (`RECONCILE_UNSETTLED`) and the
+  row is named.
+- **Statements are third-party exports.** Headers are matched through an alias table
+  (`Account`/`Symbol`/`B/S`/`Fill Price`/`ExecID`/`Time`), a zone-less time requires `--tz`, and a
+  statement without the columns that identify a fill is refused rather than matched by position.
+- **The dataset's manifest is verified first**; a tampered dataset is refused before any comparison,
+  because a confident answer about the wrong bytes is worse than no answer.
+- 15 tests. Suite 228 → 259 on this branch.
+- Fixed: manifest verification assumed every partition lives under `bars/`, so an execution dataset
+  (`executions/`, `trades/` at the root) was reported as missing its own files. Paths now resolve
+  against the dataset root first, then `bars/`.
 
 ### Added — local control centre with an explicit pairing step (WP-14, first slice)
 
@@ -53,6 +102,22 @@ entries under *Unreleased* are on `main` but not published.
   order flow on these pages because this release has no source for them.
 - 9 tests; verified in a real browser against the demo dataset (screenshots in
   `qril-share/QRIL-CONNECT-UI-*-2026-11-23.png`).
+
+### Added — support bundle (WP-09, first half): a diagnostic file that cannot leak
+
+- **`qrconnect support-bundle --out FILE [--root DIR] [--state DIR] [--token-file F]`** writes one ZIP
+  with `doctor.txt`, dataset metadata (names, counts, statuses — **not one row of market data**), job
+  metadata reduced to basenames, and `redactions.json` saying what was replaced and how often. It is
+  the file a user is asked to attach to a public issue, which makes it the file that must not carry a
+  token, a home directory or a Windows profile path.
+- **The scan runs on the bytes, not on the intention.** Every member is searched for the token value
+  after redaction; a hit raises `RedactionError` and nothing is written. The end-to-end test hides a
+  token inside a *dataset name*, so the redaction is proven against real content and not against a
+  value that occurs nowhere.
+- **The bundle is reproducible**: no timestamp, fixed ZIP entry dates, a sha256 per member in
+  `bundle.json` — two bundles of one installation are byte-identical, so "changed" means the state
+  changed rather than the file being regenerated.
+- 11 tests. Suite 217 → 228.
 
 ### Added — trading-hours templates and sessions that cross midnight (WP-13)
 
