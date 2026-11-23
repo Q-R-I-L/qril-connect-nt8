@@ -8,7 +8,7 @@ import json
 
 import pytest
 
-from qril_connect.continuous import build_continuous, contract_delivery
+from qril_connect.continuous import build_continuous, contract_delivery, roll_plan
 from qril_connect.export import ExportRequest, export_rows
 from qril_connect.model import UsageError
 
@@ -129,3 +129,43 @@ def test_refuses_to_overwrite_its_source(tmp_path, two_contracts):
     dataset, _ = two_contracts
     with pytest.raises(UsageError):
         build_continuous(dataset, dataset, rule="volume", tz=TZ)
+
+
+def test_the_roll_plan_names_the_decision_and_writes_nothing(tmp_path, two_contracts):
+    dataset, _contracts = two_contracts
+    before = {p.name for p in dataset.rglob("*")}
+    plan = roll_plan(dataset, rule="volume", tz=TZ)
+
+    assert plan["instrument"] == "MNQ"
+    assert plan["rule"] == "volume"
+    assert len(plan["rolls"]) == 1
+    roll = plan["rolls"][0]
+    assert roll["from"] == "MNQ 12-26" and roll["to"] == "MNQ 03-27"
+    assert roll["day"] == "2026-09-16"  # the day the far contract's volume overtakes
+    assert "volume:" in roll["reason"]
+    # The plan is read-only: the dataset is unchanged, no series directory appeared.
+    assert {p.name for p in dataset.rglob("*")} == before
+
+
+def test_the_roll_plan_and_the_series_agree(tmp_path, two_contracts):
+    dataset, _rows = two_contracts
+    contracts = tmp_path / "contracts.json"
+    contracts.write_text(
+        json.dumps(
+            [
+                {"contract": "MNQ 12-26", "expiry": "2026-09-16"},
+                {"contract": "MNQ 03-27", "expiry": "2027-03-19"},
+            ]
+        )
+    )
+    plan = roll_plan(dataset, rule="calendar", roll_days=1, contracts_file=contracts, tz=TZ)
+    manifest = build_continuous(
+        dataset, tmp_path / "series", rule="calendar", roll_days=1, contracts_file=contracts, tz=TZ
+    )
+    assert plan["rolls"] == manifest["derived"]["rolls"]
+
+
+def test_the_roll_plan_needs_expiries_for_the_calendar_rule(tmp_path, two_contracts):
+    dataset, _rows = two_contracts
+    with pytest.raises(UsageError, match="expiry"):
+        roll_plan(dataset, rule="calendar", roll_days=1, tz=TZ)

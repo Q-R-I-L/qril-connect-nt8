@@ -19,7 +19,7 @@ from typing import Any
 
 from . import __version__
 from .api import serve_in_background
-from .continuous import ROLL_RULES, build_continuous
+from .continuous import ROLL_RULES, build_continuous, roll_plan
 from .calendars import render as render_calendar
 from .calendars import summarise as summarise_calendar
 from .demo import build_demo
@@ -448,6 +448,37 @@ def cmd_executions(args: argparse.Namespace) -> int:
     return _status_exit(summary["status"])
 
 
+def cmd_roll_plan(args: argparse.Namespace) -> int:
+    """Show what the roll rule decides, before a derived series is written."""
+    plan = roll_plan(
+        pathlib.Path(args.dataset),
+        rule=args.rule,
+        roll_days=args.roll_days,
+        contracts_file=pathlib.Path(args.contracts) if args.contracts else None,
+        tz=args.tz,
+    )
+    if args.json:
+        pathlib.Path(args.json).write_text(json.dumps(plan, indent=2) + "\n", encoding="utf-8")
+    print(f"roll plan  {plan['dataset']}  (instrument {plan['instrument']}, rule {plan['rule']})")
+    print("")
+    print(f"{'contract':<16}{'bars':>8}{'sessions':>10}{'first day':>13}{'last day':>13}{'volume':>14}")
+    for entry in plan["contracts"]:
+        print(
+            f"{entry['contract']:<16}{entry['bars']:>8,}{entry['sessions']:>10}"
+            f"{entry['first_day']:>13}{entry['last_day']:>13}{entry['volume']:>14,}"
+        )
+    print("")
+    if not plan["rolls"]:
+        print("no roll: one contract covers the whole dataset")
+        return EXIT_OK
+    print(f"rolls ({len(plan['rolls'])})")
+    for roll in plan["rolls"]:
+        print(f"  {roll['day']}  {roll['from']} → {roll['to']}   {roll['reason']}")
+    print("")
+    print(plan["note"])
+    return EXIT_OK
+
+
 def cmd_continuous(args: argparse.Namespace) -> int:
     manifest = build_continuous(
         pathlib.Path(args.dataset),
@@ -641,6 +672,15 @@ def build_parser() -> argparse.ArgumentParser:
     p_exp.add_argument("--job-id", help="override the derived export job id")
     p_exp.add_argument("--dataset-id", help="override the derived dataset id")
     p_exp.set_defaults(func=cmd_export)
+
+    p_roll = sub.add_parser("roll-plan", help="show which contract is active when, and why — writes nothing")
+    p_roll.add_argument("dataset")
+    p_roll.add_argument("--rule", default="volume", choices=list(ROLL_RULES))
+    p_roll.add_argument("--roll-days", type=int, default=5, help="calendar rule: sessions before expiry")
+    p_roll.add_argument("--contracts", help="contracts.json with {contract, expiry}")
+    p_roll.add_argument("--tz", default="America/New_York")
+    p_roll.add_argument("--json", help="write the plan here")
+    p_roll.set_defaults(func=cmd_roll_plan)
 
     p_cont = sub.add_parser("continuous", help="derive a continuous series from a dataset (never back-adjusted)")
     p_cont.add_argument("dataset")

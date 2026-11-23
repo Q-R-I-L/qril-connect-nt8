@@ -6,6 +6,16 @@ entries under *Unreleased* are on `main` but not published.
 
 ## [Unreleased]
 
+### Added — roll plan before a continuous series exists (WP-13, second part)
+
+- **`qrconnect roll-plan DIR [--rule volume|calendar] [--roll-days N] [--contracts FILE] [--json F]`**
+  prints the contract table (bars, sessions, first/last day, volume) and every roll the rule would
+  make, with the evidence in the line: `volume: MNQ 03-27 16305 > MNQ 12-26 15199`. It writes
+  nothing and adjusts no price.
+- The plan and the series cannot disagree: both call the same two rule functions, and a test
+  compares `roll_plan(...)["rolls"]` with the manifest of `continuous` on the same input.
+- 3 tests.
+
 ### Added — packaging and a verified quickstart (WP-10, publication still gated)
 
 - **Wheel and sdist build without warnings** and install into a clean venv: `license = "Apache-2.0"`

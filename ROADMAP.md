@@ -70,7 +70,7 @@ tool says which part of the data it could not judge; and no README claim lacks a
       RTH 2026 under `packages/data-contracts/calendars/`, `qrconnect calendar` to inspect them,
       halts and half days expressed as `halt_at` / `segments`, sessions identified by the day they
       open. Roll decisions were already recorded by `continuous` (rule, day, from/to) in the
-      manifest; a rollover *report* per contract family is still open.
+      manifest, and `qrconnect roll-plan` shows those decisions before a series is written.
 - [~] Python SDK release (WP-10): wheel and sdist build without warnings, install into a clean
       venv, templates ship inside the package, quickstart written and verified. PyPI upload waits
       for the release decision (Rule 8).
