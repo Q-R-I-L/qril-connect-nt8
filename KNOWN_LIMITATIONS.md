@@ -26,6 +26,9 @@ Last reviewed: 2026-11-23, for `0.1.0.dev0`.
 - **The Windows half of the bundle is unproven.** `install.ps1`/`uninstall.ps1` are written and
   checksummed, but no Windows host ran them here; the net48 add-on is likewise built only on
   Windows. Treat the PowerShell path as untested until the acceptance run is recorded.
+- **QRIL pairing has no transport.** The local record exists (scoped, expiring, revocable offline)
+  and the staging directory exists, but no request is ever made: there is no endpoint contract and
+  no DataVault import API in this release. `qrconnect pair` refuses rather than guessing a handshake.
 - **Reconciliation reads statements as CSV, not as PDF.** A broker that only offers a PDF statement
   needs the CSV export or a converted copy; the tool does not guess at a layout it cannot parse.
 - **No cloud, no registration, no telemetry.** The tool makes no network call.

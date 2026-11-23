@@ -6,6 +6,31 @@ entries under *Unreleased* are on `main` but not published.
 
 ## [Unreleased]
 
+### Added — the optional QRIL connection, local half (WP-16)
+
+- **Nothing is on by default.** A fresh install has no endpoint, no token and no request; the only
+  commands that could ever talk to a QRIL installation are under `qrconnect pair`, and the pairing
+  exchange itself is **not implemented in this release** — `pair` exits 1 and says that nothing was
+  sent, instead of inventing a handshake without an endpoint contract.
+- **The record is scoped and expiring.** `pair adopt --endpoint URL --token-file FILE` stores a token
+  obtained out of band in `pairing.json` (mode 600, state directory, never a dataset), with a
+  device id, an expiry (90 days by default) and scopes from a one-entry allowlist (`datasets:read`).
+  An order scope cannot be stored because this release does not know one.
+- **`pair status` prints a fingerprint, never the token**, plus the file mode and an overdue expiry
+  reported as *not usable* rather than quietly as paired. Plain `http://` to a remote host is
+  refused; loopback is allowed for local development.
+- **Revocation is local first.** `pair revoke` deletes the record even with no network and says
+  plainly that the server was not notified, so a token must also be revoked in the QRIL account.
+- **`qrconnect qril-prepare --dataset DIR --out DIR`** stages one dataset for a DataVault import:
+  dataset identity, every partition with its SHA-256, the manifest excerpt, and `README.txt` whose
+  first line is "nothing has been sent". `--include-data` copies the partitions and verifies each
+  copy; metadata only is the default.
+- **A network guard is a test, not a promise.** One test replaces `socket.connect` and
+  `socket.create_connection` and runs `version`, `doctor`, `pair status`, `qril-prepare` and
+  `manifest`: zero connections. The release gate still wants a monitor on a real machine — the test
+  proves the code path, not the binary.
+- 15 tests. Suite 296 → 311.
+
 ### Added — light mode for the control centre (WP-14, second slice)
 
 - **The control centre follows the operating system's colour scheme.** Light mode is a token swap on

@@ -38,6 +38,13 @@ from .jobs import (
 from .manifest import verify_manifest
 from .mcp import serve_stdio
 from .model import FAIL, PASS, SCHEMA_VERSION, UNKNOWN, Calendar, UsageError
+from .qril import adopt as qril_adopt
+from .qril import prepare as qril_prepare
+from .qril import read_token_file
+from .qril import render_prepare
+from .qril import render_status as render_pairing
+from .qril import revoke as qril_revoke
+from .qril import status as qril_status
 from .quality import render_text, validate_dataset
 from .reconcile import reconcile, render as render_reconcile
 from .releasebundle import build as build_release_bundle
@@ -514,6 +521,51 @@ def cmd_release_bundle(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def cmd_pair(args: argparse.Namespace) -> int:
+    """The optional QRIL connection. Local half only: no handshake exists in this release."""
+    command = getattr(args, "pair_command", None)
+    if command is None:
+        raise UsageError(
+            "the pairing exchange is not implemented in this release: there is no endpoint "
+            "contract yet, so nothing was sent. Available now: `pair status`, `pair adopt "
+            "--endpoint URL --token-file FILE` (a token obtained out of band) and `pair revoke`."
+        )
+    if command == "status":
+        record = qril_status(state=pathlib.Path(args.state) if args.state else None)
+        for line in render_pairing(record):
+            print(line)
+        return EXIT_OK
+    if command == "adopt":
+        token = read_token_file(pathlib.Path(args.token_file))
+        record = qril_adopt(
+            endpoint=args.endpoint,
+            token=token,
+            scopes=tuple(args.scope or ["datasets:read"]),
+            ttl_days=args.ttl_days,
+            state=pathlib.Path(args.state) if args.state else None,
+        )
+        for line in render_pairing(record):
+            print(line)
+        return EXIT_OK
+    if command == "revoke":
+        record = qril_revoke(state=pathlib.Path(args.state) if args.state else None)
+        for line in render_pairing(record):
+            print(line)
+        print(record["note"])
+        return EXIT_OK
+    raise UsageError(f"unknown pair command {command!r}")
+
+
+def cmd_qril_prepare(args: argparse.Namespace) -> int:
+    """Stage one dataset for a DataVault import: metadata and checksums, no upload."""
+    summary = qril_prepare(
+        pathlib.Path(args.dataset), pathlib.Path(args.out), include_data=args.include_data
+    )
+    for line in render_prepare(summary):
+        print(line)
+    return EXIT_OK
+
+
 def cmd_rollover(args: argparse.Namespace) -> int:
     """Describe and check the seams of a continuous series; never adjust anything."""
     result = rollover_report(
@@ -718,6 +770,36 @@ def build_parser() -> argparse.ArgumentParser:
     p_cont.add_argument("--tz", default="America/New_York")
     p_cont.add_argument("--timeframe")
     p_cont.set_defaults(func=cmd_continuous)
+
+    p_pair = sub.add_parser(
+        "pair",
+        help="optional QRIL connection: status, an out-of-band token, revoke (off by default)",
+    )
+    pair_sub = p_pair.add_subparsers(dest="pair_command")
+    p_ps = pair_sub.add_parser("status", help="print the pairing state; a fingerprint, never the token")
+    p_ps.add_argument("--state", help="state directory holding pairing.json (default: user state)")
+    p_pa = pair_sub.add_parser("adopt", help="store a token obtained out of band, scoped and expiring")
+    p_pa.add_argument("--endpoint", required=True, help="https:// endpoint of the QRIL installation")
+    p_pa.add_argument("--token-file", required=True, help="file holding the token (mode 600 recommended)")
+    p_pa.add_argument(
+        "--scope",
+        action="append",
+        help="repeatable; the only scope this release knows is datasets:read",
+    )
+    p_pa.add_argument("--ttl-days", type=int, default=90, help="the record expires; default 90 days")
+    p_pa.add_argument("--state", help="state directory holding pairing.json (default: user state)")
+    p_pr = pair_sub.add_parser("revoke", help="delete the local pairing record")
+    p_pr.add_argument("--state", help="state directory holding pairing.json (default: user state)")
+    p_pair.set_defaults(func=cmd_pair)
+
+    p_qp = sub.add_parser(
+        "qril-prepare",
+        help="stage one dataset for a QRIL DataVault import (metadata and checksums, no upload)",
+    )
+    p_qp.add_argument("--dataset", required=True, help="dataset written by this tool")
+    p_qp.add_argument("--out", required=True, help="staging directory (must be empty or absent)")
+    p_qp.add_argument("--include-data", action="store_true", help="copy the partitions, verifying checksums")
+    p_qp.set_defaults(func=cmd_qril_prepare)
 
     p_ro = sub.add_parser(
         "rollover",
