@@ -61,7 +61,7 @@ out of scope
 |---|---|---|---|
 | OB-01 Connection Center | **none** | — | no GUI, no NT8 version detection, no pairing UI |
 | OB-02 Historical Data Studio | **partial** | CSV → partitioned Parquet/CSV, manifest with SHA-256, checkpoint/resume, abort, tick/minute/day kinds, deterministic output | **the NT8 side**: no history request, no in-app export, no batch/scheduled jobs, no GUI |
-| OB-03 Data Integrity Laboratory | **partial (strong)** | coverage matrix, gap classification vs. session calendar, duplicates, DST shifts, OHLC/volume checks, `PASS`/`FAIL`/`UNKNOWN` with evidence, reference comparison command | HTML report, versioned rule registry, integrity of a *second* ingest path |
+| OB-03 Data Integrity Laboratory | **partial (strong)** | coverage matrix, gap classification vs. session calendar, duplicates, DST shifts, OHLC/volume checks, `PASS`/`FAIL`/`UNKNOWN` with evidence, reference comparison command, **rule registry with descriptions** and a **self-contained, fully escaped HTML report** (WP-08) | integrity of a *second* ingest path; per-dataset rule-version history |
 | OB-04 Contract & Rollover Studio | **partial** | delivery month parsing, `continuous` with volume/calendar roll, forward-only, never back-adjusted, source untouched (tested) | trading-hours templates, roll decision report, GUI |
 | OB-05 Trade & Execution Sync | **none** | schemas missing | whole feature |
 | OB-06 Quote Monitor | **none** | snapshot publishing exists inside the connector | product surface, freshness display, staleness marking |
@@ -148,10 +148,14 @@ Additional finding from this assessment, not in the WP-02 list:
 | # | Finding | Severity |
 |---|---|---|
 | S10 | the local API had **no token and no pairing**; it relied on loopback binding alone (enforced in code and tested) | P1 | **closed (WP-07)** — bearer token on every path, 0600, outside the dataset; an explicit pairing flow remains a product task |
+| S11 | the HTML quality report interpolated contract names, finding details and the dataset id into markup unescaped — third-party strings in a file the user opens in a browser (stored XSS) | P1 | **closed (WP-08)** — every value escaped, no script, no external asset, no URL; asserted by tests with hostile payloads |
 
 ## 8. Data contracts for QRIL and SI-LE
 
-Present (7): `instrument`, `contract`, `session`, `bar`, `tick`, `quality_report`, `export_manifest`.
+Present (13, schemas 1.0.0): `instrument`, `contract`, `session`, `bar`, `tick`, `quality_report`,
+`export_manifest`, plus `execution`, `order`, `position`, `account_snapshot`, `export_job`,
+`dataset_manifest` (WP-03). Remaining gap: generated language types, so a consumer still hand-writes
+the mapping from schema to code.
 Missing for the plan (6): `execution`, `order`, `position`, `account_snapshot`, `export_job`,
 `dataset_manifest` (the last overlaps `export_manifest`, needs a decision not a duplicate).
 
@@ -189,11 +193,11 @@ data), FS (full-stack), QA (quality/security), PD (product/docs).
 |---|---|---|---|---|---|
 | **00** | depth per instrument shown before export | — | agent | a command prints available depth per contract from a real host | BE |
 | **02b** | re-sync NT8 fixes made after extraction | 02 | add-on, core | self-test 132/132 + net48 build on host — **done on Linux, host build open** | TL |
-| **03** | six missing schemas + generated types + negative tests | — | data-contracts | a test per schema that rejects a malformed record; JS/TS types generated, not typed by hand | BE |
+| **03** | six missing schemas + negative tests — **done, generated types open** | — | data-contracts | 48 tests: one reference record per schema plus mutations that must be refused. Open: generated language types | BE |
 | **04** | NT8 history bridge: job request over pipe, block delivery | 03, A1, A5 | add-on, core | an export of one contract-day from a live NT8, byte-identical over two runs | TL |
 | **05** | agent job engine: queue, checkpoint, resume, abort, disk check | 04, A2 | agent | kill -9 mid-export → resume completes, manifest says `PARTIAL` until it does | BE |
 | **07** | API v1 + token/pairing, jobs and manifest endpoints | 05, A3 | agent | a request without a token is 401; a non-loopback bind is refused (both tested) | BE/QA |
-| **08** | HTML quality report + versioned rule registry | 03 | agent | a report renders from the demo dataset and names every rule version | BE |
+| **08** | rule registry + HTML report — **done** | — | agent | every emitted code is registered, hostile strings stay text, the page references nothing outside itself | BE |
 | **09** | installer, NinjaScript archive, uninstall, diagnostics bundle | 05, A4 | FS | fresh Windows VM: install → export → uninstall leaves no residue | FS |
 | **10** | Python SDK published, CLI parity | 07 | sdk | `pip install qril-connect` from a clean venv, quickstart under 10 minutes | BE |
 | **11** | Windows acceptance (net48 build, reconnect, ≤10 min export) | 04, 09 | all | a dated transcript per §17.3 critical case | QA |
