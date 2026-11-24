@@ -199,8 +199,11 @@ order itself forbids any schedule promise before UI-00.
       matrix. It also found that four areas — Connections, Quotes, Diagnostics, QRIL pairing —
       have no `/v1` endpoint at all, and that `API_MAP` advertised a quality path the server
       does not answer.
-- [ ] **UI-01 — Design system**: tokens → generated XAML resource dictionaries, WCAG contrast
-      computed rather than eyeballed, `en` default with `de` resources.
+- [x] **UI-01 — Design system**: `design/tokens/qril-connect.tokens.json` +
+      `design/i18n/strings.json` are the only source; `design/tools/gen_theme.py` generates the five
+      WPF dictionaries and `--check` fails on drift. `QRIL.Connect.DesignSystem` builds with 0 errors
+      (XAML markup-compile included), 34 tests enforce both palettes above 4.5:1/3:1, complete `en`/`de`
+      parity and no raw hex in a view. Visual acceptance against Design 01–03 needs the Windows host.
 - [ ] **UI-02 — Native shell**: WPF app, navigation, health binding, load/offline/error states,
       installer and uninstaller. Windows run and DPI matrix are needed for `[x]`.
 - [ ] **UI-03 — Historical & Integrity**, [ ] **UI-04 — Trade sync read-only**

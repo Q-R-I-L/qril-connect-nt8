@@ -1,0 +1,14 @@
+<!--
+  Light theme aggregate. Same structure as `Dark.xaml`, one palette swapped: a view that names a
+  token rather than a colour works in both without a single conditional. The contrast floor is
+  computed for both palettes by `tests/test_design_system.py` — a light theme is where a dark-first
+  design usually breaks.
+-->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <ResourceDictionary.MergedDictionaries>
+    <ResourceDictionary Source="/QRIL.Connect.DesignSystem;component/Themes/Tokens.Common.xaml" />
+    <ResourceDictionary Source="/QRIL.Connect.DesignSystem;component/Themes/Tokens.Light.xaml" />
+    <ResourceDictionary Source="/QRIL.Connect.DesignSystem;component/Themes/Controls.xaml" />
+  </ResourceDictionary.MergedDictionaries>
+</ResourceDictionary>

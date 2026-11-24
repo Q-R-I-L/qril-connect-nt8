@@ -1,0 +1,15 @@
+<!--
+  Dark theme aggregate: the two dictionaries that never change (typography, spacing, shapes,
+  sizes, glyphs) plus the dark palette plus the component styles. The string dictionary is merged
+  separately by `ThemeResources.Apply(theme, language)`, because language is orthogonal to theme —
+  a German dark window and an English light window are both valid, and neither may be a special
+  case in a view.
+-->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <ResourceDictionary.MergedDictionaries>
+    <ResourceDictionary Source="/QRIL.Connect.DesignSystem;component/Themes/Tokens.Common.xaml" />
+    <ResourceDictionary Source="/QRIL.Connect.DesignSystem;component/Themes/Tokens.Dark.xaml" />
+    <ResourceDictionary Source="/QRIL.Connect.DesignSystem;component/Themes/Controls.xaml" />
+  </ResourceDictionary.MergedDictionaries>
+</ResourceDictionary>

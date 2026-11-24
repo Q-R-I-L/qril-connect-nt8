@@ -1,0 +1,359 @@
+{
+  "meta": {
+    "product": "QRIL Connect",
+    "subtitle": "NinjaTrader 8 Edition",
+    "version": 1,
+    "updated": "2026-11-24",
+    "sources": [
+      "docs/ui/UI-00-AUDIT-IA.md",
+      "QRIL-Connect-NT8-Hermes-Enterprise-Auftrag-Windows-GUI-2026-11-24.docx §2",
+      "Design 01 Dashboard / Design 02 Historical Data Studio / Design 03 Trade & Execution Sync"
+    ],
+    "rule": "This file is the only place a colour, a size or a string is written. Everything under apps/control-center/**/Themes is generated from it by design/tools/gen_theme.py; a raw hex value in a view is a defect, and tests/test_design_system.py fails on it.",
+    "naming": {
+      "bg.*": "a surface colour; never used as text",
+      "fg.*": "a text colour; every declared fg/bg pair must meet its contrast floor",
+      "border.*": "a line; decorative dividers must be visible, focus rings must reach 3:1",
+      "accent.*": "action and selection, the only strong blue",
+      "ok|warn|bad|unknown.*": "status families: fg for text on a card, bg for the tint, onTint for text on the tint",
+      "data.positive|data.negative": "market values: green/red carry meaning and always travel with a sign or a word"
+    },
+    "rules": [
+      "Green only for a proven success, amber for a warning, red for an error or a destructive operation (order §2).",
+      "A status is never communicated by colour alone: every badge carries text and an icon (order §2, WCAG AA).",
+      "No number in the UI that the agent did not compute; UNKNOWN is a result, not an empty cell."
+    ]
+  },
+  "themes": {
+    "dark": {
+      "bg.app": "#070B10",
+      "bg.surface": "#0B1118",
+      "bg.card": "#111A24",
+      "bg.card.alt": "#0F1822",
+      "bg.input": "#0A0F16",
+      "bg.statusbar": "#0A0F16",
+      "bg.overlay": "#04070B",
+      "border.subtle": "#1E2A38",
+      "border.strong": "#556A82",
+      "border.focus": "#58A6FF",
+      "fg.primary": "#F8FAFC",
+      "fg.secondary": "#CBD5E1",
+      "fg.muted": "#94A3B8",
+      "fg.inverse": "#FFFFFF",
+      "accent.fill": "#1F6FEB",
+      "accent.fill.hover": "#1C64D9",
+      "accent.fill.pressed": "#16509F",
+      "accent.text": "#58A6FF",
+      "accent.tint": "#0C2A4D",
+      "ok.fg": "#22C55E",
+      "ok.bg": "#0F2A1B",
+      "ok.onTint": "#4ADE80",
+      "warn.fg": "#F59E0B",
+      "warn.bg": "#2A1F0B",
+      "warn.onTint": "#FBBF24",
+      "bad.fg": "#EF4444",
+      "bad.bg": "#2A1013",
+      "bad.onTint": "#F87171",
+      "unknown.fg": "#CBD5E1",
+      "unknown.bg": "#1B2430",
+      "info.fg": "#58A6FF",
+      "data.positive": "#22C55E",
+      "data.negative": "#EF4444",
+      "state.nav.selected.bg": "#0C4A6E",
+      "state.nav.selected.fg": "#F8FAFC",
+      "data.axis": "#64748B",
+      "data.grid": "#1B2430",
+      "unknown.onTint": "#E2E8F0"
+    },
+    "light": {
+      "bg.app": "#FFFFFF",
+      "bg.surface": "#F6F8FA",
+      "bg.card": "#FFFFFF",
+      "bg.card.alt": "#F6F8FA",
+      "bg.input": "#FFFFFF",
+      "bg.statusbar": "#F6F8FA",
+      "bg.overlay": "#EAEEF2",
+      "border.subtle": "#D0D7DE",
+      "border.strong": "#8C959F",
+      "border.focus": "#0550AE",
+      "fg.primary": "#1F2328",
+      "fg.secondary": "#424A53",
+      "fg.muted": "#59636E",
+      "fg.inverse": "#FFFFFF",
+      "accent.fill": "#0550AE",
+      "accent.fill.hover": "#043E82",
+      "accent.fill.pressed": "#032F63",
+      "accent.text": "#0550AE",
+      "accent.tint": "#DDF4FF",
+      "ok.fg": "#116329",
+      "ok.bg": "#DAFBE1",
+      "ok.onTint": "#0A3D1C",
+      "warn.fg": "#7D4E00",
+      "warn.bg": "#FFF8C5",
+      "warn.onTint": "#4D3000",
+      "bad.fg": "#A40E26",
+      "bad.bg": "#FFEBE9",
+      "bad.onTint": "#82071E",
+      "unknown.fg": "#59636E",
+      "unknown.bg": "#EAEEF2",
+      "info.fg": "#0550AE",
+      "data.positive": "#116329",
+      "data.negative": "#A40E26",
+      "state.nav.selected.bg": "#DDF4FF",
+      "state.nav.selected.fg": "#0550AE",
+      "data.axis": "#59636E",
+      "data.grid": "#D8DEE4",
+      "unknown.onTint": "#1F2328"
+    }
+  },
+  "contrast_pairs": [
+    {
+      "theme": "*",
+      "fg": "fg.primary",
+      "bg": "bg.app",
+      "min": 7.0,
+      "kind": "text"
+    },
+    {
+      "theme": "*",
+      "fg": "fg.primary",
+      "bg": "bg.card",
+      "min": 7.0,
+      "kind": "text"
+    },
+    {
+      "theme": "*",
+      "fg": "fg.secondary",
+      "bg": "bg.card",
+      "min": 4.5,
+      "kind": "text"
+    },
+    {
+      "theme": "*",
+      "fg": "fg.secondary",
+      "bg": "bg.app",
+      "min": 4.5,
+      "kind": "text"
+    },
+    {
+      "theme": "*",
+      "fg": "fg.muted",
+      "bg": "bg.card",
+      "min": 4.5,
+      "kind": "text"
+    },
+    {
+      "theme": "*",
+      "fg": "fg.muted",
+      "bg": "bg.app",
+      "min": 4.5,
+      "kind": "text"
+    },
+    {
+      "theme": "*",
+      "fg": "fg.muted",
+      "bg": "bg.card.alt",
+      "min": 4.5,
+      "kind": "text"
+    },
+    {
+      "theme": "*",
+      "fg": "accent.text",
+      "bg": "bg.card",
+      "min": 4.5,
+      "kind": "text"
+    },
+    {
+      "theme": "*",
+      "fg": "fg.inverse",
+      "bg": "accent.fill",
+      "min": 4.5,
+      "kind": "text"
+    },
+    {
+      "theme": "*",
+      "fg": "fg.inverse",
+      "bg": "accent.fill.hover",
+      "min": 4.5,
+      "kind": "text"
+    },
+    {
+      "theme": "*",
+      "fg": "fg.inverse",
+      "bg": "accent.fill.pressed",
+      "min": 4.5,
+      "kind": "text"
+    },
+    {
+      "theme": "*",
+      "fg": "state.nav.selected.fg",
+      "bg": "state.nav.selected.bg",
+      "min": 4.5,
+      "kind": "text"
+    },
+    {
+      "theme": "*",
+      "fg": "ok.fg",
+      "bg": "bg.card",
+      "min": 4.5,
+      "kind": "text"
+    },
+    {
+      "theme": "*",
+      "fg": "warn.fg",
+      "bg": "bg.card",
+      "min": 4.5,
+      "kind": "text"
+    },
+    {
+      "theme": "*",
+      "fg": "bad.fg",
+      "bg": "bg.card",
+      "min": 4.5,
+      "kind": "text"
+    },
+    {
+      "theme": "*",
+      "fg": "info.fg",
+      "bg": "bg.card",
+      "min": 4.5,
+      "kind": "text"
+    },
+    {
+      "theme": "*",
+      "fg": "ok.onTint",
+      "bg": "ok.bg",
+      "min": 4.5,
+      "kind": "text"
+    },
+    {
+      "theme": "*",
+      "fg": "warn.onTint",
+      "bg": "warn.bg",
+      "min": 4.5,
+      "kind": "text"
+    },
+    {
+      "theme": "*",
+      "fg": "bad.onTint",
+      "bg": "bad.bg",
+      "min": 4.5,
+      "kind": "text"
+    },
+    {
+      "theme": "*",
+      "fg": "unknown.fg",
+      "bg": "unknown.bg",
+      "min": 4.5,
+      "kind": "text"
+    },
+    {
+      "theme": "*",
+      "fg": "data.positive",
+      "bg": "bg.card",
+      "min": 4.5,
+      "kind": "text"
+    },
+    {
+      "theme": "*",
+      "fg": "data.negative",
+      "bg": "bg.card",
+      "min": 4.5,
+      "kind": "text"
+    },
+    {
+      "theme": "*",
+      "fg": "border.focus",
+      "bg": "bg.card",
+      "min": 3.0,
+      "kind": "ui"
+    },
+    {
+      "theme": "*",
+      "fg": "border.strong",
+      "bg": "bg.card",
+      "min": 3.0,
+      "kind": "ui"
+    }
+  ],
+  "typography": {
+    "family.ui": "Segoe UI",
+    "family.mono": "Cascadia Mono, Consolas",
+    "family.icon": "Segoe MDL2 Assets",
+    "size.display": 30,
+    "size.h1": 22,
+    "size.h2": 16,
+    "size.h3": 14,
+    "size.body": 13,
+    "size.small": 12,
+    "size.tiny": 11,
+    "size.metric": 26,
+    "weight.regular": 400,
+    "weight.medium": 500,
+    "weight.semibold": 600,
+    "lineheight.body": 20,
+    "lineheight.tight": 16
+  },
+  "spacing": {
+    "gap.2": 2,
+    "gap.4": 4,
+    "gap.6": 6,
+    "gap.8": 8,
+    "gap.12": 12,
+    "gap.16": 16,
+    "gap.20": 20,
+    "gap.24": 24,
+    "gap.32": 32,
+    "pad.card": 18,
+    "pad.page": 24
+  },
+  "shapes": {
+    "radius.control": 6,
+    "radius.card": 12,
+    "radius.pill": 999,
+    "stroke.thin": 1,
+    "stroke.focus": 2
+  },
+  "sizes": {
+    "shell.nav.width": 232,
+    "shell.topbar.height": 52,
+    "shell.statusbar.height": 28,
+    "control.height": 32,
+    "control.height.large": 38,
+    "row.height": 30,
+    "icon.small": 14,
+    "icon.normal": 18,
+    "window.min.width": 1180,
+    "window.min.height": 720,
+    "window.target.width": 1600,
+    "window.target.height": 980
+  },
+  "motion": {
+    "motion.fastMs": 120,
+    "motion.normalMs": 200
+  },
+  "glyphs": {
+    "glyph.ok": "",
+    "glyph.warn": "",
+    "glyph.error": "",
+    "glyph.unknown": "",
+    "glyph.offline": "",
+    "glyph.stale": "",
+    "glyph.refresh": "",
+    "glyph.chevron": "",
+    "glyph.settings": "",
+    "glyph.link": "",
+    "glyph.database": "",
+    "glyph.chart": "",
+    "glyph.shield": "",
+    "glyph.dashboard": "",
+    "glyph.code": "",
+    "glyph.folder": "",
+    "glyph.pulse": "",
+    "glyph.play": "",
+    "glyph.stop": "",
+    "glyph.info": "",
+    "glyph.alert": "",
+    "glyph.person": ""
+  }
+}

@@ -6,6 +6,30 @@ entries under *Unreleased* are on `main` but not published.
 
 ## [Unreleased]
 
+### Added — UI-01: one token file, generated dictionaries, and a computed contrast floor
+
+- **`design/tokens/qril-connect.tokens.json`** + **`design/i18n/strings.json`** are the only place a
+  colour, a size or a sentence is written. `design/tools/gen_theme.py` writes five WPF dictionaries
+  (`Tokens.Dark`, `Tokens.Light`, `Tokens.Common`, `Strings.en`, `Strings.de`) into
+  `apps/control-center/QRIL.Connect.DesignSystem/Themes/`; `--check` fails on drift, so „generated"
+  cannot decay into „generated once".
+- **`QRIL.Connect.DesignSystem`** — WPF class library (`net8.0-windows`, `EnableWindowsTargeting`):
+  0 errors, 0 warnings, XAML markup-compile included. `Themes/Controls.xaml` is hand-written and uses
+  token keys only: text styles, `Card`/`Panel`/`Divider`/`Header.Bar`/`Status.Bar`, status pills
+  (`Pill.Ok/Warn/Bad/Unknown/Offline/Info`), `Button.Primary/Secondary/Danger` with a token focus ring,
+  `Nav.Item` (RadioButton, selection from `state.nav.selected.*`), `Input.Text` and `Grid.Base` for
+  `DataGrid`. `ThemeResources.Apply(theme, language)` swaps palette and string pack at runtime.
+- **The contrast test changed the palette before it shipped**, which is what it is for: `border.strong`
+  was `#334155` — 1,69:1 on the card, invisible as a control boundary — now `#556A82` (3,15:1); and
+  `unknown.onTint` did not exist in either palette, so an „Unknown" pill would have borrowed its
+  neighbour's text colour. The design's `#2F80ED` also fails AA with white text (3,87:1), so the fill
+  is `#1F6FEB` (4,63:1) and links use `#58A6FF` (6,94:1).
+- 34 new tests (`tests/test_design_system.py`): both palettes complete and identically named, every
+  declared pair above its floor (4.5:1 text, 3:1 boundary) in **both** themes, every status family with
+  tint + text colour + glyph + word, both languages complete with no German left in the English
+  default, no raw hex outside the generated dictionaries, every `StaticResource` resolving, and the
+  committed XAML byte-identical to the generator output.
+
 ### Added — UI-00: the audit and the screen inventory the Windows shell is built on
 
 - **`docs/ui/UI-00-AUDIT-IA.md`** — the deliverable the Windows-GUI order asks for **before** any
