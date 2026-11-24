@@ -27,6 +27,9 @@ namespace QrilConnector.SelfTest
             // Lastprüfstand: eigener Modus, damit der normale Selbsttest ohne Netz
             // und ohne Zeitabhängigkeit bleibt (``--last <url> <s> <frames/s>``).
             if (args.Length > 0 && args[0] == "--last") return LastProbe.Run(args);
+            //: Frame-Datei für die Gegenprobe auf der Python-Seite
+            //: (`scripts/check_history_frames.py`).
+            if (args.Length > 1 && args[0] == "--emit-history") return HistoryPipeChecks.Emit(args[1]);
 
             Console.WriteLine("QrilConnector.SelfTest");
             Protokoll();
@@ -40,6 +43,7 @@ namespace QrilConnector.SelfTest
             ImportQuittung();
             PositionsBestand();
             Uebertragungsnachweis();
+            _fehler += HistoryPipeChecks.Run();
             Console.WriteLine(_fehler == 0 ? "\nALLE PRÜFUNGEN GRÜN" : $"\n{_fehler} FEHLER");
             return _fehler == 0 ? 0 : 1;
         }

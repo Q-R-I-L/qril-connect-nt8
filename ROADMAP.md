@@ -52,11 +52,12 @@ manifest, a coverage matrix and a reference comparison instead of a feature list
 - [x] Packaging: wheel + sdist, install and uninstall verified in a clean venv
 - [x] CI: three operating systems, `mypy --strict`, coverage ≥ 85 %, secret scan, tree hygiene,
       determinism job, SBOM
-- [ ] A second, independent ingest path — without it the reference-parity gate cannot close.
+- [~] A second, independent ingest path — without it the reference-parity gate cannot close.
       `verify` needs two exports; 0.1 has one (NT8's CSV). Measured 2026-11-06: the host holds
       8,339 minute and 2,142 tick `.ncd` files and no CSV at all (see `COMPATIBILITY.md`), so the
-      missing piece is not a data window but the second path: the 0.2 add-on, or an NCD reader
-      after the licensing question is answered.
+      missing piece is not a data window but the second path. That path now exists as code (the
+      0.2 add-on, WP-04); what it still lacks is the first live pull, which is the same open item
+      as above. An `.ncd` reader stays not planned while the licensing question is unanswered.
 
 Release gate for 0.1: an export can be produced, interrupted, resumed and verified by hash; the
 tool says which part of the data it could not judge; and no README claim lacks a test.
@@ -68,10 +69,17 @@ tool says which part of the data it could not judge; and no README claim lacks a
       between partitions with a `PARTIAL` manifest; resume skips the partitions whose checksum
       matches. No scheduler, and no write path into the queue: the agent has to be the only writer
       before anything asynchronous can submit or cancel work.
-- [~] NT8 history bridge (WP-04): the **agent half is in** — protocol 1 over the pipe
-      (`hist.request` / `hist.block` / `hist.done` / `hist.error`), sequence and hash
-      verification, `qrconnect history` pulls and exports in one step, 35 tests against a
-      stand-in add-on. The C# half (`BarsRequest` in the add-on) needs the Windows host.
+- [~] NT8 history bridge (WP-04): **both halves are in**, one live run is not. The agent speaks
+      protocol 1 (`hist.request` / `hist.block` / `hist.done` / `hist.error`), verifies sequence,
+      counts and stream hash, and `qrconnect history` pulls and exports in one step (35 tests
+      against a stand-in add-on). The add-on side is `packages/core/HistoryPipe.cs` (framing,
+      block split by rows *and* bytes, hash, named pipe `\\.\pipe\qril-connect`) plus
+      `apps/nt8-addon/Nt8HistorySource.cs` (`BarsRequest`: minute/day per window, ticks day by
+      day, `truncated` measured at the edges). Proven: the `net48` build has 0 errors against
+      NT8 8.1.8.4, the self-test is 163 green on Linux and on the host, and the C#-written frames
+      are read and hash-verified by the agent (`scripts/check_history_frames.py`). **Open:** one
+      export of a contract-day from a live NT8, byte-identical over two runs — that needs the
+      add-on installed inside NinjaTrader, which is an operator decision on the trading host.
 - [x] Trading-hours templates and session-keyed coverage (WP-13, first half): CME equity ETH and
       RTH 2026 under `packages/data-contracts/calendars/`, `qrconnect calendar` to inspect them,
       halts and half days expressed as `halt_at` / `segments`, sessions identified by the day they

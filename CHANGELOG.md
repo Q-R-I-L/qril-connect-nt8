@@ -6,6 +6,36 @@ entries under *Unreleased* are on `main` but not published.
 
 ## [Unreleased]
 
+### Added — the history pipe has its second implementation, and both agree on the bytes (WP-04)
+
+- **`packages/core/HistoryPipe.cs`** is the add-on side of protocol 1: greeting, one
+  `hist.request`, `hist.block` frames with a contiguous `seq`, `hist.done` with block and row
+  counts plus the stream hash, and `hist.error` with a named code. Blocks split on
+  `max_rows_per_block` **and** on bytes (half of the 4 MiB frame cap), because a block that only
+  respects the row count is a memory bug on the agent side. Unknown kind, non-ISO dates, a wrong
+  frame type and an empty source are refused by name — a closed pipe is never an ending.
+- **`HistoryPipeHost`** serves `\\.\pipe\qril-connect` from a background thread, one connection at
+  a time. No port, no firewall rule, nothing to misconfigure (master plan §9.1).
+- **`apps/nt8-addon/Nt8HistorySource.cs`** is the part that needs NinjaTrader: minute and day
+  series in one `BarsRequest` per window, 1-tick series day by day (a 30-day tick request loads
+  millions of bars into the platform's callback thread). Prices leave as **decimal strings** —
+  there is no code path that puts a JSON float on the wire. `truncated` is measured at the edges:
+  if the first row starts after the requested day, or the last ends before it, the platform held
+  less than was asked for and the pull says so instead of presenting a short series as complete.
+- **The add-on starts the pipe on `State.Active` regardless of `C:\qril\connector.json`.** Before
+  this, an installation without that file stayed passive and there was no way to ask for history
+  at all. It is switched off only by an explicit `{"history_pipe": 0}` in `C:\qril\connect.json`.
+- **Proof without a trading host, in two directions.** `tests/selftest/HistoryPipeChecks.cs` (31
+  checks, self-test now 163) drives the real server over a duplex stream and compares the stream
+  hash against a value the **Python** side computed over the same three rows
+  (`0f175c16…`) — if the hashes match, both implementations mean the same bytes.
+  `scripts/check_history_frames.py` goes the other way: it feeds the frames the C# side wrote into
+  the agent's own `HistoryStream`, which verifies sequence, counts and hash.
+- Verified on the reference Windows host: `QrilConnector.Nt8.csproj` builds against NT8 8.1.8.4
+  with **0 errors**, and the self-test is green there as well. **Not** verified: a live
+  `BarsRequest` pull — that needs the add-on installed inside NinjaTrader, and no test here can
+  stand in for it. `KNOWN_LIMITATIONS.md` says so in the same words.
+
 ### Added — the API answers the two questions it could not: "what ticks?" and "what changed?" (WP-07 / OB-08)
 
 - **`GET /v1/datasets/{name}/ticks?limit=&after=&contract=`** pages a tick dataset in time order.
