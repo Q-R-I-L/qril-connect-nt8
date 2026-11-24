@@ -90,6 +90,11 @@ def main(argv: list[str]) -> int:
     print("agent ← C# frames")
     check("hello carries protocol 1", hello.get("protocol") == 1, str(hello.get("protocol")))
     check("hello names the product", hello.get("product") == "QRIL Connect", str(hello.get("product")))
+    check(
+        "hello lists the capabilities of this add-on build",
+        hello.get("features") == ["history"],
+        str(hello.get("features")),
+    )
     check("three rows arrived", len(rows) == 3, str(len(rows)))
     check("one block", summary.blocks == 1, str(summary.blocks))
     check("the add-on's block count matched", summary.claimed_blocks == 1, str(summary.claimed_blocks))

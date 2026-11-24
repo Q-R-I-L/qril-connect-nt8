@@ -71,6 +71,19 @@ A template is a claim, not a fact: `halt_at` cuts short the session that ends on
 empty `segments` list means no session opens (half day), and a holiday that says `early_close`
 without either is reported `UNKNOWN` rather than guessed.
 
+### Is the add-on there, and what can it do?
+
+```bash
+qrconnect addon --pipe qril-connect --require history,quotes
+```
+
+It connects, reads the greeting and prints the product, the add-on version, the NT8 version, the
+protocol and the `features` that build actually offers. The exit code separates three problems that
+look alike from the outside: `1` not connected (nothing answered — NinjaTrader running?), `2`
+incompatible (a protocol this agent does not read, or a required capability that is missing), `3`
+unconfirmed (the add-on predates the feature list, so the capability cannot be confirmed — try it
+instead of trusting the line).
+
 ### One price, and whether to trust it
 
 With the add-on installed, the same pipe answers a snapshot question:

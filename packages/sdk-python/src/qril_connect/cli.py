@@ -22,6 +22,8 @@ from . import __version__
 from .api import serve_in_background
 from .calendars import render as render_calendar
 from .calendars import summarise as summarise_calendar
+from .connection import inspect as inspect_addon
+from .connection import render as render_connection
 from .continuous import ROLL_RULES, build_continuous, roll_plan
 from .contractsgen import check_outputs, find_schema_dir, load_schemas, write_outputs
 from .demo import build_demo
@@ -277,6 +279,21 @@ def _source_name(request: HistoryRequest) -> str:
     safe_instrument = request.instrument.replace(" ", "_").replace("/", "_")
     safe_contract = request.contract.replace(" ", "_").replace("/", "_")
     return f"{safe_instrument}_{safe_contract}_{request.start}_{request.end}.csv"
+
+
+def cmd_addon(args: argparse.Namespace) -> int:
+    """What is on the other end of the pipe, and what it can do (OB-01).
+
+    Three outcomes with three exit codes, because they are different problems: not
+    connected (1) is an installation question, incompatible (2) is a version question,
+    and unconfirmed (3) is an add-on that predates the capability list.
+    """
+    required = tuple(name.strip() for name in (args.require or "").split(",") if name.strip())
+    report = inspect_addon(args.pipe, required=required, timeout=args.timeout)
+    if args.json:
+        pathlib.Path(args.json).write_text(json.dumps(report.as_dict(), indent=2) + "\n", encoding="utf-8")
+    print(render_connection(report))
+    return report.exit_code
 
 
 def cmd_quotes(args: argparse.Namespace) -> int:
@@ -992,6 +1009,20 @@ def build_parser() -> argparse.ArgumentParser:
     p_hist.add_argument("--dataset-id", help="dataset id to record in the manifest")
     p_hist.add_argument("--json", help="write the pull summary here")
     p_hist.set_defaults(func=cmd_history)
+
+    p_addon = sub.add_parser(
+        "addon",
+        help="ask the add-on on the other end of the pipe what it is and what it can do",
+    )
+    p_addon.add_argument("--pipe", required=True, help="pipe name (e.g. qril-connect) or full path")
+    p_addon.add_argument(
+        "--require",
+        default="",
+        help="comma-separated capabilities that must be offered (history, quotes)",
+    )
+    p_addon.add_argument("--timeout", type=float, default=10.0, help="connect timeout in seconds")
+    p_addon.add_argument("--json", help="write the report here")
+    p_addon.set_defaults(func=cmd_addon)
 
     p_quotes = sub.add_parser(
         "quotes",

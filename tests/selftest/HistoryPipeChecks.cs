@@ -224,6 +224,11 @@ namespace QrilConnector.SelfTest
                 if (Zahl(blocks[i], "seq") != i) seqOk = false;
             Check("seq läuft lückenlos ab 0", seqOk);
             JsonObject? done = Finde(frames, "hist.done", 0);
+            JsonArray? nurHistorie = frames.Count > 0 ? frames[0]["features"] as JsonArray : null;
+            Check("ein Add-on ohne Quote-Quelle meldet nur 'history'",
+                nurHistorie != null && nurHistorie.Count == 1 && nurHistorie[0]?.ToString() == "history",
+                nurHistorie == null ? "kein features-Feld" : nurHistorie.ToJsonString());
+
             Check("Abschluss zählt die Blöcke, nicht die Anfrage",
                 done != null && Zahl(done, "blocks") == 3);
 
@@ -370,6 +375,13 @@ namespace QrilConnector.SelfTest
             Check("Snapshot trägt den letzten Preis als STRING",
                 snapshot != null && Text(snapshot, "last") == "21038.5",
                 snapshot == null ? "fehlt" : Text(snapshot, "last"));
+            JsonArray? offered = frames.Count > 0 ? frames[0]["features"] as JsonArray : null;
+            var namen = new List<string>();
+            if (offered != null) foreach (JsonNode? item in offered) namen.Add(item?.ToString() ?? "");
+            Check("hello meldet die Fähigkeiten dieser Fassung",
+                namen.Contains("history") && namen.Contains("quotes"),
+                string.Join(",", namen));
+
             JsonNode? bid = snapshot?["bid"];
             JsonNode? ask = snapshot?["ask"];
             Check("nicht gemeldetes Bid/Ask wird WEGGELASSEN (keine 0)",

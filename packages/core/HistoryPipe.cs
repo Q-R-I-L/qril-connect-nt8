@@ -239,9 +239,13 @@ namespace QrilConnector.Core
             return value.ToString(CultureInfo.InvariantCulture);
         }
 
-        public static JsonObject Hello(string addonVersion, string ntVersion)
+        /// <summary>
+        /// Der Gruss. `features` ist additiv (OB-01): ein älteres Add-on lässt das Feld
+        /// weg, und der Agent sagt dann „nicht gemeldet", statt Fähigkeiten zu raten.
+        /// </summary>
+        public static JsonObject Hello(string addonVersion, string ntVersion, string[] features = null)
         {
-            return new JsonObject
+            var frame = new JsonObject
             {
                 ["protocol"] = ProtocolVersion,
                 ["type"] = TypeHello,
@@ -249,6 +253,13 @@ namespace QrilConnector.Core
                 ["addon_version"] = addonVersion ?? "",
                 ["nt_version"] = ntVersion ?? "",
             };
+            if (features != null)
+            {
+                var array = new JsonArray();
+                foreach (string feature in features) array.Add(feature);
+                frame["features"] = array;
+            }
+            return frame;
         }
 
         /// <summary>Ein Frame ist eine Zeile. Kompakt, damit `tail -f` ihn lesbar hält.</summary>
@@ -319,7 +330,11 @@ namespace QrilConnector.Core
             string requestId = "";
             try
             {
-                Write(stream, HistoryWire.Hello(_addonVersion, _ntVersion));
+                //: Fähigkeiten, die DIESE Fassung anbietet — nicht die, die sie gern hätte.
+                string[] features = _quotes == null
+                    ? new[] { "history" }
+                    : new[] { "history", "quotes" };
+                Write(stream, HistoryWire.Hello(_addonVersion, _ntVersion, features));
                 JsonObject line = ReadFrame(stream);
                 if (line == null)
                 {

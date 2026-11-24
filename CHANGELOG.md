@@ -6,6 +6,23 @@ entries under *Unreleased* are on `main` but not published.
 
 ## [Unreleased]
 
+### Added — one command answers "is the add-on there, and what can it do" (OB-01)
+
+- **`qrconnect addon --pipe qril-connect [--require history,quotes]`** connects, reads the greeting
+  and reports product, add-on version, NT8 version, protocol and capabilities. Before this, the
+  first sign of an old add-on was a failure in the middle of an export.
+- **Three outcomes, three exit codes, because they are three problems.** Not connected (1) is an
+  installation question and the message names what to check; incompatible (2) is a version question
+  (a protocol this agent does not read, or a capability that was required and is absent);
+  unconfirmed (3) is an add-on that predates the capability list — "I cannot confirm this" instead
+  of a guess.
+- **The greeting now carries `features`** (`["history"]`, `["history","quotes"]`), written by the
+  add-on from what that build actually offers — not from what it would like to offer. The field is
+  additive: an older add-on omits it and stays readable. A capability this agent does not know
+  (`orders`) is kept in the report and marked as newer, never treated as an error.
+- 15 tests in `test_connection.py`, two more self-test checks, and both frame-check scripts now
+  assert the capability list on the wire (`scripts/check_history_frames.py`, `check_quote_frames.py`).
+
 ### Added — a price you can judge instead of a stream you have to trust (OB-06)
 
 - **`qrconnect quotes --pipe qril-connect --instrument ES --contract "ES 12-26"`** asks the add-on

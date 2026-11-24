@@ -70,6 +70,11 @@ def main(argv: list[str]) -> int:
     check("the price arrived as a string", quote.last == "21038.5", quote.last)
     check("the contract is named", quote.contract == "ES 12-26", quote.contract)
     check("the greeting carried the NT8 version", (quote.hello or {}).get("nt_version") == "8.1.8.4")
+    check(
+        "the greeting lists history and quotes (OB-01 reads this)",
+        (quote.hello or {}).get("features") == ["history", "quotes"],
+        str((quote.hello or {}).get("features")),
+    )
     check("the age comes from the two wire stamps", abs(quote.age_seconds() - 2.0) < 1e-6, f"{quote.age_seconds()}")
     check("an unreported book stays absent", quote.missing() == ["bid", "ask"], str(quote.missing()))
     check("the verdict is FRESH for a 2 s old price", verdict.status == FRESH, verdict.status)

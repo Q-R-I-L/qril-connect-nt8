@@ -47,6 +47,7 @@ finds exactly those three and no others.
 | `qrconnect validate DIR [--calendar FILE] [--html FILE]` | coverage matrix, gaps, duplicates, DST, OHLC and volume checks; `--html` writes one self-contained, fully escaped report page |
 | `qrconnect calendar FILE [--start D] [--end D]` | what a trading-hours template claims, day by day: sessions in local time and UTC, holidays, halts, half days |
 | `qrconnect verify DIR --reference NT8.csv` | compare against an independent NinjaTrader export |
+| `qrconnect addon --pipe qril-connect [--require history,quotes]` | what the add-on is and what it can do: product, versions, protocol, `features`; not connected (1), incompatible (2) or unconfirmed (3) — three different answers |
 | `qrconnect history --pipe qril-connect --instrument ES --contract "ES 12-26" --start D --end D [--out DIR]` | pull history from the add-on over the named pipe and export it in one step — sequence, counts and stream hash verified, `truncated` becomes `UNKNOWN` |
 | `qrconnect quotes --pipe qril-connect --instrument ES --contract "ES 12-26" [--max-age S]` | one price snapshot with a verdict (`FRESH`/`STALE`/`UNKNOWN` as exit codes 0/2/3) — a snapshot, not a stream, and bid/ask stay absent if the add-on does not report them |
 | `qrconnect roll-plan DIR [--rule volume\|calendar]` | which contract is active when, the roll day and its evidence — writes nothing |
