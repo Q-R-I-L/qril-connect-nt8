@@ -124,6 +124,22 @@ namespace QrilConnector.SelfTest
             return _fehler == 0 ? 0 : 1;
         }
 
+        /// <summary>
+        /// Schreibt einen Snapshot-Durchlauf als Frame-Datei, damit die Python-Seite ihn
+        /// mit ihrem echten `quotes.snapshot()` lesen kann (Gegenprobe über die Sprachgrenze).
+        /// </summary>
+        public static int EmitQuote(string path)
+        {
+            var quelle = new FakeQuoteSource(Schnappschuss());
+            var server = new AddonServer(new FakeSource(DreiZeilen()), "0.2.0", "8.1.8.4", null, quelle);
+            List<JsonObject> frames = Fahre(server, QuoteAnfrage("quote-emit-1"), out _);
+            var text = new StringBuilder();
+            foreach (JsonObject frame in frames) text.Append(frame.ToJsonString()).Append('\n');
+            File.WriteAllText(path, text.ToString(), new UTF8Encoding(false));
+            Console.WriteLine("quote frames written: " + path + " (" + frames.Count + " frames)");
+            return _fehler == 0 ? 0 : 1;
+        }
+
         public static int Run()
         {
             Console.WriteLine("\nPipe-Protokoll 1 (WP-04, C#-Hälfte)");
@@ -133,6 +149,7 @@ namespace QrilConnector.SelfTest
             Blockgrenze();
             AbgelehnteAnfragen();
             Grenzen();
+            Quotes();
             return _fehler;
         }
 
@@ -220,10 +237,10 @@ namespace QrilConnector.SelfTest
         private static void AbgelehnteAnfragen()
         {
             var source = new FakeSource(DreiZeilen());
-            var server = new HistoryServer(source, "0.2.0", "8.1.8.4");
+            var server = new AddonServer(source, "0.2.0", "8.1.8.4");
 
             JsonObject kaputteArt = Anfrage("req-4", kind: "hour");
-            List<JsonObject> frames = Fahre(server, source, kaputteArt, out _);
+            List<JsonObject> frames = Fahre(server, kaputteArt, out _);
             JsonObject? error = Finde(frames, "hist.error", 0);
             Check("unbekannte kind ⇒ hist.error BAD_REQUEST",
                 error != null && Text(error, "code") == "BAD_REQUEST",
@@ -231,14 +248,14 @@ namespace QrilConnector.SelfTest
 
             JsonObject falscherTyp = Anfrage("req-5");
             falscherTyp["type"] = "hist.done";
-            frames = Fahre(server, source, falscherTyp, out _);
+            frames = Fahre(server, falscherTyp, out _);
             error = Finde(frames, "hist.error", 0);
             Check("falscher Typ ⇒ hist.error statt stillem Abschluss",
                 error != null && Text(error, "code") == "BAD_REQUEST");
 
             var leer = new FakeSource(new List<HistoryRow>());
-            var leerServer = new HistoryServer(leer, "0.2.0", "8.1.8.4");
-            frames = Fahre(leerServer, leer, Anfrage("req-6"), out _);
+            var leerServer = new AddonServer(leer, "0.2.0", "8.1.8.4");
+            frames = Fahre(leerServer, Anfrage("req-6"), out _);
             error = Finde(frames, "hist.error", 0);
             Check("leere Quelle ⇒ hist.error NO_DATA (kein leerer PASS)",
                 error != null && Text(error, "code") == "NO_DATA",
@@ -246,7 +263,7 @@ namespace QrilConnector.SelfTest
 
             JsonObject ohneDatum = Anfrage("req-7");
             ohneDatum["start"] = "02.01.2026";
-            frames = Fahre(server, source, ohneDatum, out _);
+            frames = Fahre(server, ohneDatum, out _);
             error = Finde(frames, "hist.error", 0);
             Check("kein ISO-Datum ⇒ BAD_REQUEST (nichts wird geraten)",
                 error != null && Text(error, "code") == "BAD_REQUEST");
@@ -289,17 +306,123 @@ namespace QrilConnector.SelfTest
             Check("Hash über alle Blöcke hinweg gleich dem Hash der Quelle", hashOk);
         }
 
+        // -- Preis-Snapshot (OB-06) -----------------------------------------------
+
+        private sealed class FakeQuoteSource : IQuoteSource
+        {
+            private readonly QuoteSnapshot _snapshot;
+            public int Aufrufe;
+
+            public FakeQuoteSource(QuoteSnapshot snapshot)
+            {
+                _snapshot = snapshot;
+            }
+
+            public QuoteSnapshot Read(QuoteRequest request)
+            {
+                Aufrufe++;
+                return _snapshot;
+            }
+        }
+
+        private static QuoteSnapshot Schnappschuss(bool mitBuch = false)
+        {
+            var snapshot = new QuoteSnapshot
+            {
+                Instrument = "ES",
+                Contract = "ES 12-26",
+                Last = "21038.5",
+                LastUtcUs = 1767400000000000 - 2000000,
+                TakenUtcUs = 1767400000000000,
+                Source = "BarsRequest",
+            };
+            if (mitBuch)
+            {
+                snapshot.Bid = "21038.25";
+                snapshot.Ask = "21038.75";
+            }
+            return snapshot;
+        }
+
+        private static JsonObject QuoteAnfrage(string id, bool mitInstrument = true)
+        {
+            var frame = new JsonObject
+            {
+                ["protocol"] = 1,
+                ["type"] = "quote.request",
+                ["id"] = id,
+                ["contract"] = "ES 12-26",
+            };
+            if (mitInstrument) frame["instrument"] = "ES";
+            return frame;
+        }
+
+        private static void Quotes()
+        {
+            var quelle = new FakeQuoteSource(Schnappschuss());
+            var server = new AddonServer(new FakeSource(DreiZeilen()), "0.2.0", "8.1.8.4", null, quelle);
+
+            List<JsonObject> frames = Fahre(server, QuoteAnfrage("q-1"), out _);
+            JsonObject? snapshot = Finde(frames, "quote.snapshot", 0);
+            JsonObject? done = Finde(frames, "quote.done", 0);
+            Check("Snapshot kommt als eigener Frame",
+                snapshot != null, frames.Count.ToString(CultureInfo.InvariantCulture));
+            Check("Snapshot trägt den letzten Preis als STRING",
+                snapshot != null && Text(snapshot, "last") == "21038.5",
+                snapshot == null ? "fehlt" : Text(snapshot, "last"));
+            JsonNode? bid = snapshot?["bid"];
+            JsonNode? ask = snapshot?["ask"];
+            Check("nicht gemeldetes Bid/Ask wird WEGGELASSEN (keine 0)",
+                bid == null && ask == null,
+                (bid?.ToJsonString() ?? "null") + "/" + (ask?.ToJsonString() ?? "null"));
+            Check("beide Zeitstempel reisen mit",
+                snapshot != null && Zahl(snapshot, "last_utc_us") > 0 && Zahl(snapshot, "taken_utc_us") > 0);
+            Check("Abschluss meldet delivered=1 und nennt den Kontrakt",
+                done != null && Zahl(done, "delivered") == 1 && Text(done, "contract") == "ES 12-26");
+            Check("Abschluss und Snapshot gehören zur Anfrage",
+                done != null && Text(done, "id") == "q-1" && snapshot != null && Text(snapshot, "id") == "q-1");
+            Check("die Quelle wird genau einmal gefragt", quelle.Aufrufe == 1, quelle.Aufrufe.ToString(CultureInfo.InvariantCulture));
+
+            var mitBuch = new FakeQuoteSource(Schnappschuss(mitBuch: true));
+            var serverBuch = new AddonServer(new FakeSource(DreiZeilen()), "0.2.0", "8.1.8.4", null, mitBuch);
+            List<JsonObject> framesBuch = Fahre(serverBuch, QuoteAnfrage("q-2"), out _);
+            JsonObject? snapshotBuch = Finde(framesBuch, "quote.snapshot", 0);
+            Check("gemeldetes Bid/Ask wird gemeldet",
+                snapshotBuch != null && Text(snapshotBuch, "bid") == "21038.25"
+                && Text(snapshotBuch, "ask") == "21038.75");
+
+            //: Ein Add-on ohne Quote-Quelle darf nicht so tun, als hätte es eine.
+            var ohne = new AddonServer(new FakeSource(DreiZeilen()), "0.2.0", "8.1.8.4");
+            var quelleOhne = new FakeSource(DreiZeilen());
+            List<JsonObject> framesOhne = Fahre(ohne, QuoteAnfrage("q-3"), out _);
+            JsonObject? error = Finde(framesOhne, "hist.error", 0);
+            Check("ohne Quote-Quelle ⇒ hist.error NOT_SUPPORTED",
+                error != null && Text(error, "code") == "NOT_SUPPORTED",
+                error == null ? "kein hist.error" : Text(error, "code"));
+
+            List<JsonObject> framesOhneInstrument = Fahre(server, QuoteAnfrage("q-4", mitInstrument: false), out _);
+            error = Finde(framesOhneInstrument, "hist.error", 0);
+            Check("Snapshot ohne Instrument ⇒ BAD_REQUEST",
+                error != null && Text(error, "code") == "BAD_REQUEST");
+
+            var unbekannt = new JsonObject { ["protocol"] = 1, ["type"] = "md.tick", ["id"] = "q-5" };
+            List<JsonObject> framesUnbekannt = Fahre(server, unbekannt, out _);
+            error = Finde(framesUnbekannt, "hist.error", 0);
+            Check("unbekannter Typ nennt beide erwarteten Typen",
+                error != null && Text(error, "detail").Contains("quote.request"),
+                error == null ? "kein hist.error" : Text(error, "detail"));
+        }
+
         // -- Prüfstand: Duplex-Speicherstrom --------------------------------------
 
         private static List<JsonObject> Fahre(List<HistoryRow> rows, JsonObject request, out FakeSource source,
                                              bool truncated = false)
         {
             source = new FakeSource(rows, truncated);
-            return Fahre(new HistoryServer(source, "0.2.0", "8.1.8.4"), source, request, out _);
+            return Fahre(new AddonServer(source, "0.2.0", "8.1.8.4"), request, out _);
         }
 
-        private static List<JsonObject> Fahre(HistoryServer server, IHistorySource quelle, JsonObject request,
-                                             out Exception? fehler)
+        private static List<JsonObject> Fahre(AddonServer server, JsonObject request, out Exception? fehler)
         {
             Exception? aufgetreten = null;
             var duplex = new DuplexStream();
@@ -327,7 +450,7 @@ namespace QrilConnector.SelfTest
                     //: Nach dem Abschluss ist der Durchlauf zu Ende; der Dienst
                     //: wartet auf die nächste Verbindung, nicht auf mehr Zeilen.
                     string type = Typ(frame);
-                    if (type == "hist.done" || type == "hist.error") break;
+                    if (type == "hist.done" || type == "quote.done" || type == "hist.error") break;
                 }
             }
             finally

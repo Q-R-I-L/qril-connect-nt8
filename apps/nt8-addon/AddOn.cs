@@ -62,7 +62,7 @@ namespace QrilConnector.Nt8
         }
 
         /// <summary>
-        /// Startet den Rohrhahn (`\\.\pipe\qril-connect`, Protokoll 1).
+        /// Startet den Rohrhahn (`\\.\pipe\qril-connect`, Protokoll 1: Historie und Snapshot).
         /// Abschaltbar über `C:\qril\connect.json` → <c>{"history_pipe": 0}</c>;
         /// Quelle ist `Nt8HistorySource` (BarsRequest).
         /// </summary>
@@ -80,7 +80,10 @@ namespace QrilConnector.Nt8
                 string ntVersion = "";
                 try { ntVersion = typeof(Account).Assembly.GetName().Version?.ToString() ?? ""; }
                 catch { }
-                var server = new HistoryServer(new Nt8HistorySource(QrilLog.Write), addonVersion, ntVersion, QrilLog.Write);
+                //: Ein Rohr, zwei Fähigkeiten: Historie (WP-04) und Preis-Snapshot (OB-06).
+                var server = new AddonServer(
+                    new Nt8HistorySource(QrilLog.Write), addonVersion, ntVersion, QrilLog.Write,
+                    new Nt8QuoteSource(QrilLog.Write));
                 _historyPipe = new HistoryPipeHost(server, HistoryWire.PipeName, QrilLog.Write);
                 _historyPipe.Start();
             }

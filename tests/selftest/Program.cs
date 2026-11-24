@@ -30,6 +30,8 @@ namespace QrilConnector.SelfTest
             //: Frame-Datei für die Gegenprobe auf der Python-Seite
             //: (`scripts/check_history_frames.py`).
             if (args.Length > 1 && args[0] == "--emit-history") return HistoryPipeChecks.Emit(args[1]);
+            //: Dasselbe für den Preis-Snapshot (OB-06), gelesen von `scripts/check_quote_frames.py`.
+            if (args.Length > 1 && args[0] == "--emit-quote") return HistoryPipeChecks.EmitQuote(args[1]);
 
             Console.WriteLine("QrilConnector.SelfTest");
             Protokoll();

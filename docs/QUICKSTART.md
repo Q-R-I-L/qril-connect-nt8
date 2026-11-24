@@ -71,6 +71,23 @@ A template is a claim, not a fact: `halt_at` cuts short the session that ends on
 empty `segments` list means no session opens (half day), and a holiday that says `early_close`
 without either is reported `UNKNOWN` rather than guessed.
 
+### One price, and whether to trust it
+
+With the add-on installed, the same pipe answers a snapshot question:
+
+```bash
+qrconnect quotes --pipe qril-connect --instrument ES --contract "ES 12-26"
+```
+
+It prints the price, when it happened, when the add-on read it, and a verdict — `FRESH`, `STALE` or
+`UNKNOWN`, with exit codes 0/2/3. This is **not** a live feed and does not update itself; ask again
+for another price. Bid/ask appear only when the add-on reports them — without a depth subscription
+the line says "not reported" instead of showing a zero.
+
+`--max-age` is how old the price may already have been when it was read (default 60 s). A price
+stamped *after* the snapshot that carries it is `UNKNOWN`, not `FRESH`: a clock that runs backwards
+cannot prove that data is current.
+
 ## 5. Long exports: queue them
 
 ```bash

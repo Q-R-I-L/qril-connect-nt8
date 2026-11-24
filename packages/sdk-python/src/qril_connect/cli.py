@@ -48,6 +48,11 @@ from .qril import read_token_file, render_prepare
 from .qril import render_status as render_pairing
 from .qril import revoke as qril_revoke
 from .qril import status as qril_status
+from .quotes import DEFAULT_MAX_AGE_SECONDS
+from .quotes import QuoteRequest
+from .quotes import assess as assess_quote
+from .quotes import render as render_quote
+from .quotes import snapshot as read_snapshot
 from .quality import render_text, validate_dataset
 from .reconcile import reconcile
 from .reconcile import render as render_reconcile
@@ -272,6 +277,34 @@ def _source_name(request: HistoryRequest) -> str:
     safe_instrument = request.instrument.replace(" ", "_").replace("/", "_")
     safe_contract = request.contract.replace(" ", "_").replace("/", "_")
     return f"{safe_instrument}_{safe_contract}_{request.start}_{request.end}.csv"
+
+
+def cmd_quotes(args: argparse.Namespace) -> int:
+    """Read one price snapshot from the add-on and judge whether it is still usable.
+
+    No export and no dataset: a snapshot is a moment, not history. The verdict is the
+    product here — `STALE` and `UNKNOWN` are answers, and both are exit codes.
+    """
+    request = QuoteRequest(instrument=args.instrument, contract=args.contract)
+    try:
+        channel = open_pipe(args.pipe, timeout=args.timeout)
+        try:
+            quote = read_snapshot(channel, request)
+        finally:
+            channel.close()
+    except HistoryError as exc:
+        raise UsageError(str(exc)) from None
+    verdict = assess_quote(quote, max_age_seconds=args.max_age)
+    if args.json:
+        payload = {"quote": quote.as_dict(), "verdict": verdict.as_dict()}
+        pathlib.Path(args.json).write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    print(render_quote(quote, verdict))
+    if verdict.status != "FRESH":
+        print(
+            f"\nthis is not a tradable price: {verdict.status}. Run `qrconnect quotes` again "
+            "when the add-on has a fresh tick."
+        )
+    return verdict.exit_code
 
 
 def cmd_calendar(args: argparse.Namespace) -> int:
@@ -959,6 +992,23 @@ def build_parser() -> argparse.ArgumentParser:
     p_hist.add_argument("--dataset-id", help="dataset id to record in the manifest")
     p_hist.add_argument("--json", help="write the pull summary here")
     p_hist.set_defaults(func=cmd_history)
+
+    p_quotes = sub.add_parser(
+        "quotes",
+        help="read one price snapshot from the add-on (an answer to a question, never a stream)",
+    )
+    p_quotes.add_argument("--pipe", required=True, help="pipe name (e.g. qril-connect) or full path")
+    p_quotes.add_argument("--instrument", required=True, help="root symbol, e.g. ES")
+    p_quotes.add_argument("--contract", required=True, help="full contract, e.g. 'ES 12-26'")
+    p_quotes.add_argument("--timeout", type=float, default=30.0, help="connect timeout in seconds")
+    p_quotes.add_argument(
+        "--max-age",
+        type=float,
+        default=DEFAULT_MAX_AGE_SECONDS,
+        help="how old the price may be at the moment the add-on read it (seconds)",
+    )
+    p_quotes.add_argument("--json", help="write the snapshot and the verdict here")
+    p_quotes.set_defaults(func=cmd_quotes)
 
     p_cal = sub.add_parser("calendar", help="show the sessions a trading-hours template claims")
     p_cal.add_argument("file", nargs="?", help="calendar JSON, or a shipped template name")
