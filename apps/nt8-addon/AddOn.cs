@@ -22,6 +22,7 @@ namespace QrilConnector.Nt8
     public class QrilConnectorAddOn : AddOnBase
     {
         private QrilRuntime _runtime;
+        private HistoryPipeHost _historyPipe;
 
         protected override void OnStateChange()
         {
@@ -29,7 +30,8 @@ namespace QrilConnector.Nt8
             {
                 case State.SetDefaults:
                     Name = "QRIL Connector";
-                    Description = "Sendet Marktdaten und Kontozustand an QRIL (ausgehender Kanal).";
+                    Description = "Sendet Marktdaten und Kontozustand an QRIL (ausgehender Kanal) "
+                                  + "und liefert Historie über das lokale Rohr aus.";
                     break;
 
                 case State.Active:
@@ -42,13 +44,77 @@ namespace QrilConnector.Nt8
                     {
                         QrilLog.Write("Start fehlgeschlagen: " + ex);
                     }
+                    //: Der Historien-Dienst hängt ABSICHTLICH nicht an der
+                    //: QRIL-Konfiguration: er ist der Kern des offenen Produkts
+                    //: („Export ohne manuellen CSV-Schritt"). Ohne
+                    //: `C:\qril\connector.json` blieb das Add-on bisher passiv —
+                    //: dann gäbe es auch keinen Weg, Historie zu holen.
+                    StartHistoryPipe();
                     break;
 
                 case State.Terminated:
+                    StopHistoryPipe();
                     try { _runtime?.Dispose(); } catch { }
                     _runtime = null;
                     QrilLog.Write("Add-on beendet");
                     break;
+            }
+        }
+
+        /// <summary>
+        /// Startet den Rohrhahn (`\\.\pipe\qril-connect`, Protokoll 1).
+        /// Abschaltbar über `C:\qril\connect.json` → <c>{"history_pipe": 0}</c>;
+        /// Quelle ist `Nt8HistorySource` (BarsRequest).
+        /// </summary>
+        private void StartHistoryPipe()
+        {
+            try
+            {
+                if (HistoryPipeEnabled() == false)
+                {
+                    QrilLog.Write("history: abgeschaltet (connect.json: history_pipe=0)");
+                    return;
+                }
+                Version version = typeof(QrilConnectorAddOn).Assembly.GetName().Version;
+                string addonVersion = version != null ? version.ToString() : "0";
+                string ntVersion = "";
+                try { ntVersion = typeof(Account).Assembly.GetName().Version?.ToString() ?? ""; }
+                catch { }
+                var server = new HistoryServer(new Nt8HistorySource(QrilLog.Write), addonVersion, ntVersion, QrilLog.Write);
+                _historyPipe = new HistoryPipeHost(server, HistoryWire.PipeName, QrilLog.Write);
+                _historyPipe.Start();
+            }
+            catch (Exception ex)
+            {
+                // Ein Rohr, das nicht startet, darf den Live-Kanal nicht mitreissen.
+                QrilLog.Write("history: pipe not started: " + ex.GetType().Name + ": " + ex.Message);
+                _historyPipe = null;
+            }
+        }
+
+        private void StopHistoryPipe()
+        {
+            try { _historyPipe?.Dispose(); } catch { }
+            _historyPipe = null;
+        }
+
+        /// <summary>Standard AN. Nur ein ausdrückliches 0 schaltet ab.</summary>
+        private static bool HistoryPipeEnabled()
+        {
+            const string path = @"C:\qril\connect.json";
+            try
+            {
+                if (!File.Exists(path)) return true;
+                var config = JsonNode.Parse(File.ReadAllText(path)) as JsonObject;
+                JsonNode node = config?["history_pipe"];
+                if (node == null) return true;
+                int value;
+                return !int.TryParse(node.ToString(), out value) || value != 0;
+            }
+            catch
+            {
+                // Eine kaputte Datei ist kein Grund, den Export abzuschalten.
+                return true;
             }
         }
     }

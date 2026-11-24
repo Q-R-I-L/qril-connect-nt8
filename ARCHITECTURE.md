@@ -89,8 +89,21 @@ The open decision in the readiness assessment was "reuse `Frame` or use JSON lin
 - **`truncated` is recorded, not smoothed.** NT8 returns what the platform holds; when that is less
   than was asked for, the pull ends in `UNKNOWN`.
 
-The add-on side (WP-04, C#) must implement exactly this and nothing else; the tests in
-`packages/sdk-python/tests/test_history.py` are the acceptance for the framing.
+The add-on side implements exactly this and nothing else: `packages/core/HistoryPipe.cs` carries
+the framing, the contiguous `seq`, the block split (by rows *and* by bytes — a block that only
+respects the row count is a memory bug on the agent side), the stream hash and the named pipe
+`\\.\pipe\qril-connect`; `apps/nt8-addon/Nt8HistorySource.cs` is the only part that needs
+NinjaTrader (`BarsRequest`). Three checks guard it, and they are deliberately independent:
+
+1. `packages/sdk-python/tests/test_history.py` — the agent against a stand-in add-on, including
+   every refusal path.
+2. `tests/selftest/HistoryPipeChecks.cs` — the real server over a duplex stream, with a golden
+   stream hash that the **Python** side computed; equal hashes mean both sides mean the same bytes.
+3. `scripts/check_history_frames.py` — frames written by C# are read by the agent's own
+   `HistoryStream`, which verifies sequence, counts and hash.
+
+A live `BarsRequest` pull is not among them, because it needs a licensed host with the add-on
+installed; `KNOWN_LIMITATIONS.md` states that boundary in the same words.
 
 ## Job state: the queue is the agent's memory
 

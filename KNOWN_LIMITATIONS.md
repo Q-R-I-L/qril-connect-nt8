@@ -12,8 +12,9 @@ Last reviewed: 2026-11-23, for `0.1.0.dev0`.
   warning on the next NinjaTrader build, and it would decode data whose distribution rights
   are unclear. The roadmap keeps it as *not planned* until the licensing question is answered
   in writing. `qrconnect` therefore takes CSV (and any canonical source) as input, not `.ncd`.
-- **No NinjaTrader add-on, no DLL, no NinjaScript source.** Release 0.2. Everything in 0.1
-  runs without NinjaTrader installed.
+- **No NinjaTrader add-on ships in 0.1.** Release 0.2. Everything in 0.1 runs without NinjaTrader
+  installed. The add-on source is in the tree (`apps/nt8-addon/`) and builds for `net48` against
+  8.1.8.4, but nothing here is a released artefact and no installer places it inside NT8.
 - **No order entry, no broker login, no account handling.** Not before 0.3, SIM-only, behind a
   separate security review. There is no order code path in this package at all.
 - **No live tick stream.** Permanently out of scope (master plan §24.4): the NT8 delivery path
@@ -24,8 +25,10 @@ Last reviewed: 2026-11-23, for `0.1.0.dev0`.
   reconciliation screens, light theme — is not in this release, and several of those areas have no
   data source in it either.
 - **The Windows half of the bundle is unproven.** `install.ps1`/`uninstall.ps1` are written and
-  checksummed, but no Windows host ran them here; the net48 add-on is likewise built only on
-  Windows. Treat the PowerShell path as untested until the acceptance run is recorded.
+  checksummed, but no Windows host ran them here. The `net48` add-on does build on the reference
+  host (0 errors, NT8 8.1.8.4) — that is a compile proof, not an install proof: nothing has copied
+  it into `Documents\NinjaTrader 8\bin\Custom` and started NinjaTrader with it. Treat the
+  PowerShell path and the installed add-on as untested until the acceptance run is recorded.
 - **QRIL pairing is a member feature and has no transport.** An account is required, the endpoint
   must be qril.io, and staging without an active member pairing is refused. What the tool cannot do
   is verify the membership — that only the QRIL API can, and there is no API in this release. The local record exists (scoped, expiring, revocable offline)
@@ -55,13 +58,19 @@ Last reviewed: 2026-11-23, for `0.1.0.dev0`.
   `COMPATIBILITY.md`; not one `.ncd` file was decoded, because nothing in this release reads that
   format.
 
-- **The pipe protocol exists, the add-on that speaks it does not.** `qrconnect history` implements
-  the agent half of protocol 1 (`hist.request` / `hist.block` / `hist.done` / `hist.error`) and is
-  tested against a stand-in add-on, including the refusal paths: a sequence gap, a closed pipe
-  before `hist.done`, a float price, an oversized block, a stream hash that does not match. What no
-  test here proves is the C# half: `BarsRequest` is a NinjaTrader API and needs a licensed Windows
-  host to build and to run. Until that exists, "reads history from NinjaTrader without a manual CSV
-  step" is an unfinished sentence, not a feature.
+- **Both halves of the pipe exist; a live pull from NinjaTrader has not happened.** `qrconnect
+  history` implements the agent half of protocol 1 (`hist.request` / `hist.block` / `hist.done` /
+  `hist.error`) and is tested against a stand-in add-on, including the refusal paths: a sequence
+  gap, a closed pipe before `hist.done`, a float price, an oversized block, a stream hash that does
+  not match. The add-on half is `packages/core/HistoryPipe.cs` (framing, block split, hash, named
+  pipe) with `apps/nt8-addon/Nt8HistorySource.cs` over `BarsRequest`. What has been proven is the
+  contract and the compile: 31 self-test checks over a duplex stream, a golden stream hash that the
+  Python side computed, frames written by C# read back and verified by the agent's own
+  `HistoryStream`, and a `net48` build against NT8 8.1.8.4 with 0 errors on the reference host.
+  What has **not** been proven is the one thing only NinjaTrader can answer: that `BarsRequest`
+  returns the rows this code expects, for a real contract-day, twice, byte-identically. That needs
+  the add-on installed inside NinjaTrader on a licensed host, and until then "reads history from
+  NinjaTrader without a manual CSV step" is an unfinished sentence, not a feature.
 
 - **Reference parity is not closable in 0.1, by construction.** `qrconnect verify` compares a
   dataset with a *second, independent* export of the same period. In 0.1 the only ingest path is
