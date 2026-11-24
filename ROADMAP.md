@@ -115,6 +115,12 @@ tool says which part of the data it could not judge; and no README claim lacks a
       Release gate 5 is closed by this: the trade sync exists as a standalone export. Open: no live
       sync, and `completeness` stays `unverified` — whether the file holds every open position can
       only be judged against the broker
+- [~] Connection center (OB-01): **the terminal half is in** — `qrconnect addon` connects, greets and
+      reports product/version/NT8 version/protocol/capabilities, with not-connected (1),
+      incompatible (2) and unconfirmed (3) as separate answers. The add-on writes a `features` list
+      of what that build actually offers. Open: the GUI half — NT8 installations found on disk,
+      account overview, heartbeat history, settings without editing files — which needs the
+      Windows host.
 - [~] Quote monitor (OB-06): **the snapshot half is in** — `qrconnect quotes` asks the add-on for
       one price over the same pipe as history and prints it with a `FRESH`/`STALE`/`UNKNOWN`
       verdict (0/2/3 as exit codes). The age is judged from the two timestamps the add-on reports,

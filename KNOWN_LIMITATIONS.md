@@ -27,6 +27,10 @@ Last reviewed: 2026-11-23, for `0.1.0.dev0`.
   the history pipe: the framing is proven on both sides (23 tests, 11 self-test checks, frames
   written by C# read back by the agent's own `quotes.snapshot()`), the `net48` add-on builds with 0
   errors, and what a live `BarsRequest` returns is unmeasured until the add-on runs inside NT8.
+- **No connection screen.** `qrconnect addon` reports what the pipe answers — product, versions,
+  protocol, capabilities — and nothing about what is *installed*: no scan for NT8 installations, no
+  account overview, no heartbeat history. Those need the Windows host and a GUI, and an add-on that
+  is not running cannot be asked anything at all.
 - **No full GUI.** CLI, read-only API, MCP, and a read-only control centre at `/ui` (overview,
   datasets, detail, jobs, limits). The write half of WP-14 — live quotes, order/SIM pages,
   reconciliation screens, light theme — is not in this release, and several of those areas have no
