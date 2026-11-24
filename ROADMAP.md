@@ -168,9 +168,12 @@ tool says which part of the data it could not judge; and no README claim lacks a
       92.6 MB at 500k bars and 89.4 MB at 150k, measured on one fixed input, with report equality
       asserted in `tests/test_streaming_validate.py`. The exporter folds its partitions while
       writing them (140.4 instead of 218.5 MB at 150k bars)
-- [ ] Streaming export: the bar list is still held before sorting and partitioning (310 MB at
-      500k bars). Doing the same to the write path needs an external sort — that is the next block,
-      not the report
+- [x] Streaming export: the bar list is no longer held. An external sort (`sorter.py`: bounded
+      buffer, sorted runs on disk, k-way merge) writes partitions as the merged stream crosses a
+      day boundary. Measured on one fixed input: 500k bars 314 MB → 171 MB, 1M bars 561 MB → 171 MB
+      — the peak no longer follows the row count — with all partition hashes unchanged and a test
+      asserting that the spilled and in-memory paths write identical bytes. The cost is temporary
+      disk (the size of the source) and ~26 % more time at 1M rows; both are in `BENCHMARK.md`
 
 ## Later — and only with a separate security review
 

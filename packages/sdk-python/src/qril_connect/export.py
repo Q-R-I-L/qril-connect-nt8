@@ -17,16 +17,21 @@ Layout is one partition per instrument, contract and local day:
     <out>/manifest.json
     <out>/checkpoint.json          (only while a run is resumable)
     <out>/quality_report.json
+
+Memory: the source is read once into a `SortedBarSpool` (see `sorter.py`), which keeps a bounded
+buffer and spills sorted runs to disk once the source is larger than that. Partitions are then
+written as the merged stream crosses a day boundary, so at most one partition is in memory. A
+source that fits in the buffer takes the path it always did — no run file is written and the
+bytes are unchanged.
 """
 
 from __future__ import annotations
 
 import datetime as dt
 import hashlib
-import itertools
 import json
 import pathlib
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -44,6 +49,7 @@ from .model import (
     utc_us,
 )
 from .quality import fold_partition, validate_dataset
+from .sorter import DEFAULT_SPOOL_ROWS, SortedBarSpool, clean_stale_spools, spool_directory
 
 COMPLETE = "COMPLETE"
 PARTIAL = "PARTIAL"
@@ -79,6 +85,9 @@ class ExportRequest:
     nt8_version: str | None = None
     provider: str | None = None
     notes: dict[str, Any] = field(default_factory=dict)
+    #: How many bars are held in memory before a sorted run is written. Not part of the output
+    #: identity: a smaller buffer changes the number of run files, never the bytes.
+    sort_buffer_rows: int = DEFAULT_SPOOL_ROWS
 
 
 def _stable_id(*parts: str) -> str:
@@ -102,11 +111,35 @@ def parse_local_time(raw: str | None, tz: str | None) -> int:
     raise UsageError(f"unrecognised timestamp {raw!r} (expected e.g. 2026-09-17 09:30:00)")
 
 
-def bars_from_rows(rows: Iterable[dict[str, Any]], request: ExportRequest) -> list[Bar]:
-    """Turn source rows into canonical bars.
+def bar_from_row(row: dict[str, Any], request: ExportRequest, *, has_us: bool) -> Bar:
+    """One source row as a canonical bar — the single place that decides how a row is read."""
+    stamp = (
+        int(row["bar_utc_us"])
+        if has_us
+        else parse_local_time(row.get("time") or row.get("timestamp"), request.tz)
+    )
+    return Bar(
+        instrument=row["instrument"],
+        contract=row["contract"],
+        timeframe=row.get("timeframe") or request.timeframe,
+        timestamp_semantics=row.get("timestamp_semantics") or request.semantics,
+        bar_utc_us=stamp,
+        open=float(row["open"]),
+        high=float(row["high"]),
+        low=float(row["low"]),
+        close=float(row["close"]),
+        volume=int(float(row["volume"])),
+        is_partial=str(row.get("is_partial", "false")).lower() in ("1", "true", "yes"),
+        session=row.get("session") or None,
+        source=row.get("source") or request.source_kind,
+    )
 
-    Consumes the iterable exactly once and keeps only the bars: the raw row dicts are not
-    retained, which is most of the memory a large source would otherwise cost.
+
+def iter_bars(rows: Iterable[dict[str, Any]], request: ExportRequest) -> Iterator[Bar]:
+    """Turn source rows into canonical bars, one at a time.
+
+    The first row decides whether the source carries UTC microseconds; a source without them
+    needs `--tz`, and that is refused here instead of being guessed per row.
     """
     iterator = iter(rows)
     try:
@@ -116,31 +149,14 @@ def bars_from_rows(rows: Iterable[dict[str, Any]], request: ExportRequest) -> li
     has_us = "bar_utc_us" in first
     if not has_us and not request.tz:
         raise UsageError("a source without bar_utc_us needs --tz (IANA zone of the local times)")
-    bars: list[Bar] = []
-    for row in itertools.chain((first,), iterator):
-        stamp = (
-            int(row["bar_utc_us"])
-            if has_us
-            else parse_local_time(row.get("time") or row.get("timestamp"), request.tz)
-        )
-        bars.append(
-            Bar(
-                instrument=row["instrument"],
-                contract=row["contract"],
-                timeframe=row.get("timeframe") or request.timeframe,
-                timestamp_semantics=row.get("timestamp_semantics") or request.semantics,
-                bar_utc_us=stamp,
-                open=float(row["open"]),
-                high=float(row["high"]),
-                low=float(row["low"]),
-                close=float(row["close"]),
-                volume=int(float(row["volume"])),
-                is_partial=str(row.get("is_partial", "false")).lower() in ("1", "true", "yes"),
-                session=row.get("session") or None,
-                source=row.get("source") or request.source_kind,
-            )
-        )
-    return bars
+    yield bar_from_row(first, request, has_us=has_us)
+    for row in iterator:
+        yield bar_from_row(row, request, has_us=has_us)
+
+
+def bars_from_rows(rows: Iterable[dict[str, Any]], request: ExportRequest) -> list[Bar]:
+    """Every bar of a source as a list. Kept for callers that want the whole thing."""
+    return list(iter_bars(rows, request))
 
 
 def partition_path(instrument: str, contract: str, day: dt.date, suffix: str) -> str:
@@ -159,14 +175,29 @@ def require_manifest(dataset_dir: pathlib.Path) -> None:
         )
 
 
-def _group_by_partition(
-    bars: Iterable[Bar], tz: str
-) -> dict[tuple[str, str, dt.date], list[Bar]]:
-    groups: dict[tuple[str, str, dt.date], list[Bar]] = {}
-    for bar in bars:
-        key = (bar.instrument, bar.contract, day_in_tz(bar.bar_utc_us, tz))
-        groups.setdefault(key, []).append(bar)
-    return groups
+def _fill_spool(
+    rows: Iterable[dict[str, Any]], request: ExportRequest, spool: SortedBarSpool
+) -> tuple[str, list[str], int]:
+    """Pass one: every bar into the spool, plus the identity the manifest needs.
+
+    Only the *set* of instruments and contracts is kept, never the rows. A source that mixes
+    instruments is refused here, before a manifest exists, exactly as it was before.
+    """
+    instruments: set[str] = set()
+    contracts: set[str] = set()
+    count = 0
+    for bar in iter_bars(rows, request):
+        instruments.add(bar.instrument)
+        contracts.add(bar.contract)
+        spool.add(bar)
+        count += 1
+    if len(instruments) > 1:
+        raise UsageError(
+            f"source mixes instruments {sorted(instruments)}: export one instrument per run, "
+            "otherwise a partition's identity is ambiguous"
+        )
+    spool.seal()
+    return next(iter(instruments)), sorted(contracts), count
 
 
 def _read_checkpoint(dataset_dir: pathlib.Path) -> dict[str, Any]:
@@ -182,17 +213,6 @@ def _write_checkpoint(dataset_dir: pathlib.Path, checkpoint: dict[str, Any]) -> 
     path.write_text(json.dumps(checkpoint, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
-def _split_identity(bars: list[Bar]) -> tuple[str, list[str]]:
-    instruments = sorted({bar.instrument for bar in bars})
-    if len(instruments) > 1:
-        raise UsageError(
-            f"source mixes instruments {instruments}: export one instrument per run, "
-            "otherwise a partition's identity is ambiguous"
-        )
-    contracts = sorted({bar.contract for bar in bars})
-    return instruments[0], contracts
-
-
 def export_rows(
     rows: Iterable[dict[str, Any]],
     request: ExportRequest,
@@ -202,7 +222,8 @@ def export_rows(
 ) -> dict[str, Any]:
     """Write a partitioned dataset and its manifest. Returns the manifest.
 
-    `rows` may be a generator: it is consumed once, and only the converted bars are kept.
+    `rows` may be a generator: it is consumed once and spooled immediately, so the caller's
+    iterator is never held open longer than the read.
     `on_partition` is called after each partition is durable; the callback may raise to
     simulate an interruption, and the manifest is then left saying `PARTIAL`.
 
@@ -213,89 +234,103 @@ def export_rows(
     """
     request.out = pathlib.Path(request.out)
     request.out.mkdir(parents=True, exist_ok=True)
-    bars = bars_from_rows(rows, request)
-    instrument, contracts = _split_identity(bars)
     source_hash = sha256_file(pathlib.Path(request.source))
 
-    dataset_id = request.dataset_id or (
-        f"{instrument.lower()}-{_stable_id(instrument, *contracts, source_hash, request.timeframe, request.semantics)}"
-    )
-    job_id = request.job_id or f"job-{_stable_id(dataset_id, TOOL_VERSION)}"
+    # A dataset of one day of 1-minute bars is small; a year is not. The spool makes the
+    # difference invisible except for the temporary directory it uses while it works.
+    removed = clean_stale_spools(request.out)
+    run_dir = spool_directory(request.out)
+    spool = SortedBarSpool(run_dir, max_rows=request.sort_buffer_rows)
+    try:
+        instrument, contracts, source_rows = _fill_spool(rows, request, spool)
 
-    # A missing zone is only acceptable when the source carries UTC microseconds; that
-    # check lives in bars_from_rows. Day partitioning then falls back to UTC, which is
-    # recorded as partition_zone rather than being passed off as the source's zone.
-    zone = request.tz or "UTC"
-    for bar in bars:
-        bar.dataset_id = dataset_id
-        bar.export_job_id = job_id
+        dataset_id = request.dataset_id or (
+            f"{instrument.lower()}-{_stable_id(instrument, *contracts, source_hash, request.timeframe, request.semantics)}"
+        )
+        job_id = request.job_id or f"job-{_stable_id(dataset_id, TOOL_VERSION)}"
 
-    manifest = build_manifest(
-        export_job_id=job_id,
-        dataset_id=dataset_id,
-        source={
-            "kind": request.source_kind,
-            "path": str(request.source),
-            "nt8_version": request.nt8_version,
-            "provider": request.provider,
+        # A missing zone is only acceptable when the source carries UTC microseconds; that
+        # check lives in iter_bars. Day partitioning then falls back to UTC, which is
+        # recorded as partition_zone rather than being passed off as the source's zone.
+        zone = request.tz or "UTC"
+
+        manifest = build_manifest(
+            export_job_id=job_id,
+            dataset_id=dataset_id,
+            source={
+                "kind": request.source_kind,
+                "path": str(request.source),
+                "nt8_version": request.nt8_version,
+                "provider": request.provider,
+                "timezone": request.tz,
+                "partition_zone": zone,
+                "source_hash": source_hash,
+                "source_files": 1,
+            },
+            timestamp_semantics=request.semantics,
+            files=[],
+            counts={
+                "source_rows": source_rows,
+                "exported_rows": 0,
+                "rejected_rows": 0,
+                "duplicate_rows": 0,
+            },
+            coverage={
+                "status": "UNKNOWN",
+                "cells_total": 0,
+                "cells_pass": 0,
+                "cells_fail": 0,
+                "cells_unknown": 0,
+                "calendar": request.calendar.name if request.calendar else None,
+            },
+            quality_report=None,
+            requested_period=(
+                {"start": request.start, "end": request.end}
+                if request.start and request.end
+                else None
+            ),
+        )
+        manifest["export_status"] = IN_PROGRESS
+        manifest["request"] = {
+            "formats": list(request.formats),
+            "timeframe": request.timeframe,
             "timezone": request.tz,
             "partition_zone": zone,
-            "source_hash": source_hash,
-            "source_files": 1,
-        },
-        timestamp_semantics=request.semantics,
-        files=[],
-        counts={
-            "source_rows": len(bars),
-            "exported_rows": 0,
-            "rejected_rows": 0,
-            "duplicate_rows": 0,
-        },
-        coverage={
-            "status": "UNKNOWN",
-            "cells_total": 0,
-            "cells_pass": 0,
-            "cells_fail": 0,
-            "cells_unknown": 0,
-            "calendar": request.calendar.name if request.calendar else None,
-        },
-        quality_report=None,
-        requested_period=(
-            {"start": request.start, "end": request.end}
-            if request.start and request.end
-            else None
-        ),
-    )
-    manifest["export_status"] = IN_PROGRESS
-    manifest["request"] = {
-        "formats": list(request.formats),
-        "timeframe": request.timeframe,
-        "timezone": request.tz,
-        "partition_zone": zone,
-        "resume": request.resume,
-        "notes": request.notes,
-    }
-    if request.calendar is not None:
-        (request.out / "calendar.json").write_text(
-            json.dumps(request.calendar.to_dict(), indent=2) + "\n", encoding="utf-8"
-        )
-    # Manifest first: from here on, every file in this directory has an owner.
-    write_manifest(request.out, manifest)
-    require_manifest(request.out)
+            "resume": request.resume,
+            "notes": request.notes,
+        }
+        if spool.spilled:
+            # Only when it actually happened: a reader of a 2000-row manifest should not have to
+            # wonder what an "external sort" is.
+            manifest["request"]["external_sort"] = {
+                "buffer_rows": request.sort_buffer_rows,
+                "stale_spools_removed": removed,
+            }
+        if request.calendar is not None:
+            (request.out / "calendar.json").write_text(
+                json.dumps(request.calendar.to_dict(), indent=2) + "\n", encoding="utf-8"
+            )
+        # Manifest first: from here on, every file in this directory has an owner.
+        write_manifest(request.out, manifest)
+        require_manifest(request.out)
 
-    checkpoint = _read_checkpoint(request.out) if request.resume else {"partitions": {}}
-    done: dict[str, Any] = dict(checkpoint.get("partitions", {}))
-    files: list[dict[str, Any]] = []
-    # The quality summaries are folded here, while each partition is in memory anyway: the
-    # report then needs neither a second copy of the rows nor a read of the files it just wrote.
-    report_tz = request.calendar.timezone if request.calendar else (request.tz or "UTC")
-    scans: dict[tuple[str, str, str], Any] = {}
+        checkpoint = _read_checkpoint(request.out) if request.resume else {"partitions": {}}
+        done: dict[str, Any] = dict(checkpoint.get("partitions", {}))
+        files: list[dict[str, Any]] = []
+        # The quality summaries are folded here, while each partition is in memory anyway: the
+        # report then needs neither a second copy of the rows nor a read of the files it just wrote.
+        report_tz = request.calendar.timezone if request.calendar else (request.tz or "UTC")
+        scans: dict[tuple[str, str, str], Any] = {}
 
-    try:
-        for (part_instrument, part_contract, day), subset in sorted(
-            _group_by_partition(bars, zone).items(),
-            key=lambda item: (item[0][0], item[0][1], item[0][2]),
-        ):
+        current: tuple[str, str, dt.date] | None = None
+        subset: list[Bar] = []
+
+        def write_partition() -> None:
+            """Write the partition held in `subset`, fold it into the report, then release it."""
+            nonlocal subset, current
+            if current is None or not subset:
+                return
+            part_instrument, part_contract, day = current
             if before_partition is not None:
                 before_partition()
             for fmt in request.formats:
@@ -345,43 +380,61 @@ def export_rows(
                 if on_partition is not None:
                     on_partition(rel)
             fold_partition(scans, [bar.as_row() for bar in subset], request.calendar, report_tz)
-    except BaseException as exc:
-        # Includes KeyboardInterrupt: a run that stops early leaves a manifest that says so.
-        manifest["export_status"] = PARTIAL
+            subset = []
+
+        try:
+            # Pass two: the merged stream is ordered by (contract, bar_utc_us), so one day of one
+            # contract cannot reappear after another has started — a partition is finished the
+            # moment its day key changes.
+            for bar in spool:
+                bar.dataset_id = dataset_id
+                bar.export_job_id = job_id
+                key = (bar.instrument, bar.contract, day_in_tz(bar.bar_utc_us, zone))
+                if key != current:
+                    write_partition()
+                    current = key
+                subset.append(bar)
+            write_partition()
+        except BaseException as exc:
+            # Includes KeyboardInterrupt: a run that stops early leaves a manifest that says so.
+            manifest["export_status"] = PARTIAL
+            manifest["files"] = files
+            manifest["counts"]["exported_rows"] = sum(f["rows"] for f in files)
+            manifest["interrupted_by"] = f"{type(exc).__name__}: {exc}"
+            _write_checkpoint(request.out, checkpoint)
+            write_manifest(request.out, manifest)
+            raise
+
+        _write_checkpoint(request.out, checkpoint)
         manifest["files"] = files
         manifest["counts"]["exported_rows"] = sum(f["rows"] for f in files)
-        manifest["interrupted_by"] = f"{type(exc).__name__}: {exc}"
-        _write_checkpoint(request.out, checkpoint)
+        manifest["counts"]["partitions"] = len(done)
+        manifest["counts"]["partitions_written"] = len([f for f in files if not f.get("skipped")])
+        manifest["export_status"] = COMPLETE
+
+        # The report is built from the summaries folded during the write, so the export never holds
+        # two representations of the same rows and never parses its own output back.
+        report = validate_dataset(
+            request.out, calendar=request.calendar, tz=report_tz, scans=scans
+        )
+        # `scans` is released with the function: no `del`, which ruff reads as deleting a
+        # name a nested function still uses.
+        (request.out / "quality_report.json").write_text(
+            json.dumps(report, indent=2) + "\n", encoding="utf-8"
+        )
+        manifest["coverage"] = {
+            "status": report["summary"]["status"],
+            "cells_total": report["summary"]["cells_total"],
+            "cells_pass": report["summary"]["cells_pass"],
+            "cells_fail": report["summary"]["cells_fail"],
+            "cells_unknown": report["summary"]["cells_unknown"],
+            "calendar": request.calendar.name if request.calendar else None,
+        }
+        manifest["quality_report"] = "quality_report.json"
         write_manifest(request.out, manifest)
-        raise
-
-    _write_checkpoint(request.out, checkpoint)
-    manifest["files"] = files
-    manifest["counts"]["exported_rows"] = sum(f["rows"] for f in files)
-    manifest["counts"]["partitions"] = len(done)
-    manifest["counts"]["partitions_written"] = len([f for f in files if not f.get("skipped")])
-    manifest["export_status"] = COMPLETE
-
-    # The report is built from the summaries folded during the write, so the export never holds
-    # two representations of the same rows and never parses its own output back.
-    report = validate_dataset(
-        request.out, calendar=request.calendar, tz=report_tz, scans=scans
-    )
-    del bars, scans
-    (request.out / "quality_report.json").write_text(
-        json.dumps(report, indent=2) + "\n", encoding="utf-8"
-    )
-    manifest["coverage"] = {
-        "status": report["summary"]["status"],
-        "cells_total": report["summary"]["cells_total"],
-        "cells_pass": report["summary"]["cells_pass"],
-        "cells_fail": report["summary"]["cells_fail"],
-        "cells_unknown": report["summary"]["cells_unknown"],
-        "calendar": request.calendar.name if request.calendar else None,
-    }
-    manifest["quality_report"] = "quality_report.json"
-    write_manifest(request.out, manifest)
-    return manifest
+        return manifest
+    finally:
+        spool.close()
 
 
 def verify_dataset_checksums(dataset_dir: pathlib.Path) -> list[str]:
@@ -413,9 +466,11 @@ __all__ = [
     "PARTIAL",
     "ExportRequest",
     "ManifestMissingError",
+    "bar_from_row",
     "bars_from_rows",
     "export_rows",
     "iso_utc",
+    "iter_bars",
     "parse_local_time",
     "partition_path",
     "require_manifest",

@@ -6,6 +6,26 @@ entries under *Unreleased* are on `main` but not published.
 
 ## [Unreleased]
 
+### Added — the streaming export: a bounded sort, and the same bytes
+
+- **`packages/sdk-python/src/qril_connect/sorter.py`** — an external sort for bars. The exporter
+  used to hold every bar before writing anything (~0.6 KB per bar, 310 MB at 500k rows, growing
+  with the source); it now buffers a bounded number of bars (`sort_buffer_rows`, default 200 000,
+  `--buffer-rows` on the benchmark), writes sorted *runs* to disk, and merges them.
+- **The export reads the source once and writes partitions as the stream crosses a day boundary**,
+  so at most one partition is ever in memory. The manifest is still written before the first data
+  file, and `PARTIAL` still appears when a run is interrupted.
+- **Measured, same input, same machine** (`/usr/bin/time -v`, one process): 500 000 rows
+  314 MB → **171 MB**, 29.2 s → 28.4 s; 1 000 000 rows 561 MB → **171 MB**, 39.8 s → 50.1 s.
+  The peak no longer follows the row count. All 1 283 partition hashes are unchanged
+  (`75773e3d…`), and a test asserts that the spilled and the in-memory path write identical bytes.
+- **Nothing left behind**: run files live in `<dataset>/_sort-…`, removed in a `finally`
+  (including on `Ctrl-C`), and a directory a killed run left behind is cleaned up by the next
+  export of that dataset. The manifest mentions the external sort only when it actually happened.
+- 8 new tests (555 at this ref), including byte-equality between both paths, exact round-trip of
+  awkward prices (`0.1 + 0.2`, `-0.0`, `1e-9`), duplicate preservation, and the stale-directory
+  cleanup.
+
 ### Added — OB-09 rest: examples that run, and a client that pages
 
 - **`examples/`** — five working examples, executed by the test suite rather than stored:
