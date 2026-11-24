@@ -29,7 +29,10 @@ body { margin:0; background:var(--bg); color:var(--fg);
 header { border-bottom:1px solid var(--line); padding:14px 22px; display:flex; gap:22px;
          align-items:baseline; flex-wrap:wrap; }
 header h1 { font-size:16px; margin:0; letter-spacing:.02em; }
-header nav a { color:var(--muted); text-decoration:none; margin-right:16px; }
+header nav { display:flex; flex-wrap:wrap; gap:2px 16px; }
+/* Ein Label, das mitten im Wort umbricht ("API &" / "developer"), sieht wie ein Fehler aus.
+   Umgebrochen wird zwischen den Einträgen, nie innerhalb eines Eintrags. */
+header nav a { color:var(--muted); text-decoration:none; white-space:nowrap; }
 header nav a:hover, header nav a.active { color:var(--fg); }
 main { padding:22px; max-width:1100px; }
 h2 { font-size:13px; text-transform:uppercase; letter-spacing:.08em; color:var(--muted);
@@ -66,6 +69,25 @@ def _status_class(status: str | None) -> str:
     return {"PASS": "ok", "FAIL": "bad", "UNKNOWN": "warn"}.get(status or "", "muted")
 
 
+#: The twelve areas of master plan §10.2, in that order, each with the state this build can
+#: honestly give. An area without a source is a page that says so — not a missing link, and
+#: certainly not a tile with a zero in it.
+NAV: tuple[tuple[str, str], ...] = (
+    ("/ui", "Overview"),
+    ("/ui/connections", "Connections"),
+    ("/ui/datasets", "Historical data"),
+    ("/ui/integrity", "Integrity"),
+    ("/ui/quotes", "Quotes"),
+    ("/ui/orders", "Orders & risk"),
+    ("/ui/api", "API & developer"),
+    ("/ui/qril", "QRIL"),
+    ("/ui/jobs", "Jobs"),
+    ("/ui/diagnostics", "Diagnostics"),
+    ("/ui/settings", "Settings"),
+    ("/ui/limits", "Limits"),
+)
+
+
 def _page(title: str, body: str, *, active: str) -> str:
     def nav(href: str, label: str) -> str:
         cls = ' class="active"' if label == active else ""
@@ -80,7 +102,7 @@ def _page(title: str, body: str, *, active: str) -> str:
 </head><body>
 <header>
   <h1>QRIL Connect</h1>
-  <nav>{nav("/ui", "Overview")}{nav("/ui/datasets", "Datasets")}{nav("/ui/jobs", "Jobs")}{nav("/ui/limits", "Limits")}</nav>
+  <nav>{"".join(nav(href, label) for href, label in NAV)}</nav>
 </header>
 <main>
 {body}
@@ -172,7 +194,7 @@ def dataset_list(datasets: list[dict[str, Any]]) -> str:
 said; a dataset that was never validated shows <code>not validated</code>, not PASS.</div>
 </div>
 """
-    return _page("Datasets", body, active="Datasets")
+    return _page("Datasets", body, active="Historical data")
 
 
 def dataset_detail(
@@ -183,7 +205,7 @@ def dataset_detail(
 ) -> str:
     if manifest is None and quality is None:
         body = f'<h2>Dataset {_e(name)}</h2><div class="panel">No manifest and no quality report in this directory.</div>'
-        return _page(name, body, active="Datasets")
+        return _page(name, body, active="Historical data")
 
     manifest_rows = ""
     if manifest is not None:
@@ -237,7 +259,7 @@ this page does not re-hash files on every request.</div>
 </div>
 {findings}
 """
-    return _page(name, body, active="Datasets")
+    return _page(name, body, active="Historical data")
 
 
 def jobs_page(jobs: list[dict[str, Any]], state_dir: str) -> str:
@@ -281,4 +303,329 @@ def limits_page(version: str) -> str:
     return _page("Limits", body, active="Limits")
 
 
-__all__ = ["dataset_detail", "dataset_list", "jobs_page", "limits_page", "overview"]
+# -- §10.2 areas that have a source in this release --------------------------------
+
+
+def connections_page(report: dict[str, Any]) -> str:
+    """What the pipe answers — and what this page cannot see (OB-01, terminal half)."""
+    addon = report.get("addon") or {}
+    status = report.get("status") or "UNKNOWN"
+    rows = [
+        ("pipe", report.get("pipe")),
+        ("status", status),
+        ("reason", report.get("reason")),
+    ]
+    if addon:
+        rows += [
+            ("add-on", f"{addon.get('product')} {addon.get('version')}"),
+            ("NT8", addon.get("nt_version") or "not reported"),
+            ("protocol", addon.get("protocol")),
+            ("capabilities", ", ".join(addon.get("features") or []) or "not reported (older add-on)"),
+        ]
+        if addon.get("unknown_features"):
+            rows.append(("newer than this agent", ", ".join(addon["unknown_features"])))
+    agent = report.get("agent") or {}
+    rows.append(("agent", f"{agent.get('version')} (protocol {agent.get('protocol')})"))
+    body_rows = "".join(
+        f'<tr><th>{_e(name)}</th><td class="{_status_class(value) if name == "status" else "mono"}">{_e(value)}</td></tr>'
+        for name, value in rows
+    )
+    body = f"""
+<h2>Connections</h2>
+<div class="panel">
+<table>{body_rows}</table>
+<div class="note">This is what the add-on reports about itself when asked — a greeting, not a
+promise. If it is <code>NOT_CONNECTED</code>, start NinjaTrader with the add-on installed and
+reload this page.</div>
+<div class="note">Not visible from here, and deliberately not shown as an empty table: the NT8
+installations on disk, connected trading accounts, heartbeat history and reconnect events. Those
+need a Windows host with the add-on running.</div>
+</div>
+"""
+    return _page("Connections", body, active="Connections")
+
+
+def integrity_page(rows: list[dict[str, Any]]) -> str:
+    """The integrity laboratory as a list: what each dataset's last validation found."""
+    table = "".join(
+        f"<tr><td><a href=\"/ui/datasets/{_e(row['name'])}\">{_e(row['name'])}</a></td>"
+        f"<td class=\"{_status_class(row.get('status'))}\">{_e(row.get('status') or 'not validated')}</td>"
+        f"<td class=\"num\">{_e(row.get('cells_total') if row.get('cells_total') is not None else '—')}</td>"
+        f"<td class=\"num\">{_e(row.get('cells_fail') if row.get('cells_fail') is not None else '—')}</td>"
+        f"<td class=\"num\">{_e(row.get('findings_total') if row.get('findings_total') is not None else '—')}</td>"
+        f"<td class=\"mono\">{_e(row.get('top_codes') or '—')}</td></tr>"
+        for row in rows
+    ) or '<tr><td colspan="6" class="muted">no dataset in this root</td></tr>'
+    body = f"""
+<h2>Data integrity</h2>
+<div class="panel">
+<table>
+<tr><th>dataset</th><th>verdict</th><th class="num">cells</th><th class="num">failing</th>
+    <th class="num">findings</th><th>most frequent codes</th></tr>
+{table}
+</table>
+<div class="note">A dataset that was never validated says <code>not validated</code>. This page
+reads the reports that exist; it does not run a validation on every request, because that would
+turn a page view into a full pass over the data.</div>
+</div>
+"""
+    return _page("Integrity", body, active="Integrity")
+
+
+def executions_page(
+    *,
+    name: str,
+    counts: dict[str, Any],
+    trees: dict[str, dict[str, Any]],
+    error: str | None = None,
+) -> str:
+    """Trades and executions as they were written: native and derived kept apart."""
+    if error:
+        body = f'<h2>{_e(name)} — trades & executions</h2><div class="panel">{_e(error)}</div>'
+        return _page(name, body, active="Historical data")
+
+    count_rows = "".join(
+        f'<tr><th>{_e(key)}</th><td class="num">{_e(value)}</td></tr>'
+        for key, value in counts.items()
+    ) or '<tr><td class="muted">the manifest records no counts for this dataset</td></tr>'
+    tree_blocks = ""
+    for label, tree in trees.items():
+        files = tree.get("files") or []
+        listing = "".join(
+            f'<tr><td class="mono">{_e(item.get("name"))}</td>'
+            f'<td class="num">{_e(item.get("bytes"))}</td></tr>'
+            for item in files[:40]
+        ) or '<tr><td colspan="2" class="muted">no file in this tree</td></tr>'
+        more = (
+            f'<div class="note">{len(files) - 40} more files not listed.</div>'
+            if len(files) > 40
+            else ""
+        )
+        tree_blocks += f"""
+<h2>{_e(label)}</h2>
+<div class="panel">
+<table>
+<tr><th>file</th><th class="num">bytes</th></tr>
+{listing}
+</table>
+{more}
+<div class="note">{_e(tree.get("note") or "")}</div>
+</div>
+"""
+    body = f"""
+<h2>{_e(name)} — trades &amp; executions</h2>
+<div class="panel">
+<table>{count_rows}</table>
+<div class="note">The counts above are what the manifest records for this dataset — bars, fills or
+snapshots, depending on what it holds. Where it holds fills, native ones are what the broker
+reported and derived round-trips were computed from them; the two trees are never merged, so a
+consumer can ignore <code>trades/</code> entirely.</div>
+</div>
+{tree_blocks}
+"""
+    return _page(name, body, active="Historical data")
+
+
+def quotes_page(
+    *,
+    instrument: str = "",
+    contract: str = "",
+    max_age: float = 60.0,
+    quote: dict[str, Any] | None = None,
+    verdict: dict[str, Any] | None = None,
+    error: str | None = None,
+) -> str:
+    """A snapshot on demand: one price, its age, and a verdict."""
+    result = ""
+    if error:
+        result = f'<div class="panel"><span class="bad">{_e(error)}</span></div>'
+    elif quote and verdict:
+        verdict_class = _status_class({"FRESH": "PASS", "STALE": "FAIL"}.get(str(verdict.get("status")), "UNKNOWN"))
+        result = f"""
+<div class="panel">
+<table>
+<tr><th>instrument</th><td class="mono">{_e(quote.get('instrument'))} {_e(quote.get('contract'))}</td></tr>
+<tr><th>last</th><td class="mono">{_e(quote.get('last'))}</td></tr>
+<tr><th>price age</th><td class="num">{float(verdict.get('age_seconds') or 0):.1f} s</td></tr>
+<tr><th>bid / ask</th><td class="mono">{_e(quote.get('bid') or 'not reported')} / {_e(quote.get('ask') or 'not reported')}</td></tr>
+<tr><th>verdict</th><td class="{verdict_class}">{_e(verdict.get('status'))}</td></tr>
+<tr><th>reason</th><td>{_e(verdict.get('reason'))}</td></tr>
+</table>
+<div class="note">A snapshot, not a stream: reload to ask again. `FRESH` means the price was
+usable when it was taken, not that it is current now.</div>
+</div>
+"""
+    body = f"""
+<h2>Quotes</h2>
+<div class="panel">
+<form method="get" action="/ui/quotes">
+  <table>
+  <tr><th>instrument</th><td><input name="instrument" value="{_e(instrument)}" placeholder="ES"></td></tr>
+  <tr><th>contract</th><td><input name="contract" value="{_e(contract)}" placeholder="ES 12-26"></td></tr>
+  <tr><th>max age (s)</th><td><input name="max_age" value="{_e(max_age)}"></td></tr>
+  <tr><th></th><td><button type="submit">ask the add-on</button></td></tr>
+  </table>
+</form>
+<div class="note">Answers only while the add-on is running. Without one the page says so instead
+of showing a stale number.</div>
+</div>
+{result}
+"""
+    return _page("Quotes", body, active="Quotes")
+
+
+def rolls_page(*, name: str, plan: dict[str, Any] | None, error: str | None = None) -> str:
+    """Contracts and rollover: which contract is active when, and why."""
+    if error:
+        body = f'<h2>{_e(name)} — contracts &amp; rollover</h2><div class="panel">{_e(error)}</div>'
+        return _page(name, body, active="Historical data")
+    plan = plan or {}
+    contracts = plan.get("contracts") or []
+    contract_rows = "".join(
+        f'<tr><td class="mono">{_e(item.get("contract"))}</td><td class="num">{_e(item.get("bars"))}</td>'
+        f'<td class="num">{_e(item.get("sessions"))}</td>'
+        f'<td class="mono">{_e(item.get("first_day"))}</td><td class="mono">{_e(item.get("last_day"))}</td>'
+        f'<td class="num">{_e(item.get("volume"))}</td></tr>'
+        for item in contracts
+    ) or '<tr><td colspan="6" class="muted">no contract in this dataset</td></tr>'
+    rolls = plan.get("rolls") or []
+    roll_rows = "".join(
+        f'<tr><td class="mono">{_e(item.get("day"))}</td><td class="mono">{_e(item.get("from"))}</td>'
+        f'<td class="mono">{_e(item.get("to"))}</td></tr>'
+        for item in rolls[:200]
+    ) or '<tr><td colspan="3" class="muted">no roll decided in this window</td></tr>'
+    body = f"""
+<h2>{_e(name)} — contracts &amp; rollover</h2>
+<div class="panel">
+<table>
+<tr><th>contract</th><th class="num">bars</th><th class="num">sessions</th><th>first day</th>
+    <th>last day</th><th class="num">volume</th></tr>
+{contract_rows}
+</table>
+<div class="note">Rule: <code>{_e(plan.get("rule") or "volume")}</code> · zone
+<code>{_e(plan.get("zone") or "—")}</code>. Same two rule functions as the derivation, so the plan
+and a continuous series cannot disagree.</div>
+</div>
+<h2>Roll decisions</h2>
+<div class="panel">
+<table>
+<tr><th>day</th><th>from</th><th>to</th></tr>
+{roll_rows}
+</table>
+<div class="note">{_e(plan.get("note") or "A plan, not a series: nothing was written.")}</div>
+</div>
+"""
+    return _page(name, body, active="Historical data")
+
+
+def diagnostics_page(*, lines: list[str], root: str, version: str) -> str:
+    rows = "".join(f'<tr><td class="mono">{_e(line)}</td></tr>' for line in lines)
+    body = f"""
+<h2>Diagnostics</h2>
+<div class="panel">
+<table>{rows}</table>
+<div class="note">Dataset root: <span class="mono">{_e(root)}</span> · qril-connect {_e(version)}.
+The same lines are what <code>qrconnect doctor</code> prints and what a support bundle carries
+(metadata only, no data rows).</div>
+</div>
+"""
+    return _page("Diagnostics", body, active="Diagnostics")
+
+
+def settings_page(facts: list[tuple[str, str]], version: str) -> str:
+    rows = "".join(
+        f'<tr><th>{_e(name)}</th><td class="mono">{_e(value)}</td></tr>' for name, value in facts
+    )
+    body = f"""
+<h2>Settings</h2>
+<div class="panel">
+<table>{rows}</table>
+<div class="note">Read-only. This build changes nothing from a page — a click that rewrites
+configuration is a write path, and there is no authenticated write path in this release. Paths come
+from the command line and the environment; the add-on's own switch is
+<code>C:\\qril\\connect.json</code>.</div>
+</div>
+"""
+    return _page("Settings", body, active="Settings")
+
+
+def api_page(endpoints: list[tuple[str, str]], version: str) -> str:
+    rows = "".join(
+        f'<tr><td class="mono">{_e(path)}</td><td>{_e(text)}</td></tr>' for path, text in endpoints
+    )
+    body = f"""
+<h2>API &amp; developer</h2>
+<div class="panel">
+<table>
+<tr><th>path</th><th>what it answers</th></tr>
+{rows}
+</table>
+<div class="note">Every path needs the bearer token, including <code>/v1/health</code>, and the
+server binds to loopback only. The full schema is at <a href="/openapi.json">/openapi.json</a>;
+this page is a map, not a second contract.</div>
+<div class="note">qril-connect {_e(version)}. The Python SDK is the reference implementation: the
+CLI and the API are built from the same functions, so a number here is a number the API can
+prove.</div>
+</div>
+"""
+    return _page("API & developer", body, active="API & developer")
+
+
+def orders_page(version: str) -> str:
+    body = f"""
+<h2>Orders &amp; risk</h2>
+<div class="panel">
+<p>Nothing on this page, on purpose.</p>
+<div class="note">Order routing is not in this release. The gate exists in the code and is
+fail-closed and SIM-only, and no released build exposes an order endpoint — master plan §17.3
+requires a passed SIM order matrix and a separate security review before one may be written to.
+Until then this area shows state instead of a disabled button, because a disabled button is an
+invitation to ask why.</div>
+<div class="note">qril-connect {_e(version)}.</div>
+</div>
+"""
+    return _page("Orders & risk", body, active="Orders & risk")
+
+
+def qril_page(status: dict[str, Any]) -> str:
+    paired = bool(status.get("paired"))
+    rows = "".join(
+        f'<tr><th>{_e(key)}</th><td class="mono">{_e(value)}</td></tr>'
+        for key, value in status.items()
+        if key not in {"paired", "token"}
+    )
+    state = '<span class="ok">paired</span>' if paired else '<span class="muted">not paired</span>'
+    body = f"""
+<h2>QRIL integration</h2>
+<div class="panel">
+<table>
+<tr><th>membership</th><td>{state}</td></tr>
+{rows}
+</table>
+<div class="note">Optional and off by default. The pairing record is scoped and expiring, and
+<code>qrconnect pair revoke</code> deletes it offline; no request is ever made from here, and no
+token is shown — only its fingerprint. Staging a dataset for the DataVault writes files and sends
+nothing.</div>
+</div>
+"""
+    return _page("QRIL", body, active="QRIL")
+
+
+__all__ = [
+    "NAV",
+    "api_page",
+    "connections_page",
+    "dataset_detail",
+    "dataset_list",
+    "diagnostics_page",
+    "executions_page",
+    "integrity_page",
+    "jobs_page",
+    "limits_page",
+    "orders_page",
+    "overview",
+    "qril_page",
+    "quotes_page",
+    "rolls_page",
+    "settings_page",
+]

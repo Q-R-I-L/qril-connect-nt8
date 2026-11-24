@@ -31,14 +31,35 @@ from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 from . import ui
+from .connection import inspect as inspect_addon
+from .continuous import roll_plan
+from .diagnostics import doctor_lines
+from .history import HistoryError, open_pipe
 from .jobs import JobNotFound, JobStore, describe
 from .model import TOOL_VERSION
+from .qril import status as qril_status
+from .quotes import QuoteRequest
+from .quotes import assess as assess_quote
+from .quotes import snapshot as read_snapshot
 from .tick import read_ticks_page
 
 LOOPBACK_ONLY_MESSAGE = (
     "refusing to listen on {host!r}: this API is loopback-only. "
     "Use 127.0.0.1 or ::1. Exposing it is a deliberate act that requires a proxy and auth."
 )
+
+#: The map the control centre prints. It is a list of paths, not a second specification —
+#: `/openapi.json` is the contract, and a test keeps the two from drifting apart.
+API_MAP: list[tuple[str, str]] = [
+    ("/v1/health", "version and liveness; authenticated like every other path"),
+    ("/v1/datasets", "every dataset in the root with its manifest summary"),
+    ("/v1/datasets/{name}/manifest", "the manifest as written, checksums included"),
+    ("/v1/datasets/{name}/quality", "the last validation report, if one was written"),
+    ("/v1/datasets/{name}/ticks?limit=&after=&contract=", "paged tick rows, one day in memory at a time"),
+    ("/v1/jobs", "the queue, with state and error per job"),
+    ("/v1/jobs/{id}", "one job record"),
+    ("/v1/events", "server-sent job changes (not a file watcher)"),
+]
 
 TOKEN_ENV = "QRCONNECT_TOKEN"
 TOKEN_BYTES = 32
@@ -85,6 +106,70 @@ def load_or_create_token(path: pathlib.Path | None = None) -> tuple[str, bool]:
     return token, True
 
 
+#: The names a dataset may have. Anything with a separator, an absolute path or a hidden
+#: prefix is refused before the file system sees it — the same rule the /v1 paths apply.
+def safe_dataset_dir(root: pathlib.Path, name: str) -> pathlib.Path | None:
+    if not name or "/" in name or "\\" in name or name.startswith("."):
+        return None
+    directory = (root / name).resolve()
+    if root.resolve() not in directory.parents or not directory.is_dir():
+        return None
+    return directory
+
+
+def integrity_rows(root: pathlib.Path) -> list[dict[str, Any]]:
+    """One row per dataset: the verdict its last validation wrote, and the busiest codes."""
+    rows: list[dict[str, Any]] = []
+    for entry in datasets(root):
+        report = pathlib.Path(entry["path"]) / "quality_report.json"
+        row: dict[str, Any] = {"name": entry["name"]}
+        if report.exists():
+            try:
+                payload = json.loads(report.read_text(encoding="utf-8"))
+            except ValueError:
+                payload = {}
+                row["status"] = "UNREADABLE"
+            summary = payload.get("summary") or {}
+            row.update(
+                {
+                    "status": summary.get("status"),
+                    "cells_total": summary.get("cells_total"),
+                    "cells_fail": summary.get("cells_fail"),
+                    "findings_total": summary.get("findings_total"),
+                }
+            )
+            counts: dict[str, int] = {}
+            for finding in payload.get("findings") or []:
+                code = str(finding.get("code") or "?")
+                counts[code] = counts.get(code, 0) + 1
+            if counts:
+                busiest = sorted(counts.items(), key=lambda item: (-item[1], item[0]))[:3]
+                row["top_codes"] = ", ".join(f"{code}×{count}" for code, count in busiest)
+        rows.append(row)
+    return rows
+
+
+def tree_listing(directory: pathlib.Path, sub: str, *, limit: int = 200) -> dict[str, Any]:
+    """What a sub-tree holds: file names and sizes. Nothing is parsed, nothing is loaded."""
+    base = directory / sub
+    files: list[dict[str, Any]] = []
+    if base.is_dir():
+        for path in sorted(base.rglob("*.parquet"))[:limit]:
+            try:
+                size = path.stat().st_size
+            except OSError:
+                size = None
+            files.append({"name": str(path.relative_to(directory)), "bytes": size})
+    return {
+        "files": files,
+        "note": (
+            "No file in this tree — this dataset was built from bars, not from fills."
+            if not files
+            else "Counts come from the manifest; the file list is not a row count."
+        ),
+    }
+
+
 def datasets(root: pathlib.Path) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     if not root.exists():
@@ -124,6 +209,11 @@ def make_handler(
 
     class Handler(BaseHTTPRequestHandler):
         server_version = f"qril-connect/{TOOL_VERSION}"
+
+        @property
+        def _pipe(self) -> str:
+            """Rohrname, gegen den die Control-Centre-Flächen fragen. Nie im Datensatz."""
+            return str(getattr(self.server, "pipe_name", None) or "qril-connect")
 
         def log_message(self, fmt: str, *args: Any) -> None:  # keep stdout clean
             return
@@ -382,6 +472,91 @@ def make_handler(
                     quality = payload
             self._send_html(ui.dataset_detail(name=name, manifest=manifest, quality=quality))
 
+        def _ui_quotes(self, parsed: Any) -> None:
+            """One snapshot on demand. A question, not a stream — and no page on a dead pipe."""
+            query = parse_qs(parsed.query)
+            instrument = (query.get("instrument") or [""])[0].strip()
+            contract = (query.get("contract") or [""])[0].strip()
+            raw_age = (query.get("max_age") or ["60"])[0]
+            try:
+                max_age = float(raw_age)
+                if max_age <= 0:
+                    raise ValueError
+            except ValueError:
+                self._send_html(
+                    ui.quotes_page(
+                        instrument=instrument,
+                        contract=contract,
+                        error=f"max age must be a positive number of seconds, got {raw_age!r}",
+                    ),
+                    400,
+                )
+                return
+            if not instrument or not contract:
+                self._send_html(ui.quotes_page(instrument=instrument, contract=contract, max_age=max_age))
+                return
+            try:
+                channel = open_pipe(self._pipe, timeout=2.0)
+                try:
+                    quote = read_snapshot(channel, QuoteRequest(instrument=instrument, contract=contract))
+                finally:
+                    channel.close()
+            except HistoryError as exc:
+                self._send_html(
+                    ui.quotes_page(
+                        instrument=instrument,
+                        contract=contract,
+                        max_age=max_age,
+                        error=f"no snapshot: {exc}",
+                    )
+                )
+                return
+            verdict = assess_quote(quote, max_age_seconds=max_age)
+            self._send_html(
+                ui.quotes_page(
+                    instrument=instrument,
+                    contract=contract,
+                    max_age=max_age,
+                    quote=quote.as_dict(),
+                    verdict=verdict.as_dict(),
+                )
+            )
+
+        def _ui_dataset_executions(self, name: str) -> None:
+            directory = safe_dataset_dir(root, name)
+            if directory is None:
+                self._send_html(
+                    ui.executions_page(name=name, counts={}, trees={}, error="no such dataset in this root"),
+                    404,
+                )
+                return
+            counts: dict[str, Any] = {}
+            manifest = directory / "manifest.json"
+            if manifest.exists():
+                try:
+                    counts = json.loads(manifest.read_text(encoding="utf-8")).get("counts") or {}
+                except ValueError:
+                    counts = {}
+            trees = {
+                "executions (native)": tree_listing(directory, "executions"),
+                "trades (derived round-trips)": tree_listing(directory, "trades"),
+            }
+            self._send_html(ui.executions_page(name=name, counts=counts, trees=trees))
+
+        def _ui_dataset_rolls(self, name: str) -> None:
+            directory = safe_dataset_dir(root, name)
+            if directory is None:
+                self._send_html(
+                    ui.rolls_page(name=name, plan=None, error="no such dataset in this root"), 404
+                )
+                return
+            try:
+                plan = roll_plan(directory)
+            except Exception as exc:  # noqa: BLE001 — a plan that cannot be built is a page, not a 500
+                self._send_html(ui.rolls_page(name=name, plan=None, error=f"no roll plan: {exc}"))
+                return
+            self._send_html(ui.rolls_page(name=name, plan=plan))
+
         def do_GET(self) -> None:
             parsed = urlparse(self.path)
             if parsed.path.rstrip("/") == "/ui/pair":
@@ -406,6 +581,12 @@ def make_handler(
             if path == "/ui/datasets":
                 self._send_html(ui.dataset_list(datasets(root)))
                 return
+            if path.startswith("/ui/datasets/") and path.endswith("/executions"):
+                self._ui_dataset_executions(path[len("/ui/datasets/") : -len("/executions")])
+                return
+            if path.startswith("/ui/datasets/") and path.endswith("/rolls"):
+                self._ui_dataset_rolls(path[len("/ui/datasets/") : -len("/rolls")])
+                return
             if path.startswith("/ui/datasets/"):
                 self._ui_dataset(path[len("/ui/datasets/") :])
                 return
@@ -417,6 +598,42 @@ def make_handler(
                 return
             if path == "/ui/limits":
                 self._send_html(ui.limits_page(TOOL_VERSION))
+                return
+            if path == "/ui/connections":
+                #: Kurzer Deckel: eine Seite, die 30 s auf ein Rohr wartet, ist keine Seite.
+                report = inspect_addon(self._pipe, timeout=2.0)
+                self._send_html(ui.connections_page(report.as_dict()))
+                return
+            if path == "/ui/integrity":
+                self._send_html(ui.integrity_page(integrity_rows(root)))
+                return
+            if path == "/ui/quotes":
+                self._ui_quotes(parsed)
+                return
+            if path == "/ui/orders":
+                self._send_html(ui.orders_page(TOOL_VERSION))
+                return
+            if path == "/ui/api":
+                self._send_html(ui.api_page(API_MAP, TOOL_VERSION))
+                return
+            if path == "/ui/qril":
+                self._send_html(ui.qril_page(qril_status()))
+                return
+            if path == "/ui/diagnostics":
+                self._send_html(
+                    ui.diagnostics_page(lines=doctor_lines(root), root=str(root), version=TOOL_VERSION)
+                )
+                return
+            if path == "/ui/settings":
+                facts = [
+                    ("dataset root", str(root)),
+                    ("job state", str(job_state or "default user state directory")),
+                    ("api token", str(getattr(self.server, "auth_token_file", None) or TOKEN_ENV)),
+                    ("add-on pipe", self._pipe),
+                    ("version", TOOL_VERSION),
+                    ("network calls", "none — this API binds to loopback and reaches nothing out"),
+                ]
+                self._send_html(ui.settings_page(facts, TOOL_VERSION))
                 return
             if path == "/v1/health":
                 self._send({"status": "ok", "tool": "qril-connect", "version": TOOL_VERSION})
@@ -558,6 +775,7 @@ def make_server(
     port: int = 8765,
     token_file: pathlib.Path | None = None,
     jobs_root: pathlib.Path | None = None,
+    pipe: str = "qril-connect",
 ) -> APIServer:
     if not _is_loopback(host):
         raise SystemExit(LOOPBACK_ONLY_MESSAGE.format(host=host))
@@ -572,6 +790,9 @@ def make_server(
     server.auth_token_created = created
     server.auth_token_file = token_file
     server.jobs_root = pathlib.Path(jobs_root) if jobs_root else None
+    #: Nur ein Name: die Flächen fragen diesen Rohrnamen, wenn sie einen Snapshot oder den
+    #: Verbindungsstatus brauchen. Ein zweiter Ort für dieselbe Zeichenkette wäre ein Fehler.
+    server.pipe_name = pipe
     return server
 
 
@@ -581,8 +802,9 @@ def serve_in_background(
     port: int = 8765,
     token_file: pathlib.Path | None = None,
     jobs_root: pathlib.Path | None = None,
+    pipe: str = "qril-connect",
 ) -> tuple[APIServer, threading.Thread]:
-    server = make_server(dataset_root, host, port, token_file, jobs_root)
+    server = make_server(dataset_root, host, port, token_file, jobs_root, pipe)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     return server, thread
