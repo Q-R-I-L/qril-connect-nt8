@@ -144,6 +144,14 @@ tool says which part of the data it could not judge; and no README claim lacks a
 - [~] Release process and content plan (WP-18): documented, and both are machine-checked — the
       process may only name real CLI commands, the content plan may only cite existing claims.
       Open: the monthly cadence itself, which starts with the first published release.
+- [x] Diagnostics & support centre (OB-10, rest): `qrconnect logs` and `/ui/logs` read an event
+      log that is redacted on write and rotated by size; `qrconnect resources` measures this
+      process (memory now and peak, CPU, threads, handles), the dataset and state directories
+      (bounded walk, "at least" when it stops) and the export counts; `qrconnect config` validates
+      a declared key set and `/ui/settings` shows every effective value with its source; the
+      support bundle carries `config.json`, `resources.json` and `logs.json` and stays
+      byte-identical for the same state. Open: nothing live — an NT8 add-on's own log and the
+      Windows half of the process measurement need the Windows host.
 - [~] TypeScript SDK (WP-03b): the contracts exist as generated types
       (`packages/sdk-typescript/src/contracts.ts`, re-derived from the schemas by
       `node scripts/check.mjs` — no toolchain, no hand-written mapping). Open: a client

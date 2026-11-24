@@ -51,6 +51,9 @@ code, .mono { font-family:"SF Mono", ui-monospace, Menlo, Consolas, monospace; f
 .ok { color:var(--ok); } .warn { color:var(--warn); } .bad { color:var(--bad); }
 .muted { color:var(--muted); } a { color:var(--accent); }
 .note { color:var(--muted); font-size:12.5px; margin-top:10px; }
+/* A finding list, not a bulleted paragraph: the problems sit under the table they belong to. */
+ul.problems { list-style:none; padding:0; margin:10px 0 0; font-size:12.5px; }
+ul.problems li { padding:2px 0; }
 
 /* Light mode is a token swap, not a second stylesheet: the same page has to pass the same
    contrast floor in both schemes, and a test computes it rather than trusting the palette. */
@@ -67,6 +70,28 @@ def _e(value: Any) -> str:
 
 def _status_class(status: str | None) -> str:
     return {"PASS": "ok", "FAIL": "bad", "UNKNOWN": "warn"}.get(status or "", "muted")
+
+
+def _level_class(level: Any) -> str:
+    return {"debug": "muted", "info": "", "warning": "warn", "error": "bad"}.get(str(level), "muted")
+
+
+def _num(value: Any) -> str:
+    """A number that is not there stays a dash: a measured zero is still printed as zero."""
+    if value is None or isinstance(value, bool):
+        return "—"
+    return str(value)
+
+
+def _bytes(value: Any) -> str:
+    if value is None or isinstance(value, bool):
+        return "—"
+    size = float(value)
+    for unit in ("B", "KB", "MB", "GB", "TB"):
+        if size < 1024 or unit == "TB":
+            return f"{size:.1f} {unit}"
+        size /= 1024
+    return f"{size:.1f} TB"
 
 
 #: The twelve areas of master plan §10.2, in that order, each with the state this build can
@@ -518,8 +543,126 @@ and a continuous series cannot disagree.</div>
     return _page(name, body, active="Historical data")
 
 
-def diagnostics_page(*, lines: list[str], root: str, version: str) -> str:
+def diagnostics_page(
+    *,
+    lines: list[str],
+    root: str,
+    version: str,
+    resources: dict[str, Any] | None = None,
+    config: dict[str, Any] | None = None,
+    log: dict[str, Any] | None = None,
+) -> str:
     rows = "".join(f'<tr><td class="mono">{_e(line)}</td></tr>' for line in lines)
+
+    resource_block = ""
+    if resources is not None:
+        process = resources.get("process") or {}
+        disk = resources.get("disk") or {}
+        exports = resources.get("exports") or {}
+        if process.get("available"):
+            process_rows = [
+                ("resident now", _bytes(process.get("rss_bytes"))),
+                ("resident peak", _bytes(process.get("peak_rss_bytes"))),
+                ("cpu user / system", f"{_num(process.get('cpu_user_seconds'))} s / {_num(process.get('cpu_system_seconds'))} s"),
+                ("threads", _num(process.get("threads"))),
+                ("open files", _num(process.get("open_files"))),
+            ]
+            process_html = "".join(
+                f'<tr><th>{_e(name)}</th><td class="num">{_e(value)}</td></tr>'
+                for name, value in process_rows
+            )
+        else:
+            process_html = (
+                f'<tr><th>process</th><td class="muted">not measurable here: '
+                f"{_e(process.get('reason') or 'no source')}</td></tr>"
+            )
+        disk_rows = "".join(
+            f'<tr><td class="mono">{_e(entry.get("path"))}</td>'
+            f'<td class="num">{_e(_bytes(entry.get("bytes")))}</td>'
+            f'<td class="num">{_e(entry.get("files"))}</td>'
+            f'<td>{"at least" if entry.get("truncated") else "complete"}</td></tr>'
+            for entry in disk.get("paths") or []
+        ) or '<tr><td colspan="4" class="muted">no path was measured</td></tr>'
+        export_rows = "".join(
+            f'<tr><td class="mono">{_e(entry.get("name"))}</td>'
+            f'<td class="num">{_e(_num(entry.get("rows")))}</td>'
+            f'<td class="num">{_e(entry.get("files"))}</td>'
+            f'<td>{_e(entry.get("kind") or "—")}</td>'
+            f'<td class="{_status_class(entry.get("quality_status"))}">'
+            f'{_e(entry.get("quality_status") or "not validated")}</td></tr>'
+            for entry in exports.get("datasets") or []
+        ) or '<tr><td colspan="5" class="muted">no dataset with a manifest in this root</td></tr>'
+        resource_block = f"""
+<h2>Resources</h2>
+<div class="panel">
+<table>{process_html}</table>
+<div class="note">Measured by the operating system ({_e(process.get("mechanism") or "no mechanism")}),
+not estimated. A value without a source stays <code>—</code> and the reason is named.</div>
+</div>
+<div class="panel">
+<table>
+<tr><th>path</th><th class="num">bytes</th><th class="num">files</th><th>walk</th></tr>
+{disk_rows}
+</table>
+<div class="note">A walk stops at {_e(disk.get("limits", {}).get("max_files"))} files or
+{_e(disk.get("limits", {}).get("deadline_seconds"))} s; a truncated row says <em>at least</em>,
+because a page that blocks on a full disk scan is not a page.</div>
+</div>
+<div class="panel">
+<table>
+<tr><th>dataset</th><th class="num">rows</th><th class="num">files</th><th>kind</th><th>quality</th></tr>
+{export_rows}</table>
+<div class="note">Counts come from the manifests: {_e(exports.get("rows_total"))} row(s) recorded in
+this root. No price is read for this table.</div>
+</div>"""
+
+    config_block = ""
+    if config is not None:
+        config_rows = "".join(
+            f'<tr><th>{_e(key)}</th><td class="mono">{_e(item.get("value") if item.get("value") is not None else "—")}</td>'
+            f'<td>{_e(item.get("source"))}</td></tr>'
+            for key, item in sorted((config.get("values") or {}).items())
+        )
+        problems = config.get("problems") or []
+        problem_html = (
+            "".join(f'<li class="bad">{_e(problem)}</li>' for problem in problems)
+            if problems
+            else '<li class="ok">no problems: every declared key is understood and in range</li>'
+        )
+        config_block = f"""
+<h2>Configuration</h2>
+<div class="panel">
+<table>
+<tr><th>key</th><th>effective value</th><th>source</th></tr>
+{config_rows}
+</table>
+<div class="note">File: <span class="mono">{_e(config.get("path"))}</span>
+({"found" if config.get("exists") else "not present, defaults apply"}). Precedence: argument, then
+environment, then file, then default.</div>
+<ul class="problems">{problem_html}</ul>
+</div>"""
+
+    log_block = ""
+    if log is not None:
+        log_rows = "".join(
+            f'<tr><td class="mono">{_e(str(record.get("ts") or "")[:23].replace("T", " "))}</td>'
+            f'<td class="{_level_class(record.get("level"))}">{_e(record.get("level"))}</td>'
+            f'<td class="mono">{_e(record.get("event"))}</td>'
+            f'<td>{_e(record.get("message"))}</td></tr>'
+            for record in log.get("events") or []
+        ) or '<tr><td colspan="4" class="muted">no event logged yet in this state directory</td></tr>'
+        log_block = f"""
+<h2>Recent events</h2>
+<div class="panel">
+<table>
+<tr><th>when (UTC)</th><th>level</th><th>event</th><th>message</th></tr>
+{log_rows}
+</table>
+<div class="note">Newest {_e(log.get("count"))} of {_e(log.get("scanned_lines"))} line(s) read from
+<span class="mono">{_e(log.get("directory"))}</span>; token and paths are redacted before the line is
+written. <a href="/ui/logs">All events and filters</a>.</div>
+</div>"""
+
     body = f"""
 <h2>Diagnostics</h2>
 <div class="panel">
@@ -528,8 +671,71 @@ def diagnostics_page(*, lines: list[str], root: str, version: str) -> str:
 The same lines are what <code>qrconnect doctor</code> prints and what a support bundle carries
 (metadata only, no data rows).</div>
 </div>
+{resource_block}
+{config_block}
+{log_block}
 """
     return _page("Diagnostics", body, active="Diagnostics")
+
+
+def logs_page(
+    report: dict[str, Any],
+    *,
+    level: str | None = None,
+) -> str:
+    """Every event, filterable by severity through links — no script, no form."""
+    filters = [("all", None), *[(name, name) for name in ("debug", "info", "warning", "error")]]
+    # Built without a backslash inside an f-string: this package supports Python 3.10, where a
+    # backslash in the expression part is a syntax error, not a style question.
+    links: list[str] = []
+    for label, name in filters:
+        href = "/ui/logs" if name is None else f"/ui/logs?level={name}"
+        css = ' class="active"' if (level or None) == name else ""
+        links.append(f'<a href="{href}"{css}>{_e(label)}</a>')
+    filter_html = " · ".join(links)
+    rows = "".join(
+        f'<tr><td class="mono">{_e(str(record.get("ts") or "")[:23].replace("T", " "))}</td>'
+        f'<td class="{_level_class(record.get("level"))}">{_e(record.get("level"))}</td>'
+        f'<td class="mono">{_e(record.get("event"))}</td>'
+        f'<td>{_e(record.get("message"))}'
+        + "".join(
+            f'<div class="muted mono">{_e(name)}={_e(value)}</div>'
+            for name, value in sorted((record.get("fields") or {}).items())
+        )
+        + "</td></tr>"
+        for record in report.get("events") or []
+    ) or '<tr><td colspan="4" class="muted">no event in this state directory yet</td></tr>'
+    damaged = (
+        f'<div class="note warn">{_e(report.get("malformed_lines"))} damaged line(s) skipped — '
+        "a write was cut off mid-line; the rest of the log is intact.</div>"
+        if report.get("malformed_lines")
+        else ""
+    )
+    more = (
+        '<div class="note">Only the newest entries are shown; ask with a higher '
+        "<code>--tail</code> on the command line for more.</div>"
+        if report.get("truncated")
+        else ""
+    )
+    body = f"""
+<h2>Event log</h2>
+<div class="panel">
+<div class="note">level: {filter_html}</div>
+<table>
+<tr><th>when (UTC)</th><th>level</th><th>event</th><th>message</th></tr>
+{rows}
+</table>
+<div class="note"><span class="mono">{_e(report.get("directory"))}</span> ·
+{_e(len(report.get("files") or []))} file(s) ·
+{_e(report.get("count"))} entr(y/ies) · level floor {_e(level or "debug")}</div>
+{damaged}
+{more}
+<div class="note">Redaction happens when the line is written, not when it is read: the API token,
+the home directory and the configured roots never reach the file. Fields whose name sounds like a
+secret are dropped without looking at their value. No price and no dataset row is ever logged.</div>
+</div>
+"""
+    return _page("Event log", body, active="Diagnostics")
 
 
 def settings_page(facts: list[tuple[str, str]], version: str) -> str:
@@ -622,6 +828,7 @@ __all__ = [
     "integrity_page",
     "jobs_page",
     "limits_page",
+    "logs_page",
     "orders_page",
     "overview",
     "qril_page",
