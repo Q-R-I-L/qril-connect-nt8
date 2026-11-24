@@ -16,7 +16,18 @@ Last reviewed: 2026-11-23, for `0.1.0.dev0`.
   installed. The add-on source is in the tree (`apps/nt8-addon/`) and builds for `net48` against
   8.1.8.4, but nothing here is a released artefact and no installer places it inside NT8.
 - **No order entry, no broker login, no account handling.** Not before 0.3, SIM-only, behind a
-  separate security review. There is no order code path in this package at all.
+  separate security review. There is no order *endpoint* in this package: no CLI command, no API
+  route and no UI action submits an order. What exists is the gate itself (`OrderGuard`,
+  `OrderGateway` in `packages/core`) and its policy file (`qrconnect guard show|write`), and both
+  are fail-closed: no file means orders disabled, `dry_run` stays on unless switched off in
+  writing, and a policy that cannot be parsed disables everything rather than most things.
+  Open, and deliberately so: the SIM order matrix of §17.3, cancel/modify under the guard,
+  reconciliation after an unclear order status, and the `net48` build of the add-on wiring
+  (`Nt8HostAdapter` reading the policy) — that last one is unverified on the build host.
+- **The flatten plan is not wired to a trigger.** `OrderGateway.PlanFlatten` turns positions and
+  working orders into cancels plus closing market orders, and every closing order goes through the
+  same guard — but nothing in this tree calls it from NT8 (no menu item, no pipe command), and the
+  cancels are counted, not sent. A manual flatten in NinjaTrader itself is untouched.
 - **No live tick stream.** Permanently out of scope (master plan §24.4): the NT8 delivery path
   adds tens of seconds of latency, and calling that live would be a false claim. What exists is a
   snapshot on demand (`qrconnect quotes`): one price, when it happened, when it was read, and a

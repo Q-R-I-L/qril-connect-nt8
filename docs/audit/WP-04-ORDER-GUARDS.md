@@ -76,3 +76,39 @@ internen Repository; dieser Baum ist das Produkt, nicht die Produktion.
 2. Cancellation/Modify unter dieselbe Wache ziehen.
 3. SIM-Ordermatrix §17.3 als Abnahme, auf dem Zielsystem, mit Belegen.
 4. Erst danach: schreibender Build, und auch dann nur SIM.
+
+---
+
+## 7. Nachtrag 2026-11-24 — S7 und S8 geschlossen (Branch `wp/wp-19-order-gateway-rest`)
+
+**Nicht gemergt.** Regel 6 des Auftraggebers: Orderausführung und Sicherheitsarchitektur brauchen
+eine Freigabe vor dem Merge. Der Branch liegt gepusht, die Entscheidung liegt beim Betreiber.
+
+| Befund | Schließung | Beleg |
+|---|---|---|
+| **S7** kein Dry-Run | `OrderGuardPolicy.DryRun`, **Standard `true`**; eigenes Urteil `GuardCode.DryRun`; `OrderDecision.WouldSend` trennt „würde senden" von „darf senden". Der Dry-Run verbucht **nichts**: keine Kennung, kein Ratelimit — sonst blockierte die Vorschau die echte Order danach. | 10 Selbsttest-Prüfungen (Urteil, Protokoll, Kennung frei, Ratelimit unverbraucht, Regeln greifen im Dry-Run genauso) |
+| **S8** kein lokales Flatten | `OrderGateway.PlanFlatten` / `ExecuteFlatten`: erst Stornos, dann je Position **eine** glattstellende Market-Order, jede durch die Wache. Kennung aus dem Inhalt, nicht aus der Uhr. Position über `max_quantity` wird **abgelehnt und benannt**, nicht still zerlegt. Pläne laufen über `OrderGuard.Preview` (urteilt, verbucht nichts), die Ausführung über `Submit`. | 14 Selbsttest-Prüfungen (Seiten, Storno zuerst, Determinismus, Doppelklick, Grenzfall, Dry-Run, ohne Freigabe) |
+
+**Policy-Quelle (der dritte offene Punkt aus §4)** ist entschieden und gebaut: eine Datei beim
+**Agenten** (`QRCONNECT_POLICY`, sonst `<state>/policy.json`; unter Windows
+`%LOCALAPPDATA%\qril-connect\policy.json`). Das Add-on liest sie nur. Geschrieben wird sie mit
+`qrconnect guard write` — ein deklarierter Schlüsselsatz, Typ- und Bereichsprüfung, unbekannte
+Schlüssel sind Fehler, Modus 0600. Die Beispieldatei
+`packages/data-contracts/policies/order-policy.example.json` ist die **gemeinsame Fixture**:
+Python schreibt genau diese Bytes (`tests/test_policy.py`), der .NET-Selbsttest liest sie.
+
+Der Reload läuft **in dieselbe Wache** (`UpdatePolicy`): Kennungsregister und Not-Aus überleben.
+Eine neue Wache hätte beide vergessen — nach einem Reload wäre eine doppelte Order wieder möglich
+und ein Not-Aus still aufgehoben. `OrderPolicyWatcher` liest nur bei Änderung (ein `stat` je Order),
+eine gelöschte Datei zählt als Änderung und schaltet ab.
+
+### Was ausdrücklich weiter offen ist
+
+- **`net48`-Build der Add-on-Verdrahtung.** `Nt8HostAdapter` liest die Policy jetzt beim Start und
+  vor jedem Submit — auf Linux ist das nicht kompilierbar (23× CS0234/CS0246 ohne NT8-Assemblies).
+  Bis zum Build auf dem Windows-Host ist diese Änderung **unbelegt**; sie steht so in
+  `KNOWN_LIMITATIONS.md`.
+- **Kein Auslöser für Flatten in NT8.** Der Plan ist geprüft, es gibt aber weder Menüpunkt noch
+  Pipe-Kommando, der ihn aufruft.
+- **Cancel/Modify** bleiben außerhalb der Wache (eigene Regeln, eigener Schritt).
+- **SIM-Ordermatrix §17.3** und der Live-Lauf: Zielsystem, Betreiberentscheidung.

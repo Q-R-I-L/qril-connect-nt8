@@ -14,6 +14,8 @@ import urllib.parse
 
 import pytest
 
+from qril_connect import config as config_module
+from qril_connect import policy as policy_module
 from qril_connect.api import serve_in_background
 from qril_connect.jobs import JobRequest, JobStore
 
@@ -200,7 +202,7 @@ def test_the_new_areas_answer_and_say_what_they_cannot_show(served):
     expect = {
         "/ui/connections": "start NinjaTrader with the add-on installed",
         "/ui/integrity": "Data integrity",
-        "/ui/orders": "Nothing on this page, on purpose",
+        "/ui/orders": "orders DISABLED",
         "/ui/api": "/v1/events",
         "/ui/qril": "QRIL integration",
         "/ui/diagnostics": "Diagnostics",
@@ -211,6 +213,40 @@ def test_the_new_areas_answer_and_say_what_they_cannot_show(served):
         status, body, _headers = _request(host, port, path, headers=cookie)
         assert status == 200, (path, status)
         assert marker in body, (path, marker)
+
+
+def test_the_orders_page_shows_the_policy_verdict_not_a_disabled_button(served):
+    """The gate's state is the page: which file, which limits, and the verdict (OB-07)."""
+    cookie = _session(served)
+    _server, host, port = served
+
+    status, body, _headers = _request(host, port, "/ui/orders", headers=cookie)
+    assert status == 200
+    assert "orders DISABLED" in body
+    assert "policy file" in body
+    assert "not present" in body
+    assert "max_quantity" in body and "allowed_accounts" in body
+    assert "every order would be refused" not in body  # nothing enabled, so no such complaint
+
+
+def test_the_orders_page_reflects_a_written_policy_and_escapes_account_names(served):
+    cookie = _session(served)
+    _server, host, port = served
+
+    target = config_module.state_root() / "policy.json"
+    hostile = 'Sim<1><img src=x onerror=alert(1)>'
+    policy_module.write(target, {"enabled": True, "dry_run": True, "allowed_accounts": [hostile]})
+
+    status, body, _headers = _request(host, port, "/ui/orders", headers=cookie)
+    assert status == 200
+    assert "DRY-RUN" in body
+    assert "&lt;img src=x" in body
+    assert "<img src=x" not in body
+
+    policy_module.write(target, {"enabled": True, "dry_run": False, "allowed_accounts": [hostile]})
+    status, body, _headers = _request(host, port, "/ui/orders", headers=cookie)
+    assert status == 200
+    assert "ARMED" in body
 
 
 def test_dataset_sub_pages_report_what_is_there_and_what_is_not(served):

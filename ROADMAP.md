@@ -174,8 +174,15 @@ tool says which part of the data it could not judge; and no README claim lacks a
 
 ## Later — and only with a separate security review
 
-- [ ] Order gateway, SIM only: account allowlist, quantity and notional limits,
-      kill switch, dry run, audit trail, reconciliation (WP-15)
+- [~] Order gateway, SIM only: account allowlist, quantity and notional limits, kill switch,
+      dry run, audit trail (WP-15) — **the gate, its policy file and the dry run are in**, on
+      `wp/wp-19-order-gateway-rest` and awaiting approval (Rule 6): `qrconnect guard show|write`
+      writes the one file the guard reads, an unknown key or a wrong type disables orders instead
+      of limiting them, `dry_run` stays on unless switched off in writing, a policy reload keeps
+      the identifier ledger and the kill switch, and the flatten plan (audit S8) goes through the
+      same guard — a position above the limit is refused, never split. Open: the SIM order matrix
+      of §17.3, cancel/modify under the guard, reconciliation after an unclear status, and the
+      `net48` build of the add-on wiring
 - [~] Optional QRIL pairing (WP-16), **local half shipped**: off by default, a scoped and expiring
       record, revocation that works offline, and a staging directory for a DataVault import
       (`qrconnect qril-prepare`). Open: the exchange itself — endpoint contract, revoke route and

@@ -1,0 +1,12 @@
+{
+  "allowed_accounts": [
+    "Sim101"
+  ],
+  "dry_run": true,
+  "enabled": false,
+  "max_notional": 5000,
+  "max_orders_per_minute": 20,
+  "max_quantity": 5,
+  "schema": 1,
+  "sim_only": true
+}

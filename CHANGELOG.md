@@ -6,6 +6,45 @@ entries under *Unreleased* are on `main` but not published.
 
 ## [Unreleased]
 
+### Added — OB-07 rest: the order policy, a dry run, and a flatten that the guard also guards
+
+- **The policy file is now a thing** (`packages/data-contracts/policies/order-policy.example.json`,
+  `qrconnect guard show|write`, `/ui/orders`): a declared key set (`schema`, `enabled`, `dry_run`,
+  `sim_only`, `allowed_accounts`, `max_quantity`, `max_notional`, `max_orders_per_minute`),
+  type- and range-checked, unknown keys refused. It lives with the agent, not the add-on — the
+  add-on only reads it, so arming the order path is one deliberate act in one place, with a path,
+  a checksum and a diff. `write` changes only the values you name and puts the file at mode 0600.
+  The example file is the **shared fixture**: the Python writer produces those exact bytes and the
+  .NET self-test parses them, so the two languages cannot drift apart.
+- **Fail-closed, twice**: no file, an unreadable file, an unknown key, a wrong type or
+  `enabled` without an account all resolve to `OrderGuardPolicy.FailClosed()` — orders disabled
+  *and* no account to send to. `enabled` without `allowed_accounts` is reported as a
+  configuration error instead of a guard that quietly refuses everything.
+- **`dry_run` is a second lock, on by default** (`GuardCode.DryRun`): the guard judges and the log
+  records what *would* have been sent, but `Allowed` stays false, so no host can send. The dry run
+  registers no `client_order_id` and consumes no rate-limit slot — it did not send, so it must not
+  block the real order that follows. `OrderDecision.WouldSend` names the distinction instead of
+  blurring it.
+- **A policy reload keeps the guard**: `OrderGuard.UpdatePolicy` swaps the limits into the *same*
+  instance, so the identifier ledger and the kill switch survive. `OrderPolicyWatcher` re-reads the
+  file only when it changed (one `stat` per order, not per tick), and a deleted file counts as a
+  change. A reload never lifts a halt — only `Resume()` does.
+- **`OrderGateway`**: check, then send through a delegate, and be honest about the gap between the
+  two. A host that refuses an order (or throws) answers `GuardCode.HostRefused`, the audit trail
+  gets the line, and nothing is reported as sent. A gateway with no sender does not pretend.
+- **Local flatten (audit S8)**: `PlanFlatten` cancels the working orders first, then closes each
+  position with one market order in the opposite direction — each of them through the guard.
+  Identifier from the content (`flatten-<account>-<instrument>-<qty>-<n>`), not from the clock, so
+  a second click on an unchanged position is a duplicate instead of a second close. A position
+  above `max_quantity` is **refused and named**, never silently split. The plan uses
+  `OrderGuard.Preview` (judges, books nothing); execution goes through `Submit`, so a plan is not
+  a permission.
+- `/ui/orders` now shows the policy the guard would apply and the verdict (`orders DISABLED` /
+  `DRY-RUN` / `ARMED` / `REFUSED`) instead of "nothing on this page" — state, still no button.
+- **This branch is not merged** (Rule 6: order execution needs approval): 31 new Python tests
+  (578 in the suite) and 79 new self-test checks (**255** green on Linux), plus the
+  `net48` build of the add-on wiring, which is unverified here and stays on the open list.
+
 ### Added — OB-09 rest: examples that run, and a client that pages
 
 - **`examples/`** — five working examples, executed by the test suite rather than stored:

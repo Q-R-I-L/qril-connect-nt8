@@ -46,6 +46,7 @@ namespace QrilConnector.SelfTest
             PositionsBestand();
             Uebertragungsnachweis();
             _fehler += HistoryPipeChecks.Run();
+            _fehler += OrderGatewayChecks.Run();
             Console.WriteLine(_fehler == 0 ? "\nALLE PRÜFUNGEN GRÜN" : $"\n{_fehler} FEHLER");
             return _fehler == 0 ? 0 : 1;
         }
@@ -67,6 +68,11 @@ namespace QrilConnector.SelfTest
                 var p = new OrderGuardPolicy
                 {
                     Enabled = true,
+                    //: Der Klassenstandard ist DryRun = true (fail-closed). Diese
+                    //: Prüfungen wollen aber den echten Sendefall belegen, also
+                    //: wird der Dry-Run hier ausdrücklich abgeschaltet — genau so,
+                    //: wie es eine Policy-Datei mit "dry_run": false tut.
+                    DryRun = false,
                     SimOnly = true,
                     MaxQuantity = maxMenge,
                     MaxNotional = maxNominal,
