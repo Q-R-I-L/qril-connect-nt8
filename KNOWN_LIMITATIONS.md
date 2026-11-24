@@ -17,6 +17,12 @@ Last reviewed: 2026-11-23, for `0.1.0.dev0`.
   8.1.8.4, but nothing here is a released artefact and no installer places it inside NT8.
 - **No order entry, no broker login, no account handling.** Not before 0.3, SIM-only, behind a
   separate security review. There is no order code path in this package at all.
+- **The packaged executable has not run on Windows.** `qrconnect agent` and the PyInstaller recipe
+  (`apps/local-agent/`) are built and exercised on Linux; the Windows `.exe`, its code signing and
+  the shortcut that a real installation needs are produced by the Windows CI job and have not been
+  run on a licensed host. A Linux build proves the recipe, not the target — `webbrowser.open`, the
+  console window and the Defender/SmartScreen behaviour differ, and none of the three is measured
+  here.
 - **No live tick stream.** Permanently out of scope (master plan §24.4): the NT8 delivery path
   adds tens of seconds of latency, and calling that live would be a false claim. What exists is a
   snapshot on demand (`qrconnect quotes`): one price, when it happened, when it was read, and a

@@ -142,6 +142,63 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
+  executable:
+    # §11's "without a manual code change": one binary that needs neither Python nor .NET.
+    # Linux proves the recipe, Windows proves the target — the two run the same spec.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install the package and PyInstaller
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install ./packages/sdk-python pyinstaller
+      - name: Freeze the agent
+        working-directory: apps/local-agent
+        run: pyinstaller --clean --noconfirm qril-connect-agent.spec
+      - name: The frozen binary answers the CLI
+        shell: bash
+        run: |
+          set -e
+          BIN=apps/local-agent/dist/qril-connect-agent
+          [ -f "$BIN.exe" ] && BIN="$BIN.exe"
+          "$BIN" version
+          "$BIN" doctor
+      - name: The frozen binary carries the package data and can export
+        shell: bash
+        run: |
+          set -e
+          BIN=apps/local-agent/dist/qril-connect-agent
+          [ -f "$BIN.exe" ] && BIN="$BIN.exe"
+          # a plain freeze would ship a binary whose calendar templates are missing
+          "$BIN" calendar --list | tee /tmp/cal.txt
+          grep -q "ETH" /tmp/cal.txt
+          "$BIN" demo --out /tmp/frozen-iso > /dev/null
+          "$BIN" validate /tmp/frozen-iso/clean
+      - name: The frozen binary starts the agent and serves one pairing URL
+        shell: bash
+        run: |
+          set -e
+          BIN=apps/local-agent/dist/qril-connect-agent
+          [ -f "$BIN.exe" ] && BIN="$BIN.exe"
+          "$BIN" agent --root /tmp/frozen-iso --no-browser > /tmp/agent.log 2>&1 &
+          AGENT=$!
+          for _ in $(seq 1 100); do grep -q "^control centre " /tmp/agent.log && break; sleep 0.2; done
+          grep -q "^control centre http://127.0.0.1:" /tmp/agent.log || { cat /tmp/agent.log; exit 1; }
+          kill "$AGENT"
+          wait "$AGENT" 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: agent-${{ matrix.os }}
+          path: apps/local-agent/dist/qril-connect-agent*
+          if-no-files-found: error
+
   sbom:
     # You cannot audit a dependency you cannot list.
     runs-on: ubuntu-latest

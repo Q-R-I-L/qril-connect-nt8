@@ -28,7 +28,7 @@ needs.
 ```
 apps/nt8-addon/            NinjaTrader 8 add-on (net48): pipe host, BarsRequest, order gate
 apps/local-agent/          the bundled executable entry point (packaging target)
-apps/control-center/       launcher target (README only today: no code, listed as open)
+apps/control-center/       launcher: launcher.sh / launcher.cmd -> `qrconnect agent`
 packages/core/             C# core: protocol, spool, aggregator, history pipe, order guard
 packages/data-contracts/   JSON Schemas, calendars, the order-policy fixture
 packages/sdk-python/       the Python implementation: CLI, API, exporters, validators
@@ -54,12 +54,14 @@ adapted after the code audit. It has been adapted, in one direction:
 - **`integrations/qril` is `qril_connect/integrations/qril.py`** for the same reason: it is an
   optional part of the product, not a separate product. It is still the only module that knows a
   QRIL endpoint exists, and it is off by default.
-- **`apps/control-center` carries no pages, and no code yet.** The pages are
+- **`apps/control-center` carries the launcher and no pages.** The pages are
   `qril_connect/control_center` (server-rendered, Python) because they must use the same functions
   the JSON API answers with; a second implementation in another language would eventually disagree
-  with the API. The app directory is the launcher target an installer can point a shortcut at —
-  `apps/control-center/README.md` describes what it has to do, and `ROADMAP.md` lists it as open
-  rather than pretending a directory is a feature.
+  with the API. The app directory holds the two wrappers an installer points a shortcut at
+  (`launcher.sh`, `launcher.cmd`) and the requirement they forward to: `qrconnect agent`, which
+  resolves the roots, opens the single-use pairing URL and stops what it started
+  (`qril_connect/agent.py`). The wrappers parse no arguments on purpose — `tests/test_launcher.py`
+  fails if either grows a command of its own.
 - `packages/core`, `packages/data-contracts`, `packages/sdk-python`, `packages/sdk-typescript`,
   `examples/`, `benchmarks/`, `docs/`, `tests/`, `scripts/`, `website/`, `.github/` match §12.
 

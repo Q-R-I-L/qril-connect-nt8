@@ -6,6 +6,38 @@ entries under *Unreleased* are on `main` but not published.
 
 ## [Unreleased]
 
+### Added — the installer-free path and the launcher (§11, §10 launcher)
+
+- **`qrconnect agent`** (`qril_connect/agent.py`) — the same server as `serve`, started the way a
+  shortcut starts it: the roots come from the effective configuration (argument > environment >
+  file > `<state>/datasets`, and the source of the dataset root is printed), one single-use pairing
+  URL is printed and opened in the default browser, and whatever it started is shut down when it
+  returns. A port that is already in use is **reported** (exit 1) instead of reused — another
+  process's pairing code expired with that process, so a URL borrowed from it would be a dead page
+  that looks alive. A host without a browser is a note, not a failure: the URL stays in the output.
+- **`apps/local-agent/main.py` + `qril-connect-agent.spec`** — the PyInstaller recipe for one
+  executable carrying Python, pyarrow and the package data (calendar templates, `openapi.json`).
+  Started with no arguments — what double-clicking does — it runs `agent`; an agent flag as first
+  argument is treated the same way; every other subcommand passes through, so one binary answers
+  the whole CLI. `console=True` because a pairing URL that expires in 120 s has to be visible;
+  `upx=False` because an executable antivirus products flag is not an easier install.
+- **`apps/control-center/launcher.sh` / `launcher.cmd`** — the double-clickable target, forwarding
+  to `qrconnect agent` and nothing else (a wrapper that parsed arguments would eventually disagree
+  with the CLI, and the symptom would be two ports or a dead URL); `pause` on failure so an error
+  stays readable in a window that is about to close.
+- **`address_of` and `print_auth` moved from `cli.py` to `api.py`**: `serve`, `mock` and `agent` now
+  share one token report, and it flushes — behind a pipe the last lines used to sit in a buffer
+  while the URL above expired unseen.
+- **Measured, Linux**: the frozen binary is 94.7 MB, answers `version`/`doctor`, lists the shipped
+  calendar templates (package data present), exports and validates a demo dataset (pyarrow present),
+  and serves the control centre — pairing 303 + `HttpOnly` cookie, a second use of the same URL 401,
+  `/ui` 200 with the cookie, port free again after the agent exits. Windows `.exe`, code signing
+  and the shortcut are produced by the new CI `executable` job (ubuntu + windows) and have **not**
+  run on a licensed host; `KNOWN_LIMITATIONS.md` says exactly that.
+- Evidence: 575 tests (17 new: `tests/test_agent.py`, `tests/test_launcher.py`), mypy `--strict`
+  43 modules 0 errors, ruff green, coverage 90.22 % (gate 85 %), both contract gates green, wheel
+  contains `qril_connect/agent.py` and both calendar templates.
+
 ### Added — §17 and §5/§24 inventories, and one more critical case
 
 - **`docs/TEST-MATRIX.md`** — the inventory §17 asks for and no work-package report carries:

@@ -74,8 +74,11 @@ out of scope
 Sections §6 (chart terminal hand-over) and §7 (SI-LE registration) have **no** implementation: both
 need a dataset a live NT8 produced, which is the C# half of WP-04. §10 (UI) has all twelve areas of §10.2
 in their read-only form (`/ui`), each page showing only what a source exists for; the start
-dashboard's write actions and a chart/graph view are open. §11 (installation) has the artefact (`qrconnect release-bundle`) but no
-Windows run. §13 (website) has the claim-driven generator (`qrconnect site`: five self-contained pages,
+dashboard's write actions and a chart/graph view are open. §11 (installation) has two of its three
+routes: the download bundle (`qrconnect release-bundle`) and the installer-free path — `qrconnect
+agent`, the PyInstaller recipe (`apps/local-agent/`) built and run on Linux, and the two launcher
+wrappers (`apps/control-center/`) — but no run on a Windows host, no signed `.exe` and no shortcut.
+§13 (website) has the claim-driven generator (`qrconnect site`: five self-contained pages,
 a shipped claim without a test or a runnable command stops the build) but no screenshots, video, demo or
 download link. §14 (growth) has a release process and a content plan that are machine-checked, but
 neither a cadence nor an article. §12 (repository standard) is met with one documented
