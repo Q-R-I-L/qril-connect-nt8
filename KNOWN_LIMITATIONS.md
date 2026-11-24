@@ -18,8 +18,15 @@ Last reviewed: 2026-11-23, for `0.1.0.dev0`.
 - **No order entry, no broker login, no account handling.** Not before 0.3, SIM-only, behind a
   separate security review. There is no order code path in this package at all.
 - **No live tick stream.** Permanently out of scope (master plan §24.4): the NT8 delivery path
-  adds tens of seconds of latency, and calling that live would be a false claim. Snapshot
-  quotes only, in a later release.
+  adds tens of seconds of latency, and calling that live would be a false claim. What exists is a
+  snapshot on demand (`qrconnect quotes`): one price, when it happened, when it was read, and a
+  verdict. It does not update itself, and `FRESH` means "usable when it was taken", not "current
+  now". Bid/ask appear only if an add-on reports them; the one here holds no depth subscription, so
+  the field is absent and the screen says it is absent.
+- **The quote path has not been run against NinjaTrader.** `quote.snapshot` inherits the status of
+  the history pipe: the framing is proven on both sides (23 tests, 11 self-test checks, frames
+  written by C# read back by the agent's own `quotes.snapshot()`), the `net48` add-on builds with 0
+  errors, and what a live `BarsRequest` returns is unmeasured until the add-on runs inside NT8.
 - **No full GUI.** CLI, read-only API, MCP, and a read-only control centre at `/ui` (overview,
   datasets, detail, jobs, limits). The write half of WP-14 — live quotes, order/SIM pages,
   reconciliation screens, light theme — is not in this release, and several of those areas have no

@@ -105,6 +105,16 @@ NinjaTrader (`BarsRequest`). Three checks guard it, and they are deliberately in
 A live `BarsRequest` pull is not among them, because it needs a licensed host with the add-on
 installed; `KNOWN_LIMITATIONS.md` states that boundary in the same words.
 
+**The same pipe carries a price snapshot (OB-06).** `quote.request` / `quote.snapshot` /
+`quote.done` reuse the framing, the 4 MiB cap and the greeting — one connection, one answer. The
+shape is deliberately different from `hist.*`: a snapshot is a moment, so there is one snapshot
+frame and one ending, and a second snapshot for one request is refused. The age of the price is
+carried, not judged: `last_utc_us` (when the price happened) and `taken_utc_us` (when the add-on read
+it) both come off the wire, and the verdict (`FRESH`/`STALE`/`UNKNOWN`) is the agent's, computed from
+those two numbers — judging against the reader's clock would make the same snapshot fresh on one
+machine and stale on another. Bid and ask are optional: an add-on without a depth subscription omits
+them, and nothing turns the omission into a zero.
+
 ## Job state: the queue is the agent's memory
 
 A request becomes a record in the state directory (`~/.local/state/qril-connect/jobs`, or

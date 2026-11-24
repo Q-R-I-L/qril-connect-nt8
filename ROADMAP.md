@@ -115,6 +115,13 @@ tool says which part of the data it could not judge; and no README claim lacks a
       Release gate 5 is closed by this: the trade sync exists as a standalone export. Open: no live
       sync, and `completeness` stays `unverified` — whether the file holds every open position can
       only be judged against the broker
+- [~] Quote monitor (OB-06): **the snapshot half is in** — `qrconnect quotes` asks the add-on for
+      one price over the same pipe as history and prints it with a `FRESH`/`STALE`/`UNKNOWN`
+      verdict (0/2/3 as exit codes). The age is judged from the two timestamps the add-on reports,
+      never from the reader's clock; an unreported bid/ask stays absent and is named as such; an
+      add-on without a quote source refuses by name. Open: a screen that shows several instruments
+      at once (that needs the GUI half of WP-14), and the live stream, which stays out of scope for
+      good (§24.4).
 - [~] Control centre UI (WP-14): **first slice shipped** — read-only `/ui` with overview,
       datasets, dataset detail, jobs and limits, paired by a single-use code and a session cookie.
       Light mode shipped (same page, token swap, contrast asserted). Open: the remaining areas

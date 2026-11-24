@@ -6,6 +6,30 @@ entries under *Unreleased* are on `main` but not published.
 
 ## [Unreleased]
 
+### Added — a price you can judge instead of a stream you have to trust (OB-06)
+
+- **`qrconnect quotes --pipe qril-connect --instrument ES --contract "ES 12-26"`** asks the add-on
+  for one snapshot and prints it with a verdict. There is no stream, on purpose: master plan §24.4
+  forbids calling the NT8 delivery path "live", and `KNOWN_LIMITATIONS.md` says the same sentence.
+- **The verdict is the product.** `FRESH`, `STALE`, `UNKNOWN` — with the number that decided it —
+  and they are exit codes (0/2/3), like every other judgement in this tool. The age is computed from
+  the two stamps that come off the wire (`last_utc_us` = when the price happened, `taken_utc_us` =
+  when the add-on read it), never from the reader's clock: a verdict that changes with the machine
+  that reads it is not a verdict. A price stamped *after* the snapshot that carries it is `UNKNOWN`,
+  not `FRESH`.
+- **What the provider does not report stays absent.** Bid and ask are omitted from the frame and
+  named on screen as "not reported"; `0` would be the claim that the provider priced at zero. A
+  provider without a depth feed gets no invented book.
+- **`quote.request` / `quote.snapshot` / `quote.done`** run on the *same* pipe as history — one
+  connection, one greeting, one answer — and an add-on without a quote source answers
+  `hist.error NOT_SUPPORTED` instead of staying silent. A closed pipe is never an answer; a second
+  snapshot for one request and a `quote.done` that counts two are refused.
+- **The add-on side** is `packages/core/QuotePipe.cs` (`QuoteWire`, `IQuoteSource`, dispatch in
+  `AddonServer`) plus `apps/nt8-addon/Nt8QuoteSource.cs` over `BarsRequest` (tick period, newest
+  bar, its own timestamp). 23 tests in `test_quotes.py`, 11 new self-test checks (174 total),
+  `net48` build 0 errors on the reference host, and `scripts/check_quote_frames.py` feeds the frames
+  C# writes into the agent's own `quotes.snapshot()`.
+
 ### Added — the history pipe has its second implementation, and both agree on the bytes (WP-04)
 
 - **`packages/core/HistoryPipe.cs`** is the add-on side of protocol 1: greeting, one

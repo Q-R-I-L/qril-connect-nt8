@@ -286,22 +286,30 @@ namespace QrilConnector.Core
     }
 
     /// <summary>
-    /// Bedient EINE Pipe-Verbindung: Gruss, eine Anfrage, Blöcke, Abschluss.
+    /// Bedient EINE Pipe-Verbindung: Gruss, EINE Anfrage, dann Historie oder Preis-Snapshot.
     /// Läuft auf einem eigenen Faden, damit der NT8-UI-Faden nichts davon sieht.
     /// </summary>
-    public sealed class HistoryServer
+    /// <remarks>
+    /// Ein Rohr, zwei Fähigkeiten — bewusst nicht zwei Rohre: der Agent verbindet einmal,
+    /// liest den Gruss und weiss damit, mit welcher Fassung er spricht. Ein zweiter
+    /// Rohrname wäre eine zweite Sache, die man falsch konfigurieren kann.
+    /// </remarks>
+    public sealed class AddonServer
     {
         private readonly IHistorySource _source;
+        private readonly IQuoteSource _quotes;
         private readonly string _addonVersion;
         private readonly string _ntVersion;
         private readonly Action<string> _log;
 
-        public HistoryServer(IHistorySource source, string addonVersion, string ntVersion, Action<string> log = null)
+        public AddonServer(IHistorySource source, string addonVersion, string ntVersion,
+                           Action<string> log = null, IQuoteSource quoteSource = null)
         {
             _source = source ?? throw new ArgumentNullException(nameof(source));
             _addonVersion = addonVersion ?? "";
             _ntVersion = ntVersion ?? "";
             _log = log ?? (_ => { });
+            _quotes = quoteSource;
         }
 
         /// <summary>Ein Durchlauf. Kehrt zurück, wenn die Verbindung bedient oder abgebrochen ist.</summary>
@@ -320,9 +328,16 @@ namespace QrilConnector.Core
                 }
                 string type = Text(line, "type");
                 requestId = Text(line, "id");
+                if (type == QuoteWire.TypeRequest)
+                {
+                    ServeQuote(stream, line);
+                    return;
+                }
                 if (type != HistoryWire.TypeRequest)
                     throw new HistoryRefused(
-                        "BAD_REQUEST", "expected " + HistoryWire.TypeRequest + ", got " + (type.Length == 0 ? "nothing" : type));
+                        "BAD_REQUEST",
+                        "expected " + HistoryWire.TypeRequest + " or " + QuoteWire.TypeRequest
+                        + ", got " + (type.Length == 0 ? "nothing" : type));
 
                 HistoryQuery query = HistoryQuery.FromFrame(line);
                 HistoryBatch batch = _source.Fetch(query);
@@ -341,6 +356,32 @@ namespace QrilConnector.Core
                 // ohne den Grund zu kennen.
                 WriteError(stream, requestId, "NO_DATA", ex.GetType().Name + ": " + ex.Message);
             }
+        }
+
+        /// <summary>
+        /// Ein Preis-Snapshot: fragen, lesen, antworten, abschliessen. Kein Bündeln, keine
+        /// Wiederholung — ein Snapshot ist ein Moment, und ein zweiter Versuch wäre ein
+        /// anderer Moment.
+        /// </summary>
+        private void ServeQuote(Stream stream, JsonObject frame)
+        {
+            if (_quotes == null)
+                throw new HistoryRefused(
+                    "NOT_SUPPORTED", "this add-on has no quote source — it can deliver history only");
+
+            QuoteRequest request = QuoteRequest.FromFrame(frame);
+            QuoteSnapshot snapshot = _quotes.Read(request);
+            if (snapshot == null)
+                throw new HistoryRefused(
+                    "NO_DATA", "the add-on could not read a price for " + request.Instrument + " " + request.Contract);
+            if (string.IsNullOrEmpty(snapshot.Last))
+                throw new HistoryRefused(
+                    "NO_DATA", "the quote source returned no price for " + request.Instrument + " " + request.Contract);
+
+            _log("quote: " + request.Instrument + " " + request.Contract + " = " + snapshot.Last
+                 + " (age " + ((snapshot.TakenUtcUs - snapshot.LastUtcUs) / 1000L) + " ms)");
+            Write(stream, QuoteWire.Snapshot(request, snapshot));
+            Write(stream, QuoteWire.Done(request, snapshot));
         }
 
         private void Deliver(Stream stream, HistoryQuery query, HistoryBatch batch)
@@ -497,14 +538,14 @@ namespace QrilConnector.Core
     /// </remarks>
     public sealed class HistoryPipeHost : IDisposable
     {
-        private readonly HistoryServer _server;
+        private readonly AddonServer _server;
         private readonly string _pipeName;
         private readonly Action<string> _log;
         private Thread _thread;
         private volatile bool _stopping;
         private NamedPipeServerStream _current;
 
-        public HistoryPipeHost(HistoryServer server, string pipeName = HistoryWire.PipeName, Action<string> log = null)
+        public HistoryPipeHost(AddonServer server, string pipeName = HistoryWire.PipeName, Action<string> log = null)
         {
             _server = server ?? throw new ArgumentNullException(nameof(server));
             _pipeName = string.IsNullOrEmpty(pipeName) ? HistoryWire.PipeName : pipeName;
