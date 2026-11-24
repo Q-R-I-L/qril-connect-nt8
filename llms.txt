@@ -35,6 +35,13 @@ Status: pre-release (`0.1.0.dev0`). The NinjaTrader 8 add-on is not part of this
 - `qrconnect support-bundle --out report.zip [--root DIR] [--state DIR]` — a reproducible ZIP for bug reports: metadata only, tokens and paths redacted, refuses to write if the scan finds the token
 - `qrconnect types [--check]` — generate the Python and TypeScript bindings from the JSON Schemas; `--check` exits `1` when a binding is stale
 
+## Examples
+
+- `examples/python/read_dataset.py` — read an export with pyarrow (manifest as index, day grouping from the timestamp)
+- `examples/python/import_own_csv.py` — map a foreign CSV through the library; no timezone guessing, no defaulted price
+- `examples/python/api_client.py` — the local API from urllib: bearer header, paging on `next_after`
+- `packages/sdk-typescript/src/client.js` — dependency-free JS/TS client: datasets, manifest, quality, ticks, jobs, server-sent events
+
 ## Data contracts
 
 - [Schema reference](packages/data-contracts/SCHEMA.md): the rules a JSON Schema cannot express — OHLC bounds, duplicate identity, session alignment, DST shifts

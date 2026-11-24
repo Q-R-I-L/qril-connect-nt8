@@ -6,6 +6,27 @@ entries under *Unreleased* are on `main` but not published.
 
 ## [Unreleased]
 
+### Added — OB-09 rest: examples that run, and a client that pages
+
+- **`examples/`** — five working examples, executed by the test suite rather than stored:
+  `python/read_dataset.py` (manifest as index, day grouping from the timestamp, not the file
+  name), `python/import_own_csv.py` (map a foreign CSV through the library; refuses to guess a
+  timezone and refuses a missing column by name), `python/api_client.py` (urllib: bearer header,
+  paging on `next_after`, error answers read as answers), `notebooks/quickstart.ipynb` (pandas
+  optional, quality report as a file) and `typescript/read_ticks.mjs`. `tests/test_examples.py`
+  runs them in a subprocess against a live server, and checks that every link in
+  `examples/README.md` resolves.
+- **A TypeScript/JavaScript client** (`packages/sdk-typescript/src/client.js` + `client.d.ts`):
+  dependency-free, runs wherever `fetch` exists. Typed methods for `/v1/health`, datasets,
+  manifest, quality, ticks, jobs; `iterateTicks()` pages by `next_after` and stops on
+  `has_more: false`; `events()` parses `text/event-stream` across chunk boundaries. The token
+  travels in the `Authorization` header only, a base URL that is neither `https` nor loopback
+  `http` is refused, and a page whose cursor does not advance throws `CURSOR_STALLED` instead of
+  looping. `scripts/check-client.mjs` proves paths against `openapi.json`, declarations against
+  the runtime, and behaviour against a stubbed fetch — 12 checks, in CI next to the contract gate.
+- 10 new tests (547 in the suite). Nothing in these examples needs NinjaTrader, a broker or a
+  network: they run on `qrconnect demo`.
+
 ### Added — OB-10 rest: an event log, measured resources, a checked configuration
 
 - **An event log** (`qrconnect logs`, `/ui/logs`): JSON lines, one event per line with its fields.

@@ -242,6 +242,16 @@ same partitions.
 Half a million 1-minute bars: export 30.0 s, validate 31.5 s, 11.2 MB Parquet from 34 MB CSV, on
 the machine named in `BENCHMARK.md`. That file also says what the number does not cover.
 
+## Examples
+
+`examples/` holds five examples that the test suite runs, not five files that look plausible:
+[read a dataset with pyarrow](examples/python/read_dataset.py),
+[import your own CSV](examples/python/import_own_csv.py),
+[talk to the local API from Python](examples/python/api_client.py),
+[the same in a notebook](examples/notebooks/quickstart.ipynb), and
+[the JavaScript client](examples/typescript/read_ticks.mjs). See
+[`examples/README.md`](examples/README.md) for the run commands.
+
 ## Layout
 
 ```
@@ -249,7 +259,8 @@ apps/nt8-addon/            NinjaTrader 8 add-on (net48, Windows only) — 0.2
 apps/local-agent/          Local agent: this Python package, bundled as one executable
 packages/data-contracts/   Versioned schemas, shared by all components
 packages/sdk-python/       Python core, SDK and CLI (`qril-connect`, `qrconnect`)
-packages/sdk-typescript/   Generated TypeScript types for the same contracts
+packages/sdk-typescript/   Generated TypeScript types and a dependency-free client for the API
+examples/                  Working examples (pyarrow, importer, API client, notebook, JS client)
 skills/                    Agent skills for this tool
 benchmarks/                The reproducible benchmark behind BENCHMARK.md
 docs/                      Architecture, audit records, GitHub setup
