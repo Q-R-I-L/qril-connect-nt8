@@ -186,6 +186,29 @@ tool says which part of the data it could not judge; and no README claim lacks a
       asserting that the spilled and in-memory paths write identical bytes. The cost is temporary
       disk (the size of the source) and ~26 % more time at 1M rows; both are in `BENCHMARK.md`
 
+## Windows Control Center — the GUI order of 2026-11-24
+
+Source: `QRIL-Connect-NT8-Hermes-Enterprise-Auftrag-Windows-GUI-2026-11-24.docx` (native Windows
+WPF app plus an NT8 mini panel). Sequence and gates come from `docs/ui/UI-00-AUDIT-IA.md`; the
+order itself forbids any schedule promise before UI-00.
+
+- [x] **UI-00 — Audit and IA**: screen inventory against the endpoints that actually answer
+      (status `served`/`partial`/`blocked` per area), the nine-state model, the runtime decision
+      measured (WPF `net8.0-windows` compiles on the Linux host with `EnableWindowsTargeting`,
+      0 errors; running and the `net48` add-on build stay Windows-only), and the security-gate
+      matrix. It also found that four areas — Connections, Quotes, Diagnostics, QRIL pairing —
+      have no `/v1` endpoint at all, and that `API_MAP` advertised a quality path the server
+      does not answer.
+- [ ] **UI-01 — Design system**: tokens → generated XAML resource dictionaries, WCAG contrast
+      computed rather than eyeballed, `en` default with `de` resources.
+- [ ] **UI-02 — Native shell**: WPF app, navigation, health binding, load/offline/error states,
+      installer and uninstaller. Windows run and DPI matrix are needed for `[x]`.
+- [ ] **UI-03 — Historical & Integrity**, [ ] **UI-04 — Trade sync read-only**
+- [ ] **UI-05 — Risk-gated orders**: blocked until the P0/P1 gates are closed and the order
+      gateway branch (`wp/wp-19-order-gateway-rest`) is merged with approval — order execution
+      needs a release decision, not a work package.
+- [ ] **UI-06 — QRIL & SI-LE**, [ ] **UI-07 — QA & handover**
+
 ## Later — and only with a separate security review
 
 - [ ] Order gateway, SIM only: account allowlist, quantity and notional limits,

@@ -6,6 +6,39 @@ entries under *Unreleased* are on `main` but not published.
 
 ## [Unreleased]
 
+### Added — UI-00: the audit and the screen inventory the Windows shell is built on
+
+- **`docs/ui/UI-00-AUDIT-IA.md`** — the deliverable the Windows-GUI order asks for **before** any
+  implementation (§1: „Bevorzugter Technologiestack … als Architekturvorschlag vor Implementierung
+  zu validieren"). It contains: the runtime decision measured rather than assumed, the screen
+  inventory (ten §10.2 areas plus Limits, each with the path that actually answers it, its status
+  and its gap), the nine-state model (Loading/Empty/Success/Warning/Error/Offline/Stale/Permission
+  Denied/Unknown) with the trigger each state has in this codebase, the deviations from the three
+  design mock-ups that the order itself demands (no „Datenqualität 100 %", no „Risk Limits Active"
+  as evidence, no active New Order/Flatten, no live-feed claim), and the security-gate matrix for
+  the order path.
+- **WPF compiles on the development host** — measured with .NET SDK 8.0.426 and
+  `EnableWindowsTargeting=true`: a `net8.0-windows`/`UseWPF` probe builds in 19.6 s with 0 errors.
+  That is the evidence path for UI-01/UI-02 (XAML markup-compile included) without touching the
+  trading host; running the app, DPI scaling, screen reader and the `net48` add-on build remain
+  Windows-only and are reported as „not measured here", never as done.
+- **Four screens have no endpoint** — the audit names them with the function that already exists
+  behind the CLI (`connection.inspect`, `quotes`, `diagnostics`, `integrations.qril`) so the
+  follow-up work is „expose what is there", not a second implementation. Recorded, not silently
+  worked around: a client that reads files or shells out to the CLI would be a second truth.
+- `tests/test_ui_audit.py` (8 tests) keeps the document from rotting: every page in `ui.NAV` must
+  appear in the inventory, every `/v1` path it cites must exist (except in the two sections that
+  name the known gaps on purpose), all nine states must be named, and the order area must stay
+  documented as blocked.
+
+### Fixed — the API map advertised a path the server does not answer
+
+- **`API_MAP`** (`api.py`) named `/v1/datasets/{name}/quality` and `/v1/jobs/{id}`; the handler
+  answers `/v1/quality/{name}` and `/v1/jobs/{job_id}`. The map is what `/ui/api` — the Developer
+  Center — prints as *the* endpoint list, so anyone following it called a 404 and blamed the agent.
+  The comment above it claimed „a test keeps the two from drifting apart"; no such test existed.
+  Now the map matches `openapi.json` in both directions and a test fails when either side drifts.
+
 ### Added — the installer-free path and the launcher (§11, §10 launcher)
 
 - **`qrconnect agent`** (`qril_connect/agent.py`) — the same server as `serve`, started the way a

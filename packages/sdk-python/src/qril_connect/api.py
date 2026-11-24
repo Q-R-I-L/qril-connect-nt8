@@ -53,15 +53,17 @@ LOOPBACK_ONLY_MESSAGE = (
 )
 
 #: The map the control centre prints. It is a list of paths, not a second specification —
-#: `/openapi.json` is the contract, and a test keeps the two from drifting apart.
+#: `/openapi.json` is the contract, and `tests/test_ui_audit.py` keeps the two from drifting
+#: apart. It did drift once: this map named `/v1/datasets/{name}/quality` while the server
+#: answered `/v1/quality/{name}`, so the Developer Center showed a path that 404s.
 API_MAP: list[tuple[str, str]] = [
     ("/v1/health", "version and liveness; authenticated like every other path"),
     ("/v1/datasets", "every dataset in the root with its manifest summary"),
     ("/v1/datasets/{name}/manifest", "the manifest as written, checksums included"),
-    ("/v1/datasets/{name}/quality", "the last validation report, if one was written"),
+    ("/v1/quality/{name}", "the last validation report, if one was written"),
     ("/v1/datasets/{name}/ticks?limit=&after=&contract=", "paged tick rows, one day in memory at a time"),
     ("/v1/jobs", "the queue, with state and error per job"),
-    ("/v1/jobs/{id}", "one job record"),
+    ("/v1/jobs/{job_id}", "one job record"),
     ("/v1/events", "server-sent job changes (not a file watcher)"),
 ]
 
