@@ -37,10 +37,10 @@ from typing import Any
 
 import pyarrow.parquet as pq
 
-from . import rules
 from .io_parquet import sha256_file
 from .manifest import verify_manifest
 from .model import ERROR, FAIL, INFO, PASS, SCHEMA_VERSION, UNKNOWN, WARN, Finding, UsageError
+from .validators import rules
 
 # The statement is a third-party export; its headers are not ours. Every alias maps to the
 # canonical name the rest of the tool uses. Comparison is case-folded and stripped.

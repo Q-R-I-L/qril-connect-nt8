@@ -11,7 +11,7 @@ import re
 
 import pytest
 
-from qril_connect import ui
+from qril_connect.control_center import ui
 
 
 def _block(style: str, pattern: str) -> dict[str, str]:

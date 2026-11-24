@@ -14,8 +14,9 @@ import socket
 
 import pytest
 
-from qril_connect import cli, qril
+from qril_connect import cli
 from qril_connect.demo import build_demo
+from qril_connect.integrations import qril
 from qril_connect.model import UsageError
 
 TOKEN = "qr_test_" + "a1b2c3d4e5f6" * 3

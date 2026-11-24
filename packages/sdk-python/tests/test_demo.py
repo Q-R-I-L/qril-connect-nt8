@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 
 from qril_connect.demo import build_demo
-from qril_connect.quality import validate_dataset
+from qril_connect.validators.quality import validate_dataset
 
 DOCUMENTED = {"MISSING_DAY", "DUPLICATE_RECORD", "TIME_SHIFT_DST"}
 

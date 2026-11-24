@@ -37,7 +37,7 @@ import pathlib
 import shutil
 from typing import Any
 
-from .model import SCHEMA_VERSION, TOOL_VERSION, UsageError
+from ..model import SCHEMA_VERSION, TOOL_VERSION, UsageError
 
 PAIRING_FILE = "pairing.json"
 STATE_ENV = "QRCONNECT_STATE"

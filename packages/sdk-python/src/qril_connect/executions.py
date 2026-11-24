@@ -25,7 +25,6 @@ from typing import Any
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from . import rules
 from .io_parquet import sha256_file
 from .manifest import build_manifest, write_manifest
 from .model import (
@@ -40,6 +39,7 @@ from .model import (
     UsageError,
     day_in_tz,
 )
+from .validators import rules
 
 EXECUTION_COLUMNS = (
     "account_id", "instrument", "contract", "execution_id", "order_id", "client_order_id",

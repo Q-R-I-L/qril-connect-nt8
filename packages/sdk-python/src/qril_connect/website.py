@@ -27,8 +27,8 @@ import re
 from typing import Any
 
 from . import __version__
+from .control_center.ui import STYLE
 from .model import UsageError
-from .ui import STYLE
 
 CLAIMS_FILE = "website/claims.json"
 REPO_URL = "https://github.com/Q-R-I-L/qril-connect-nt8"

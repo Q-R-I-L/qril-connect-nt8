@@ -14,7 +14,7 @@ import pytest
 
 from qril_connect import cli, rollover
 from qril_connect.continuous import build_continuous
-from qril_connect.export import ExportRequest, export_rows
+from qril_connect.exporters.export import ExportRequest, export_rows
 from qril_connect.model import UsageError
 
 TZ = "America/New_York"

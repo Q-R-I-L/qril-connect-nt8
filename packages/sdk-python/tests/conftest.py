@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 
-from qril_connect.export import ExportRequest, export_rows
+from qril_connect.exporters.export import ExportRequest, export_rows
 from qril_connect.model import US_PER_MINUTE, day_in_tz
 
 TZ = "America/New_York"

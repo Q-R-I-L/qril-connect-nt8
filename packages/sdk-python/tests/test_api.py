@@ -242,7 +242,7 @@ def served_with_ticks(tmp_path: pathlib.Path):
     import datetime as dt
     from zoneinfo import ZoneInfo
 
-    from qril_connect.tick import export_ticks
+    from qril_connect.exporters.tick import export_ticks
 
     root = tmp_path / "roots"
     root.mkdir()

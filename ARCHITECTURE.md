@@ -23,6 +23,50 @@ needs.
                                                                   └──────────────────────────────┘
 ```
 
+## Repository layout, and where the master plan's names landed
+
+```
+apps/nt8-addon/            NinjaTrader 8 add-on (net48): pipe host, BarsRequest, order gate
+apps/local-agent/          the bundled executable entry point (packaging target)
+apps/control-center/       launcher target (README only today: no code, listed as open)
+packages/core/             C# core: protocol, spool, aggregator, history pipe, order guard
+packages/data-contracts/   JSON Schemas, calendars, the order-policy fixture
+packages/sdk-python/       the Python implementation: CLI, API, exporters, validators
+packages/sdk-typescript/   generated types + a dependency-free API client
+examples/                  runnable examples, executed by the test suite
+benchmarks/                the reproducible benchmark
+docs/                      gap assessment, audits, quickstart, release process
+scripts/                   CI gates and frame cross-checks
+website/                   claim-driven site generator
+tests/selftest/            the .NET self-test (runs on Linux)
+```
+
+Master plan §12 lists `packages/exporters`, `packages/validators` and `integrations/qril` next to
+`packages/sdk-python`, and says in the same paragraph that the structure is conceptual and to be
+adapted after the code audit. It has been adapted, in one direction:
+
+- **Exporters and validators are subpackages of the one Python distribution**
+  (`qril_connect/exporters`, `qril_connect/validators`), not separate top-level packages. Reason:
+  they ship as **one wheel**. Two distributions would need two version numbers, two changelogs and
+  a compatibility matrix between them, and the second one would never be installed on its own —
+  the validator exists to judge what the exporter wrote. The boundary is kept where it matters:
+  the exporter writes, the validator reads and grades, and no validator can repair anything.
+- **`integrations/qril` is `qril_connect/integrations/qril.py`** for the same reason: it is an
+  optional part of the product, not a separate product. It is still the only module that knows a
+  QRIL endpoint exists, and it is off by default.
+- **`apps/control-center` carries no pages, and no code yet.** The pages are
+  `qril_connect/control_center` (server-rendered, Python) because they must use the same functions
+  the JSON API answers with; a second implementation in another language would eventually disagree
+  with the API. The app directory is the launcher target an installer can point a shortcut at —
+  `apps/control-center/README.md` describes what it has to do, and `ROADMAP.md` lists it as open
+  rather than pretending a directory is a feature.
+- `packages/core`, `packages/data-contracts`, `packages/sdk-python`, `packages/sdk-typescript`,
+  `examples/`, `benchmarks/`, `docs/`, `tests/`, `scripts/`, `website/`, `.github/` match §12.
+
+An empty directory named `packages/exporters` would have satisfied the list and nothing else. The
+rule from §12.2 that actually matters is the one about the public code: a boundary you can name, a
+test per claim, no module that quietly belongs to two layers.
+
 ## Why the boundaries sit where they sit
 
 **The add-on does not export.** NinjaTrader raises market data and order events on

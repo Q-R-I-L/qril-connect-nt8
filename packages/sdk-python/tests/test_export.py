@@ -8,7 +8,7 @@ import pathlib
 
 import pytest
 
-from qril_connect.export import (
+from qril_connect.exporters.export import (
     BARS_DIR,
     COMPLETE,
     IN_PROGRESS,

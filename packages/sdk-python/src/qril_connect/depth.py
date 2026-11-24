@@ -30,7 +30,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
-from .export import parse_local_time
+from .exporters.export import parse_local_time
 from .io_parquet import sha256_file
 from .model import UsageError, day_in_tz, from_utc_us
 

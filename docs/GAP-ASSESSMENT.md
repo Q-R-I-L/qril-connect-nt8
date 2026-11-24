@@ -78,10 +78,22 @@ dashboard's write actions and a chart/graph view are open. §11 (installation) h
 Windows run. §13 (website) has the claim-driven generator (`qrconnect site`: five self-contained pages,
 a shipped claim without a test or a runnable command stops the build) but no screenshots, video, demo or
 download link. §14 (growth) has a release process and a content plan that are machine-checked, but
-neither a cadence nor an article. §12 (repository standard) is largely met:
-LICENSE/NOTICE/PROVENANCE/THIRD_PARTY_NOTICES/SUPPORT/ROADMAP/ARCHITECTURE/COMPATIBILITY/
-KNOWN_LIMITATIONS/TRADEMARKS, issue and PR templates, CI with `mypy --strict`, coverage gate,
-determinism job, SBOM, gitleaks, tree hygiene.
+neither a cadence nor an article. §12 (repository standard) is met with one documented
+deviation: the mandatory files are all there
+(LICENSE/NOTICE/PROVENANCE/THIRD_PARTY_NOTICES/SUPPORT/ROADMAP/ARCHITECTURE/COMPATIBILITY/
+KNOWN_LIMITATIONS/TRADEMARKS) together with issue and PR templates. CI carries `mypy --strict`,
+the coverage gate, the determinism job, the SBOM job, **a dependency audit** (`pip-audit` over
+exactly the declared runtime dependencies), gitleaks and tree hygiene; `.github/workflows/release.yml`
+builds a tagged ref's wheel, sdist and download bundle and opens a **draft** GitHub Release.
+Not done: test badges (a badge on a private repository renders for nobody — deferred until the
+repository is public, rather than added as decoration), Windows integration runs and release
+signing (both need licensed infrastructure).
+The directory list is adapted rather than copied: exporters, validators and the QRIL integration
+are subpackages of the one Python distribution (`qril_connect/exporters`, `/validators`,
+`/integrations`, `/control_center`) instead of separate top-level packages, because they ship as
+one wheel — the full mapping and the reasoning are in `ARCHITECTURE.md`. `apps/control-center/`
+holds a README describing the launcher that is still to be written; the pages it would open exist
+and are tested.
 
 The CI finding from the first version of this assessment — `ruff>=0.6` unpinned, 38 style items on
 `main` in files nobody touched — is **closed** by `chore/lint-gate`: `ruff==0.17.6` is pinned, the rule

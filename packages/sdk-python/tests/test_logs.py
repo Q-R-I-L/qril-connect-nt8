@@ -10,7 +10,8 @@ from __future__ import annotations
 import json
 import pathlib
 
-from qril_connect import cli, ui
+from qril_connect import cli
+from qril_connect.control_center import ui
 from qril_connect.diagnostics import TOKEN_PLACEHOLDER
 from qril_connect.logs import (
     REDACTED_FIELD,

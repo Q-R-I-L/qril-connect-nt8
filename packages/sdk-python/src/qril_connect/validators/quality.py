@@ -19,9 +19,8 @@ from collections import defaultdict
 from collections.abc import Iterable
 from typing import Any
 
-from . import rules
-from .io_parquet import iter_bars_parquet_dir, sha256_file
-from .model import (
+from ..io_parquet import iter_bars_parquet_dir, sha256_file
+from ..model import (
     ERROR,
     FAIL,
     INFO,
@@ -39,6 +38,7 @@ from .model import (
     from_utc_us,
     parse_timeframe,
 )
+from ..validators import rules
 
 CHECK_VERSION = "1.0.0"
 TOLERANCE_PRICE = 1e-9

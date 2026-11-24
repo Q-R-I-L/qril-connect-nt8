@@ -24,7 +24,7 @@ import re
 from collections import defaultdict
 from typing import Any
 
-from .export import BARS_DIR, COMPLETE, partition_path, require_manifest
+from .exporters.export import BARS_DIR, COMPLETE, partition_path, require_manifest
 from .io_parquet import read_bars_parquet_dir, write_bars_parquet
 from .manifest import build_manifest, write_manifest
 from .model import SCHEMA_VERSION, Bar, QcError, UsageError, day_in_tz
