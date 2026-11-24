@@ -117,6 +117,18 @@ the dataset.
 ## 6. The local API and the control centre
 
 ```bash
+qrconnect agent --root .
+```
+
+`qrconnect agent` is the double-clickable form: it takes the roots from the configuration
+(`qrconnect config`), opens the single-use control-centre link in your browser and stops the server
+when it exits. `--no-browser` prints the link instead (a headless host is not an error).
+`apps/control-center/launcher.sh` / `launcher.cmd` and the frozen `qril-connect-agent` binary are
+this same command.
+
+For a shell pipeline, `qrconnect serve` gives you the same server without the browser:
+
+```bash
 qrconnect serve . --state ~/.local/state/qril-connect/jobs
 ```
 

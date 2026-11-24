@@ -60,6 +60,7 @@ finds exactly those three and no others.
 | `qrconnect jobs submit --csv SRC --out DIR --tz ZONE [--kind tick]` | validate the request and put it in the queue; nothing is exported yet |
 | `qrconnect jobs list \| show ID \| run [--max N] \| resume ID \| cancel ID \| recover` | the queue: survives the process, resumes by checksum, stops between partitions |
 | `qrconnect manifest DIR` | recompute every SHA-256 recorded in the manifest |
+| `qrconnect agent [--root DIR] [--port N] [--no-browser]` | the same server as `serve`, but started the way a shortcut starts it: roots from the configuration (`dataset_root`, else `<state>/datasets`), one single-use pairing URL opened in the browser, and the server stopped when it exits |
 | `qrconnect serve DIR [--state JOBS]` | read-only API on loopback, **bearer token required**, `/v1/health`, `/v1/datasets`, `/v1/quality/{name}`, `/v1/jobs`, `/v1/datasets/{name}/manifest`, `/v1/datasets/{name}/ticks` (paged by `after`), `/v1/events` (server-sent events for job changes), OpenAPI 3.1; prints a single-use link to the local control centre (`/ui`) |
 | `qrconnect mock` | the same API over synthetic data, for client development (token included) |
 | `qrconnect mcp DIR` | read-only MCP server over stdio — four tools, no path arguments, no writes |
@@ -170,6 +171,10 @@ explicit IANA zone.
   refuses to be written if the token still appears on the bytes it is about to write.
 - `qrconnect mcp <root>` — read-only MCP over stdio: `list_datasets`, `get_quality`,
   `get_manifest`, `read_bars`.
+- `qrconnect agent [--root DIR]` — the double-clickable form of `serve`: it takes the roots from the
+  configuration, prints one single-use pairing URL, opens it, and stops the server on exit. The
+  launcher (`apps/control-center/launcher.sh` / `launcher.cmd`) and the frozen
+  `qril-connect-agent` executable (`apps/local-agent/`) are both this one command.
 - `qrconnect serve <root>` — read-only HTTP with an OpenAPI 3.1 description. It binds to loopback
   **and** requires a bearer token: on a shared machine any local process can reach a loopback port,
   so the bind address alone is not access control. The token is created on first start, mode 600, in

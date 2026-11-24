@@ -21,7 +21,7 @@ from typing import Any
 from . import __version__
 from . import config as config_module
 from . import resources as resources_module
-from .api import serve_in_background
+from .api import address_of, print_auth, serve_in_background
 from .calendars import render as render_calendar
 from .calendars import summarise as summarise_calendar
 from .connection import inspect as inspect_addon
@@ -776,26 +776,6 @@ def cmd_continuous(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
-def _address(server: Any) -> str:
-    host = server.server_address[0]
-    port = server.server_address[1]
-    return f"http://{host!s}:{port!s}"
-
-
-def _print_auth(server: Any, token_file: pathlib.Path | None) -> None:
-    """State where the credential is. Print the value only when it was just created."""
-    from .api import TOKEN_ENV, default_token_path
-
-    path = token_file or default_token_path()
-    if getattr(server, "auth_token_created", False):
-        print(f"token     {path}  (new, mode 600)")
-        print(f"bearer    {server.auth_token}")
-        print("          this is the only time the token is printed; it stays in that file")
-    else:
-        print(f"token     {path}  (existing, mode 600)")
-    print(f"          override with ${TOKEN_ENV} for tests and CI")
-
-
 def cmd_release_bundle(args: argparse.Namespace) -> int:
     """Build the downloadable bundle; it installs a wheel and ships the NT8 sources, nothing else."""
     summary = build_release_bundle(
@@ -939,7 +919,7 @@ def cmd_serve(args: argparse.Namespace) -> int:
         state_root=state_root,
     )
     print(
-        f"qril-connect API on {_address(server)}  (read-only, loopback, bearer token required)",
+        f"qril-connect API on {address_of(server)}  (read-only, loopback, bearer token required)",
         flush=True,
     )
     print(
@@ -955,12 +935,12 @@ def cmd_serve(args: argparse.Namespace) -> int:
             f"control centre: {pair_url}  (single use, valid for 120 s; the page then uses a cookie)",
             flush=True,
         )
-    _print_auth(server, token_file)
+    print_auth(server, token_file)
     log = _log(roots=[pathlib.Path(args.root)])
     log.info(
         "agent.started",
         "control centre listening",
-        address=_address(server),
+        address=address_of(server),
         root=pathlib.Path(args.root).name,
         pipe=pipe,
     )
@@ -968,8 +948,29 @@ def cmd_serve(args: argparse.Namespace) -> int:
         thread.join()
     except KeyboardInterrupt:
         server.shutdown()
-    log.info("agent.stopped", "control centre stopped", address=_address(server))
+    log.info("agent.stopped", "control centre stopped", address=address_of(server))
     return EXIT_OK
+
+
+def cmd_agent(args: argparse.Namespace) -> int:
+    """The same server as `serve`, resolved from the configuration and opened as a page.
+
+    The difference is not the server — it is who starts it. A shortcut, the frozen
+    `qril-connect-agent.exe` and `apps/control-center/launcher.*` all end up here, so there is
+    exactly one place that decides the roots, the port and the pairing URL (`agent.py`).
+    """
+    from .agent import launch
+    from .agent import plan as agent_plan
+
+    chosen = agent_plan(
+        root=args.root,
+        host=args.host,
+        port=args.port,
+        state=args.state,
+        token_file=args.token_file,
+        pipe=args.pipe,
+    )
+    return launch(chosen, open_browser=not args.no_browser)
 
 
 def cmd_logs(args: argparse.Namespace) -> int:
@@ -1028,9 +1029,9 @@ def cmd_mock(args: argparse.Namespace) -> int:
         for path in paths.values():
             validate_dataset(path)
         server, thread = serve_in_background(pathlib.Path(tmp), args.host, args.port, token_file)
-        print(f"mock server on {_address(server)}  (synthetic data, deleted on exit)")
+        print(f"mock server on {address_of(server)}  (synthetic data, deleted on exit)")
         print(f"datasets: {', '.join(sorted(paths))}")
-        _print_auth(server, token_file)
+        print_auth(server, token_file)
         try:
             thread.join()
         except KeyboardInterrupt:
@@ -1366,6 +1367,35 @@ def build_parser() -> argparse.ArgumentParser:
         "(default: addon_pipe from the configuration, else qril-connect)",
     )
     p_serve.set_defaults(func=cmd_serve)
+
+    p_agent = sub.add_parser(
+        "agent",
+        help="start the agent and open its control centre (the target a shortcut points at)",
+    )
+    p_agent.add_argument(
+        "--root",
+        default=None,
+        help="dataset root (default: dataset_root from the configuration, else <state>/datasets)",
+    )
+    p_agent.add_argument("--host", default="127.0.0.1")
+    p_agent.add_argument(
+        "--port", type=int, default=None, help="default: api_port from the configuration, else 8765"
+    )
+    p_agent.add_argument(
+        "--state",
+        default=None,
+        help="job state directory to expose (default: <state_dir>/jobs) — same meaning as for serve",
+    )
+    p_agent.add_argument("--token-file", default=None, help="where the API token lives (default: user state dir)")
+    p_agent.add_argument(
+        "--pipe", default=None, help="add-on pipe name (default: addon_pipe from the configuration)"
+    )
+    p_agent.add_argument(
+        "--no-browser",
+        action="store_true",
+        help="do not open the browser; print the single-use URL only (headless hosts)",
+    )
+    p_agent.set_defaults(func=cmd_agent)
 
     p_mock = sub.add_parser("mock", help="serve synthetic data for API client development")
     p_mock.add_argument("--host", default="127.0.0.1")

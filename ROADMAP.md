@@ -102,10 +102,18 @@ tool says which part of the data it could not judge; and no README claim lacks a
 - [x] Rollover report (WP-13, second half): `qrconnect rollover` checks the declared rolls against
       the files (double-covered days, manifest drift), prints each seam with both volumes and the
       unadjusted gap, and flags a calendar roll into thin volume. The GUI half is part of WP-14.
-- [ ] Installer-free path for the data core, bundled as one executable (`apps/local-agent`)
-- [ ] `apps/control-center` launcher: start `qrconnect serve`, open the single-use pairing URL in
-      the default browser, stop what it started. The pages themselves are done
-      (`qril_connect/control_center`); this is the double-clickable target an installer needs
+- [x] Installer-free path for the data core, bundled as one executable (`apps/local-agent`):
+      `qrconnect agent` is the entry point, `qril-connect-agent.spec` the PyInstaller recipe that
+      freezes it together with the package data (calendars, `openapi.json`), `pyarrow` and Python —
+      the target machine needs neither Python nor .NET. Built and run on Linux (version, doctor,
+      control centre); the Windows `.exe` is built by the Windows CI job and has not run on a
+      licensed host yet, so code signing and the shortcut stay open
+- [x] `apps/control-center` launcher: `launcher.sh` and `launcher.cmd` are the double-clickable
+      targets, and both only forward to `qrconnect agent` — it resolves the roots, starts the same
+      server as `serve`, opens the single-use pairing URL in the default browser and stops what it
+      started when the window closes. A busy port is reported, never reused: another process's
+      pairing code expired with that process. `tests/test_agent.py` (9 checks, real pairing over
+      HTTP, port released on exit) and `tests/test_launcher.py` hold it
 - [ ] Decision on the `.ncd` reader, with the licensing question answered in writing first
 
 ## After 0.2

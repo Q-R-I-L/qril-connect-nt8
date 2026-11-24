@@ -867,3 +867,31 @@ def serve_in_background(
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     return server, thread
+
+
+def address_of(server: APIServer) -> str:
+    """The address a user types, built from what the socket actually bound (port 0 included)."""
+    host, port = server.server_address[:2]
+    host_text = host.decode("ascii", "replace") if isinstance(host, bytes) else str(host)
+    return f"http://{host_text}:{port}"
+
+
+def print_auth(server: APIServer, token_file: pathlib.Path | None = None, *, out: Any = None) -> None:
+    """State where the credential is. Print the value only when it was just created.
+
+    One function for `serve`, `mock` and `agent`: three copies would drift, and the one that
+    drifted would be the one that printed a token on stdout in CI.
+    """
+    import sys
+
+    stream = out if out is not None else sys.stdout
+    path = token_file or default_token_path()
+    # flush: behind a pipe or a redirected log the last lines would sit in a buffer, and the
+    # pairing URL above expires in 120 s whether or not the user ever saw where the token lives
+    if getattr(server, "auth_token_created", False):
+        print(f"token     {path}  (new, mode 600)", file=stream, flush=True)
+        print(f"bearer    {server.auth_token}", file=stream, flush=True)
+        print("          this is the only time the token is printed; it stays in that file", file=stream, flush=True)
+    else:
+        print(f"token     {path}  (existing, mode 600)", file=stream, flush=True)
+    print(f"          override with ${TOKEN_ENV} for tests and CI", file=stream, flush=True)

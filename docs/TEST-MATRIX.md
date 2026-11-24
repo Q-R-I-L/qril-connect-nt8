@@ -18,7 +18,7 @@ Rules for reading it:
 
 | Level | Evidence | State |
 |---|---|---|
-| Unit tests | 558 tests across `tests/test_*.py`; `pytest -q` in CI on Linux, macOS and Windows, Python 3.10 and 3.13 | done |
+| Unit tests | 575 tests across `tests/test_*.py`; `pytest -q` in CI on Linux, macOS and Windows, Python 3.10 and 3.13 | done |
 | Contract tests | `tests/test_contracts.py` (13 schemas, negative mutations), `tests/test_contracts_generated.py`, `qrconnect types --check`, `node packages/sdk-typescript/scripts/check.mjs`, `check-client.mjs` | done |
 | Export parity | `tests/test_verify.py` (independent reference in, findings out), `tests/test_integrity.py::test_two_exports_are_byte_identical`; against real NT8 output: **open** — needs the NT8 reference window (release gate 2) | partial |
 | Data integrity | `tests/test_integrity.py`, `tests/test_demo.py` (exactly three deliberate defects), `tests/test_tick.py`, `tests/test_snapshots.py`, `tests/test_rollover.py` | done |
@@ -64,5 +64,5 @@ Rules for reading it:
 | No export marked successful when incomplete | closed | `COMPLETE` only after the last partition, `PARTIAL` + `interrupted_by` on any exception (`tests/test_export.py`) |
 | No false real-time or completeness claims | closed | `UNKNOWN` is the default verdict without a calendar; quotes are a snapshot and say so; the website build refuses a claim without evidence (`tests/test_website.py`, `qrconnect site --check`) |
 | Documented NT8 compatibility | partial | `COMPATIBILITY.md` names one tested version; a matrix over versions needs licensed hosts |
-| Install and uninstall test passed | partial | clean-venv install and uninstall are in the CI `package` job; the PowerShell installer has not run on Windows |
+| Install and uninstall test passed | partial | clean-venv install and uninstall are in the CI `package` job; the installer-free path is the CI `executable` job (PyInstaller on ubuntu and windows: `version`, `doctor`, calendar templates, demo export, agent start) plus `tests/test_agent.py` and `tests/test_launcher.py`; the PowerShell installer and the signed Windows `.exe` have not run on a licensed host |
 | SIM order matrix passed | **open** | requires the licensed Windows host and the operator's explicit approval — no order function may be released before it |
