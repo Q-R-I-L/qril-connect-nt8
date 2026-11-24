@@ -49,6 +49,9 @@ manifest, a coverage matrix and a reference comparison instead of a feature list
       server-sent events (`/v1/events`) — the stream reports changes, `/v1/jobs` the history
 - [x] Read-only MCP server (four tools) and three agent skills + `llms.txt`
 - [x] Demo dataset with exactly three deliberate defects, asserted by a test
+- [x] Examples that run (`examples/`, OB-09): a pyarrow reader, a foreign-CSV importer, a urllib
+      API client, a notebook and a JavaScript client example — executed by `tests/test_examples.py`
+      against the synthetic demo, so a broken example fails the build
 - [x] Packaging: wheel + sdist, install and uninstall verified in a clean venv
 - [x] CI: three operating systems, `mypy --strict`, coverage ≥ 85 %, secret scan, tree hygiene,
       determinism job, SBOM
@@ -152,10 +155,14 @@ tool says which part of the data it could not judge; and no README claim lacks a
       support bundle carries `config.json`, `resources.json` and `logs.json` and stays
       byte-identical for the same state. Open: nothing live — an NT8 add-on's own log and the
       Windows half of the process measurement need the Windows host.
-- [~] TypeScript SDK (WP-03b): the contracts exist as generated types
-      (`packages/sdk-typescript/src/contracts.ts`, re-derived from the schemas by
-      `node scripts/check.mjs` — no toolchain, no hand-written mapping). Open: a client
-      (types only today)
+- [x] TypeScript SDK (WP-03b): generated types (`src/contracts.ts`, re-derived from the schemas,
+      checked by `node scripts/check.mjs` — no toolchain, no hand-written mapping) **and a client**
+      (`src/client.js` + `src/client.d.ts`): typed calls for health, datasets, manifest, quality,
+      ticks and jobs, `iterateTicks()` paging by `next_after`, `events()` parsing server-sent
+      events across chunk boundaries. `scripts/check-client.mjs` checks paths against
+      `openapi.json`, declarations against the runtime and behaviour against a stubbed fetch.
+      Open: not published to npm (release decision), and not compiled here — this build has no
+      TypeScript toolchain, so the declaration file is checked, not type-checked
 - [x] Streaming validator: the report used to hold every row (~1.3 KB/row, 636 MB at 500k bars).
       `validate_dataset` now folds one partition at a time and keeps a session summary instead —
       92.6 MB at 500k bars and 89.4 MB at 150k, measured on one fixed input, with report equality

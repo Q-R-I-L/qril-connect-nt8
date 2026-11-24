@@ -207,6 +207,10 @@ jobs:
           pip install "./packages/sdk-python"
           qrconnect types --check --root .
           node packages/sdk-typescript/scripts/check.mjs
+          # The client is not compiled (no toolchain in the pipeline), but its paths, its
+          # declarations and its paging/SSE behaviour are checked against the API and exercised
+          # with a stubbed fetch — a contract that nothing calls is not evidence.
+          node packages/sdk-typescript/scripts/check-client.mjs
 
   dotnet:
     # Only meaningful once the extracted core is on this ref. Until the extraction PR

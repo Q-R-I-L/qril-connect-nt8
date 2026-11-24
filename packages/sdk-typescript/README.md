@@ -5,8 +5,35 @@ snapshots, manifests and quality reports. They are **generated from the JSON Sch
 `packages/data-contracts/schema` — this package contains no hand-written contract.
 
 ```bash
-npm run check        # prove contracts.ts still agrees with the schemas
+npm run check        # contracts against the schemas, and the client against the API
 ```
+
+## The client
+
+`src/client.js` is dependency-free and runs wherever `fetch` exists (Node ≥ 22, browsers,
+Deno, Bun). `src/client.d.ts` carries the types and is checked against the implementation — this
+build has no TypeScript toolchain, so the gate is `scripts/check-client.mjs`: paths against
+`openapi.json`, declarations against the runtime, and behaviour against a stubbed fetch.
+
+```js
+import { createClient } from "@qril/connect-contracts/client";
+
+const client = createClient({
+  baseUrl: "http://127.0.0.1:8765",           // https, or http on loopback only
+  token: readFileSync(tokenPath, "utf8").trim(), // the bearer token from qrconnect serve
+});
+
+for (const dataset of await client.datasets()) console.log(dataset.name, dataset.exported_rows);
+for await (const tick of client.iterateTicks("mnq-1m", { limit: 1000 })) {
+  // paged by next_after, stops on has_more: false
+}
+for await (const event of client.events()) console.log(event.event, event.data);
+```
+
+Three properties the client enforces rather than documents: the token travels in the
+`Authorization` header and never in a URL; a base URL that is neither `https` nor loopback-`http`
+is refused; and a page whose cursor does not advance throws `CURSOR_STALLED` instead of looping.
+The API is read-only — there is no method here that writes.
 
 `src/contracts.ts` is owned by the generator:
 
