@@ -6,6 +6,41 @@ entries under *Unreleased* are on `main` but not published.
 
 ## [Unreleased]
 
+### Added — OB-10 rest: an event log, measured resources, a checked configuration
+
+- **An event log** (`qrconnect logs`, `/ui/logs`): JSON lines, one event per line with its fields.
+  Redaction happens **when the line is written**, not when it is read — the API token, the home
+  directory and the configured roots are replaced before the bytes reach the disk, and a field
+  whose *name* sounds like a secret (`token`, `password`, `credential`, `account_number`, …) is
+  dropped without looking at its value. Rotation is by size with a fixed number of files: an
+  unbounded log on a trading host fills the disk and takes the trading with it. A line cut off by
+  a killed process is counted as `malformed`, never a reason to refuse the rest.
+  The log carries counts, not data: `export.finished` records how many rows were written, never
+  which ones, and no price is ever logged.
+- **Measured resources** (`qrconnect resources`, section on `/ui/diagnostics`): resident memory now
+  and peak, CPU user/system, threads, open files — read from `procfs`/`getrusage` on POSIX and
+  `psapi`/`GetProcessTimes` on Windows, with the mechanism named on the page. Disk usage is a
+  bounded walk (file cap and deadline) that says **"at least"** when it stopped early, and export
+  statistics come from the manifests. A value without a source stays `—` with the reason next to
+  it; nothing is estimated to fill a tile.
+- **A configuration file that is validated** (`qrconnect config`, `/ui/settings`,
+  `~/.local/state/qril-connect/config.json`): a declared key set (`dataset_root`, `state_dir`,
+  `log_level`, `log_keep`, `api_port`, `addon_pipe`), type- and range-checked, **unknown keys are
+  errors** rather than silently ignored, and every effective value names its source (argument >
+  environment > file > default). `qrconnect serve` now takes its port, pipe and state root from it.
+- **The support bundle carries the three new members** — `config.json` (effective values and
+  problems), `resources.json` (deterministic digest: dataset bytes, file counts, export
+  statistics) and `logs.json` (level/event counts plus the last error) — and stays byte-identical
+  for the same state: no clock, no process measurement, and the bundle excludes the file it is
+  writing, so it cannot measure itself.
+- **Fixed: the one form on `/ui/quotes` could not be submitted.** The CSP said
+  `form-action 'none'`, which blocks a GET form to the same origin as well; it is now
+  `form-action 'self'` and the submission is verified in a real browser.
+- 53 new tests (537 in the suite), `mypy --strict` 0 errors over 37 modules, `ruff` green. The
+  pre-existing findings this package touched are closed with it: `APIServer.pipe_name` is a
+  declared attribute instead of a runtime `setattr`, and five ruff items (two import blocks, an
+  unused import, an ambiguous multiplication sign in a comment) are gone.
+
 ### Added — the control centre has the areas that have a source (WP-14, §10.2)
 
 - **Twelve areas in the navigation, one per master plan §10.2**, and each one is a page rather

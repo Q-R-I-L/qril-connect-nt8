@@ -31,7 +31,10 @@ import zipfile
 from typing import Any
 
 from . import __version__
+from . import config as config_module
+from . import resources as resources_module
 from .jobs import JobStore, describe
+from .logs import logs_dir, read_events, summarize
 from .model import SCHEMA_VERSION, QcError
 
 TOKEN_PLACEHOLDER = "***TOKEN***"
@@ -180,6 +183,13 @@ def _sha256(payload: bytes) -> str:
     return hashlib.sha256(payload).hexdigest()
 
 
+def _tool_state_root(state_dir: pathlib.Path | None) -> pathlib.Path | None:
+    """`--state` names the job queue; its parent is the tool state that holds logs/ and config.json."""
+    if state_dir is None:
+        return None
+    return state_dir.parent if state_dir.name == "jobs" else state_dir
+
+
 def build_bundle(
     out: pathlib.Path,
     *,
@@ -187,6 +197,7 @@ def build_bundle(
     state_dir: pathlib.Path | None = None,
     token_file: pathlib.Path | None = None,
     limit: int = MEMBER_LIMIT,
+    log_limit: int = 500,
 ) -> dict[str, Any]:
     """Write the bundle and return its summary (member names, sizes, redaction counts)."""
     out = pathlib.Path(out)
@@ -196,6 +207,26 @@ def build_bundle(
     jobs, jobs_truncated = _job_view(state_dir, limit)
     secrets = [s for s in [_token_to_redact(token_file)] if s]
     roots = [path for path in (dataset_root, state_dir) if path is not None]
+    tool_state = _tool_state_root(state_dir)
+    # Deterministic by construction: no clock and no process measurement in these two members.
+    # The bundle excludes the file it is about to write: a bundle that counts itself can never be
+    # byte-identical to the next one.
+    resource_digest = resources_module.digest(dataset_root, state_root=tool_state, exclude=[out])
+    config_report = config_module.resolve()
+    log_report = read_events(logs_dir(tool_state), limit=log_limit)
+    log_digest = {
+        "directory": log_report["directory"],
+        "files": log_report["files"],
+        "summary": summarize(log_report["events"]),
+        "malformed_lines": log_report["malformed_lines"],
+        "truncated": log_report["truncated"],
+        # The last error, if any: one message is often the whole answer, and it is redacted like
+        # everything else. Not the whole log — a bundle is metadata, not a transcript.
+        "last_error": next(
+            (record for record in reversed(log_report["events"]) if record.get("level") == "error"),
+            None,
+        ),
+    }
 
     raw_members: dict[str, str] = {
         "doctor.txt": "\n".join(doctor_lines(dataset_root)) + "\n",
@@ -211,6 +242,9 @@ def build_bundle(
             sort_keys=True,
         )
         + "\n",
+        "config.json": json.dumps(config_report, indent=2, sort_keys=True) + "\n",
+        "resources.json": json.dumps(resource_digest, indent=2, sort_keys=True) + "\n",
+        "logs.json": json.dumps(log_digest, indent=2, sort_keys=True) + "\n",
     }
 
     members: dict[str, bytes] = {}
@@ -283,6 +317,8 @@ def build_bundle(
         "bytes": out.stat().st_size,
         "datasets": len(datasets),
         "jobs": len(jobs),
+        "log_entries": log_digest["summary"]["entries"],
+        "config_problems": len(config_report["problems"]),
         "redactions": total,
         "secrets_present": bool(secrets),
         "profile_redactions": extra.get("profile", 0),

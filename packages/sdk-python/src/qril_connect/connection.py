@@ -26,7 +26,14 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from . import __version__
-from .history import PROTOCOL_VERSION, Channel, HistoryError, HistoryUnavailable, ProtocolError, open_pipe
+from .history import (
+    PROTOCOL_VERSION,
+    Channel,
+    HistoryError,
+    HistoryUnavailable,
+    ProtocolError,
+    open_pipe,
+)
 from .model import UsageError
 
 #: Capability tokens a hello may carry. Unknown tokens are kept and reported, never

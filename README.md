@@ -64,6 +64,9 @@ finds exactly those three and no others.
 | `qrconnect mock` | the same API over synthetic data, for client development (token included) |
 | `qrconnect mcp DIR` | read-only MCP server over stdio — four tools, no path arguments, no writes |
 | `qrconnect doctor` | what this installation can and cannot do |
+| `qrconnect logs [--tail N] [--level L] [--event NAME] [--json]` | the event log: redacted when the line is written, rotated by size, a damaged line counted not fatal |
+| `qrconnect resources [--root DIR] [--state DIR] [--json]` | measured consumption: memory now and peak, CPU, threads, handles, a bounded disk walk, export counts |
+| `qrconnect config [--config FILE] [--json]` | validate the configuration file and print every effective value with its source; exit `1` on a problem |
 | `qrconnect support-bundle --out FILE [--root DIR] [--state DIR]` | one ZIP for a bug report: doctor output, dataset/job metadata, **redacted** paths and token, no data rows |
 | `qrconnect release-bundle --out DIR [--wheel W] [--commit SHA]` | the download: wheel, per-user install/uninstall scripts, NinjaScript sources, `SHA256SUMS`, manifest — reproducible |
 | `qrconnect pair status \| adopt --endpoint https://api.qril.io --account ID --token-file FILE \| revoke` | the optional QRIL connection for registered qril.io members: off by default, scoped, expiring, revocable offline; the exchange itself is not implemented |

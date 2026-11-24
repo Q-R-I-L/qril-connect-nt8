@@ -255,3 +255,58 @@ def test_a_max_age_that_is_not_a_number_is_a_400(served):
     )
     assert status == 400
     assert "positive number of seconds" in body
+
+
+def test_the_diagnostics_page_carries_resources_configuration_and_events(served):
+    """OB-10's four ingredients on one page: state, consumption, configuration, events."""
+    from qril_connect.logs import open_log
+
+    open_log().error("cli.error", "no such source file")
+    cookie = _session(served)
+    _server, host, port = served
+
+    status, body, headers = _request(host, port, "/ui/diagnostics", headers=cookie)
+    assert status == 200
+    for marker in ("Resources", "Configuration", "Recent events", "cli.error", "log_level"):
+        assert marker in body, marker
+    assert "Measured by the operating system" in body
+    # A GET form to this origin has to be allowed, or the one form on /ui/quotes cannot submit.
+    assert "form-action 'self'" in headers["Content-Security-Policy"]
+
+
+def test_the_log_page_is_closed_filters_and_refuses_a_level_it_does_not_have(served):
+    from qril_connect.logs import open_log
+
+    log = open_log()
+    log.info("export.finished", "a bar export was written")
+    log.error("cli.error", "the source file is missing")
+    cookie = _session(served)
+    _server, host, port = served
+
+    status, body, _headers = _request(host, port, "/ui/logs", headers=cookie)
+    assert status == 200
+    assert "export.finished" in body and "cli.error" in body
+
+    status, body, _headers = _request(host, port, "/ui/logs?level=error", headers=cookie)
+    assert status == 200
+    assert "cli.error" in body
+    assert "a bar export was written" not in body
+
+    status, body, _headers = _request(host, port, "/ui/logs?level=loud", headers=cookie)
+    assert status == 400
+
+    # Without a session, the page is a 401 and carries none of the log.
+    status, body, _headers = _request(host, port, "/ui/logs")
+    assert status == 401
+    assert "the source file is missing" not in body
+
+
+def test_the_settings_page_shows_the_effective_configuration_not_the_flags(served):
+    cookie = _session(served)
+    _server, host, port = served
+    status, body, _headers = _request(host, port, "/ui/settings", headers=cookie)
+
+    assert status == 200
+    assert "config log_level" in body
+    assert "[default]" in body
+    assert "config problems" in body

@@ -113,6 +113,25 @@ Last reviewed: 2026-11-23, for `0.1.0.dev0`.
   Unconventional naming yields no delivery date, and the volume roll rule then keeps the
   contracts in the order they appear rather than guessing.
 
+## The event log and the resource page
+
+- **The log rotates by size only** (`agent.log`, `agent.1.log`, …, default five files of 1 MB).
+  There is no time-based retention, no syslog target and no log shipping: a file on disk, bounded,
+  so it cannot take the trading host down. `log_keep` and `log_level` are configuration keys.
+- **It stores events and counts, never data.** `export.finished` says how many rows were written,
+  not which ones; no price, no dataset row, no account number is logged. The pairing URL and its
+  code are printed once to the console and never written to the log, because that code is a
+  single-use credential.
+- **Redaction is a transformation, and it is tested as one:** the file is read back in the tests,
+  not the viewer. A token that reaches the log is a bug, not a rendering setting.
+- **The Windows half of the process measurement is implemented but not exercised here.** POSIX
+  reads `procfs` and `getrusage` and is covered by tests; the Windows branch uses
+  `psapi.GetProcessMemoryInfo` and `GetProcessTimes` and reports `null` with a reason wherever it
+  cannot answer, but no Windows host has run it in this release.
+- **A disk walk is bounded, and it says so.** It stops at 20 000 files or 2 s (1.5 s on a page
+  view) and reports `at least` with the limits it used, rather than blocking the page on a full
+  scan. Two files that vanish mid-walk are counted as unreadable, not as zero-byte files.
+
 ## Known sharp edges
 
 - **`--tz UTC` on a local-time source is the bug this tool exists to prevent.** Passing it

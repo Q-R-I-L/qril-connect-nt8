@@ -30,12 +30,16 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
+from . import config as config_module
+from . import resources as resources_module
 from . import ui
 from .connection import inspect as inspect_addon
 from .continuous import roll_plan
 from .diagnostics import doctor_lines
 from .history import HistoryError, open_pipe
 from .jobs import JobNotFound, JobStore, describe
+from .logs import parse_level as parse_log_level
+from .logs import read_events as read_log
 from .model import TOOL_VERSION
 from .qril import status as qril_status
 from .quotes import QuoteRequest
@@ -144,7 +148,11 @@ def integrity_rows(root: pathlib.Path) -> list[dict[str, Any]]:
                 counts[code] = counts.get(code, 0) + 1
             if counts:
                 busiest = sorted(counts.items(), key=lambda item: (-item[1], item[0]))[:3]
-                row["top_codes"] = ", ".join(f"{code}×{count}" for code, count in busiest)
+                # A multiplication sign as the separator, not a measurement: "DATA_GAP" followed
+                # by 3 reads as one finding that occurred three times, which is what it means.
+                row["top_codes"] = ", ".join(
+                    f"{code}×{count}" for code, count in busiest  # noqa: RUF001
+                )
         rows.append(row)
     return rows
 
@@ -202,10 +210,16 @@ def datasets(root: pathlib.Path) -> list[dict[str, Any]]:
 
 
 def make_handler(
-    root: pathlib.Path, token: str, jobs_root: pathlib.Path | None = None
+    root: pathlib.Path,
+    token: str,
+    jobs_root: pathlib.Path | None = None,
+    state_root: pathlib.Path | None = None,
 ) -> type[BaseHTTPRequestHandler]:
     expected = token.encode()
     job_state = jobs_root
+    #: Where `logs/` and `config.json` live. None means the user default; the handler resolves it
+    #: lazily so a test that never touches the log does not create a state directory.
+    tool_state = pathlib.Path(state_root) if state_root else None
 
     class Handler(BaseHTTPRequestHandler):
         server_version = f"qril-connect/{TOOL_VERSION}"
@@ -261,7 +275,7 @@ def make_handler(
             # The page ships its own stylesheet inline and loads nothing; the policy says so.
             self.send_header(
                 "Content-Security-Policy",
-                "default-src 'none'; style-src 'unsafe-inline'; form-action 'none'; frame-ancestors 'none'",
+                "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'",
             )
             for name, value in (headers or {}).items():
                 self.send_header(name, value)
@@ -552,7 +566,7 @@ def make_handler(
                 return
             try:
                 plan = roll_plan(directory)
-            except Exception as exc:  # noqa: BLE001 — a plan that cannot be built is a page, not a 500
+            except Exception as exc:
                 self._send_html(ui.rolls_page(name=name, plan=None, error=f"no roll plan: {exc}"))
                 return
             self._send_html(ui.rolls_page(name=name, plan=plan))
@@ -620,14 +634,51 @@ def make_handler(
                 self._send_html(ui.qril_page(qril_status()))
                 return
             if path == "/ui/diagnostics":
+                # A page, not a scan: the disk walk under it is bounded to 1.5 s.
                 self._send_html(
-                    ui.diagnostics_page(lines=doctor_lines(root), root=str(root), version=TOOL_VERSION)
+                    ui.diagnostics_page(
+                        lines=doctor_lines(root),
+                        root=str(root),
+                        version=TOOL_VERSION,
+                        resources=resources_module.snapshot(
+                            root, state_root=tool_state, deadline_seconds=1.5
+                        ),
+                        config=config_module.resolve(),
+                        log=read_log(tool_state, limit=25),
+                    )
+                )
+                return
+            if path == "/ui/logs":
+                query = parse_qs(parsed.query)
+                levels = query.get("level")
+                wanted = levels[0] if levels else None
+                try:
+                    if wanted is not None:
+                        wanted = parse_log_level(wanted)
+                except ValueError:
+                    # The URL asked for a level this build does not have; a 400 says so, and the
+                    # page still renders the unfiltered log instead of an error screen.
+                    self._send_html(
+                        ui.logs_page(read_log(tool_state, limit=200), level=None), 400
+                    )
+                    return
+                self._send_html(
+                    ui.logs_page(
+                        read_log(tool_state, limit=200, level=wanted), level=wanted
+                    )
                 )
                 return
             if path == "/ui/settings":
+                resolved = config_module.resolve()
                 facts = [
                     ("dataset root", str(root)),
                     ("job state", str(job_state or "default user state directory")),
+                    ("config file", f"{resolved['path']} ({'found' if resolved['exists'] else 'not present'})"),
+                    *[
+                        (f"config {key}", f"{item['value'] if item['value'] is not None else '—'} [{item['source']}]")
+                        for key, item in sorted(resolved["values"].items())
+                    ],
+                    ("config problems", "; ".join(resolved["problems"]) or "none"),
                     ("api token", str(getattr(self.server, "auth_token_file", None) or TOKEN_ENV)),
                     ("add-on pipe", self._pipe),
                     ("version", TOOL_VERSION),
@@ -722,6 +773,9 @@ class APIServer(ThreadingHTTPServer):
     auth_token_created: bool = False
     auth_token_file: pathlib.Path | None = None
     jobs_root: pathlib.Path | None = None
+    #: Named pipe of the add-on. Declared, not attached: an attribute only set at runtime is one a
+    #: refactor can drop without any test noticing.
+    pipe_name: str = "qril-connect"
     ui_sessions: dict[str, float]
     pair_code: str | None
     pair_expires: float
@@ -776,6 +830,7 @@ def make_server(
     token_file: pathlib.Path | None = None,
     jobs_root: pathlib.Path | None = None,
     pipe: str = "qril-connect",
+    state_root: pathlib.Path | None = None,
 ) -> APIServer:
     if not _is_loopback(host):
         raise SystemExit(LOOPBACK_ONLY_MESSAGE.format(host=host))
@@ -783,7 +838,10 @@ def make_server(
     server = APIServer(
         (host, port),
         make_handler(
-            pathlib.Path(dataset_root), token, pathlib.Path(jobs_root) if jobs_root else None
+            pathlib.Path(dataset_root),
+            token,
+            pathlib.Path(jobs_root) if jobs_root else None,
+            pathlib.Path(state_root) if state_root else None,
         ),
     )
     server.auth_token = token
@@ -803,8 +861,9 @@ def serve_in_background(
     token_file: pathlib.Path | None = None,
     jobs_root: pathlib.Path | None = None,
     pipe: str = "qril-connect",
+    state_root: pathlib.Path | None = None,
 ) -> tuple[APIServer, threading.Thread]:
-    server = make_server(dataset_root, host, port, token_file, jobs_root, pipe)
+    server = make_server(dataset_root, host, port, token_file, jobs_root, pipe, state_root)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     return server, thread

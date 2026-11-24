@@ -19,6 +19,8 @@ from collections.abc import Iterator
 from typing import Any
 
 from . import __version__
+from . import config as config_module
+from . import resources as resources_module
 from .api import serve_in_background
 from .calendars import render as render_calendar
 from .calendars import summarise as summarise_calendar
@@ -41,6 +43,10 @@ from .jobs import (
     JobStore,
     describe,
 )
+from .logs import EventLog, open_log
+from .logs import parse_level as parse_log_level
+from .logs import read_events as read_log
+from .logs import render as render_log
 from .manifest import verify_manifest
 from .mcp import serve_stdio
 from .model import FAIL, PASS, SCHEMA_VERSION, UNKNOWN, Calendar, UsageError
@@ -50,12 +56,11 @@ from .qril import read_token_file, render_prepare
 from .qril import render_status as render_pairing
 from .qril import revoke as qril_revoke
 from .qril import status as qril_status
-from .quotes import DEFAULT_MAX_AGE_SECONDS
-from .quotes import QuoteRequest
+from .quality import render_text, validate_dataset
+from .quotes import DEFAULT_MAX_AGE_SECONDS, QuoteRequest
 from .quotes import assess as assess_quote
 from .quotes import render as render_quote
 from .quotes import snapshot as read_snapshot
-from .quality import render_text, validate_dataset
 from .reconcile import reconcile
 from .reconcile import render as render_reconcile
 from .releasebundle import build as build_release_bundle
@@ -96,6 +101,14 @@ def _repo_root_for(schema_dir: pathlib.Path) -> pathlib.Path:
         if (repo / "packages/sdk-python/src/qril_connect").is_dir():
             return repo
     return pathlib.Path(".")
+
+
+def _log(*, roots: list[pathlib.Path] | None = None) -> EventLog:
+    """Best effort: a log line that cannot be written must never fail the command."""
+    try:
+        return open_log(roots=roots)
+    except Exception:
+        return EventLog(level="error")
 
 
 def _status_exit(status: str) -> int:
@@ -566,6 +579,14 @@ def cmd_export(args: argparse.Namespace) -> int:
         )
         print(f"dataset   {pathlib.Path(args.out).resolve()}")
         print(f"dataset_id {tick_manifest['dataset_id']}   job {tick_manifest['export_job_id']}")
+        _log().info(
+            "export.finished",
+            "tick export written",
+            dataset=pathlib.Path(args.out).name,
+            rows=counts["exported_rows"],
+            partitions=counts["partitions"],
+            status=tick_report["summary"]["status"],
+        )
         return _status_exit(tick_report["summary"]["status"])
 
     request = ExportRequest(
@@ -593,6 +614,14 @@ def cmd_export(args: argparse.Namespace) -> int:
     )
     print(f"dataset   {pathlib.Path(args.out).resolve()}")
     print(f"dataset_id {manifest['dataset_id']}   job {manifest['export_job_id']}")
+    _log().info(
+        "export.finished",
+        "bar export written",
+        dataset=pathlib.Path(args.out).name,
+        rows=counts["exported_rows"],
+        partitions=counts["partitions"],
+        status=report["summary"]["status"],
+    )
     return _status_exit(report["summary"]["status"])
 
 
@@ -891,15 +920,23 @@ def cmd_rollover(args: argparse.Namespace) -> int:
 
 
 def cmd_serve(args: argparse.Namespace) -> int:
+    values = config_module.effective()
     token_file = pathlib.Path(args.token_file) if args.token_file else None
+    state_root = pathlib.Path(values["state_dir"]) if values["state_dir"] else None
     jobs_root = pathlib.Path(args.state) if getattr(args, "state", None) else None
+    if jobs_root is None and state_root is not None:
+        # A configured state root means the queue lives below it, next to logs/ and config.json.
+        jobs_root = state_root / "jobs"
+    port = args.port if args.port is not None else int(values["api_port"])
+    pipe = getattr(args, "pipe", None) or str(values["addon_pipe"])
     server, thread = serve_in_background(
         pathlib.Path(args.root),
         args.host,
-        args.port,
+        port,
         token_file,
         jobs_root,
-        getattr(args, "pipe", None) or "qril-connect",
+        pipe,
+        state_root=state_root,
     )
     print(
         f"qril-connect API on {_address(server)}  (read-only, loopback, bearer token required)",
@@ -919,11 +956,68 @@ def cmd_serve(args: argparse.Namespace) -> int:
             flush=True,
         )
     _print_auth(server, token_file)
+    log = _log(roots=[pathlib.Path(args.root)])
+    log.info(
+        "agent.started",
+        "control centre listening",
+        address=_address(server),
+        root=pathlib.Path(args.root).name,
+        pipe=pipe,
+    )
     try:
         thread.join()
     except KeyboardInterrupt:
         server.shutdown()
+    log.info("agent.stopped", "control centre stopped", address=_address(server))
     return EXIT_OK
+
+
+def cmd_logs(args: argparse.Namespace) -> int:
+    """The event log: what happened, when, and with which fields — token already removed."""
+    level = None
+    if args.level:
+        try:
+            level = parse_log_level(args.level)
+        except ValueError as exc:
+            raise UsageError(str(exc)) from exc
+    report = read_log(args.state, limit=args.tail, level=level, event=args.event)
+    if args.json:
+        print(json.dumps(report, indent=2, sort_keys=True))
+    else:
+        for line in render_log(report):
+            print(line)
+    return EXIT_OK
+
+
+def cmd_resources(args: argparse.Namespace) -> int:
+    """Measured consumption: this process, the dataset and state directories, the exports."""
+    state_root = pathlib.Path(args.state) if args.state else config_module.state_root()
+    picture = resources_module.snapshot(
+        args.root,
+        state_root=state_root,
+        include_process=not args.no_process,
+        deadline_seconds=args.deadline,
+    )
+    if args.json:
+        print(json.dumps(picture, indent=2, sort_keys=True))
+    else:
+        for line in resources_module.render(picture):
+            print(line)
+    return EXIT_OK
+
+
+def cmd_config(args: argparse.Namespace) -> int:
+    """Validate the configuration file and print the effective value of every declared key."""
+    try:
+        resolved = config_module.resolve(path=pathlib.Path(args.config) if args.config else None)
+    except config_module.ConfigError as exc:
+        raise UsageError(str(exc)) from exc
+    if args.json:
+        print(json.dumps(resolved, indent=2, sort_keys=True))
+    else:
+        for line in config_module.render(resolved):
+            print(line)
+    return EXIT_OK if not resolved["problems"] else EXIT_USAGE
 
 
 def cmd_mock(args: argparse.Namespace) -> int:
@@ -1262,13 +1356,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_serve = sub.add_parser("serve", help="read-only local API (loopback only, bearer token)")
     p_serve.add_argument("root", help="directory containing datasets")
     p_serve.add_argument("--host", default="127.0.0.1")
-    p_serve.add_argument("--port", type=int, default=8765)
+    p_serve.add_argument("--port", type=int, default=None, help="default: api_port from the configuration, else 8765")
     p_serve.add_argument("--token-file", default=None, help="where the API token lives (default: user state dir)")
     p_serve.add_argument("--state", default=None, help="job state directory to expose (default: user state dir)")
     p_serve.add_argument(
         "--pipe",
-        default="qril-connect",
-        help="add-on pipe the control centre asks for connection state and price snapshots",
+        default=None,
+        help="add-on pipe the control centre asks for connection state and price snapshots "
+        "(default: addon_pipe from the configuration, else qril-connect)",
     )
     p_serve.set_defaults(func=cmd_serve)
 
@@ -1291,6 +1386,27 @@ def build_parser() -> argparse.ArgumentParser:
     p_sup.add_argument("--state", help="job state directory to summarise")
     p_sup.add_argument("--token-file", help="token file to look for and redact")
     p_sup.set_defaults(func=cmd_support_bundle)
+
+    p_logs = sub.add_parser("logs", help="print the event log (redacted on write, bounded on disk)")
+    p_logs.add_argument("--tail", type=int, default=50, help="how many entries, newest last (default 50)")
+    p_logs.add_argument("--level", default=None, help="minimum severity: debug, info, warning, error")
+    p_logs.add_argument("--event", default=None, help="only this event name, e.g. export.finished")
+    p_logs.add_argument("--state", default=None, help="tool state root containing logs/ (default: user state)")
+    p_logs.add_argument("--json", action="store_true", help="the report as JSON, fields included")
+    p_logs.set_defaults(func=cmd_logs)
+
+    p_res = sub.add_parser("resources", help="measure memory, disk and export statistics")
+    p_res.add_argument("--root", default=None, help="dataset root to measure and summarise")
+    p_res.add_argument("--state", default=None, help="tool state root to measure (default: user state)")
+    p_res.add_argument("--deadline", type=float, default=2.0, help="seconds the disk walk may take (default 2)")
+    p_res.add_argument("--no-process", action="store_true", help="skip this process's own memory and CPU")
+    p_res.add_argument("--json", action="store_true", help="the measurement as JSON")
+    p_res.set_defaults(func=cmd_resources)
+
+    p_cfg = sub.add_parser("config", help="validate the configuration file and show effective values")
+    p_cfg.add_argument("--config", default=None, help="path of the file (default: user state dir/config.json)")
+    p_cfg.add_argument("--json", action="store_true", help="the resolved values with their source, as JSON")
+    p_cfg.set_defaults(func=cmd_config)
 
     p_man = sub.add_parser("manifest", help="recompute every checksum recorded in a manifest")
     p_man.add_argument("dataset")
@@ -1363,9 +1479,11 @@ def main(argv: list[str] | None = None) -> int:
     try:
         return int(args.func(args))
     except (UsageError, JobError) as exc:
+        _log().error("cli.error", str(exc), command=getattr(args, "command", ""))
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_USAGE
     except FileNotFoundError as exc:
+        _log().error("cli.error", str(exc), command=getattr(args, "command", ""))
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_USAGE
 

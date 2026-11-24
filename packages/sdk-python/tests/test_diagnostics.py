@@ -28,10 +28,13 @@ def test_the_bundle_contains_only_metadata_members(exported, tmp_path):
 
     assert set(members) == {
         "bundle.json",
+        "config.json",
         "datasets.json",
         "doctor.txt",
         "jobs.json",
+        "logs.json",
         "redactions.json",
+        "resources.json",
     }
     assert summary["members"] == sorted(members)
     # Not one data file: a support bundle that carries prices is a distribution problem.
