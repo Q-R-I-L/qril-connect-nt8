@@ -13,153 +13,153 @@
   <!-- ── text ───────────────────────────────────────────────────────────── -->
 
   <Style x:Key="Text.Base" TargetType="TextBlock">
-    <Setter Property="FontFamily" Value="{StaticResource Font.Ui}" />
-    <Setter Property="FontSize" Value="{StaticResource Font.Size.Body}" />
-    <Setter Property="Foreground" Value="{StaticResource Brush.fg.primary}" />
+    <Setter Property="FontFamily" Value="{DynamicResource Font.Ui}" />
+    <Setter Property="FontSize" Value="{DynamicResource Font.Size.Body}" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.fg.primary}" />
     <Setter Property="TextOptions.TextFormattingMode" Value="Ideal" />
     <Setter Property="SnapsToDevicePixels" Value="True" />
   </Style>
 
   <Style x:Key="Text.Display" TargetType="TextBlock" BasedOn="{StaticResource Text.Base}">
-    <Setter Property="FontSize" Value="{StaticResource Font.Size.Display}" />
-    <Setter Property="FontWeight" Value="{StaticResource Font.Weight.Semibold}" />
-    <Setter Property="LineHeight" Value="{StaticResource Font.LineHeight.Tight}" />
+    <Setter Property="FontSize" Value="{DynamicResource Font.Size.Display}" />
+    <Setter Property="FontWeight" Value="{DynamicResource Font.Weight.Semibold}" />
+    <Setter Property="LineHeight" Value="{DynamicResource Font.LineHeight.Tight}" />
   </Style>
 
   <Style x:Key="Text.H1" TargetType="TextBlock" BasedOn="{StaticResource Text.Base}">
-    <Setter Property="FontSize" Value="{StaticResource Font.Size.H1}" />
-    <Setter Property="FontWeight" Value="{StaticResource Font.Weight.Semibold}" />
+    <Setter Property="FontSize" Value="{DynamicResource Font.Size.H1}" />
+    <Setter Property="FontWeight" Value="{DynamicResource Font.Weight.Semibold}" />
   </Style>
 
   <Style x:Key="Text.H2" TargetType="TextBlock" BasedOn="{StaticResource Text.Base}">
-    <Setter Property="FontSize" Value="{StaticResource Font.Size.H2}" />
-    <Setter Property="FontWeight" Value="{StaticResource Font.Weight.Semibold}" />
+    <Setter Property="FontSize" Value="{DynamicResource Font.Size.H2}" />
+    <Setter Property="FontWeight" Value="{DynamicResource Font.Weight.Semibold}" />
   </Style>
 
   <Style x:Key="Text.H3" TargetType="TextBlock" BasedOn="{StaticResource Text.Base}">
-    <Setter Property="FontSize" Value="{StaticResource Font.Size.H3}" />
-    <Setter Property="FontWeight" Value="{StaticResource Font.Weight.Semibold}" />
+    <Setter Property="FontSize" Value="{DynamicResource Font.Size.H3}" />
+    <Setter Property="FontWeight" Value="{DynamicResource Font.Weight.Semibold}" />
   </Style>
 
   <Style x:Key="Text.Body" TargetType="TextBlock" BasedOn="{StaticResource Text.Base}" />
 
   <Style x:Key="Text.Small" TargetType="TextBlock" BasedOn="{StaticResource Text.Base}">
-    <Setter Property="FontSize" Value="{StaticResource Font.Size.Small}" />
-    <Setter Property="Foreground" Value="{StaticResource Brush.fg.secondary}" />
+    <Setter Property="FontSize" Value="{DynamicResource Font.Size.Small}" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.fg.secondary}" />
   </Style>
 
   <Style x:Key="Text.Muted" TargetType="TextBlock" BasedOn="{StaticResource Text.Base}">
-    <Setter Property="FontSize" Value="{StaticResource Font.Size.Small}" />
-    <Setter Property="Foreground" Value="{StaticResource Brush.fg.muted}" />
+    <Setter Property="FontSize" Value="{DynamicResource Font.Size.Small}" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.fg.muted}" />
     <Setter Property="TextWrapping" Value="Wrap" />
   </Style>
 
   <Style x:Key="Text.Label" TargetType="TextBlock" BasedOn="{StaticResource Text.Base}">
-    <Setter Property="FontSize" Value="{StaticResource Font.Size.Tiny}" />
-    <Setter Property="Foreground" Value="{StaticResource Brush.fg.muted}" />
-    <Setter Property="FontWeight" Value="{StaticResource Font.Weight.Medium}" />
+    <Setter Property="FontSize" Value="{DynamicResource Font.Size.Tiny}" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.fg.muted}" />
+    <Setter Property="FontWeight" Value="{DynamicResource Font.Weight.Medium}" />
   </Style>
 
   <Style x:Key="Text.Metric" TargetType="TextBlock" BasedOn="{StaticResource Text.Base}">
-    <Setter Property="FontSize" Value="{StaticResource Font.Size.Metric}" />
-    <Setter Property="FontWeight" Value="{StaticResource Font.Weight.Semibold}" />
-    <Setter Property="FontFamily" Value="{StaticResource Font.Ui}" />
+    <Setter Property="FontSize" Value="{DynamicResource Font.Size.Metric}" />
+    <Setter Property="FontWeight" Value="{DynamicResource Font.Weight.Semibold}" />
+    <Setter Property="FontFamily" Value="{DynamicResource Font.Ui}" />
   </Style>
 
   <Style x:Key="Text.Mono" TargetType="TextBlock" BasedOn="{StaticResource Text.Base}">
-    <Setter Property="FontFamily" Value="{StaticResource Font.Mono}" />
-    <Setter Property="FontSize" Value="{StaticResource Font.Size.Small}" />
+    <Setter Property="FontFamily" Value="{DynamicResource Font.Mono}" />
+    <Setter Property="FontSize" Value="{DynamicResource Font.Size.Small}" />
   </Style>
 
   <!-- Numbers line up in a column only when they are tabular; the design's tables depend on it. -->
   <Style x:Key="Text.Number" TargetType="TextBlock" BasedOn="{StaticResource Text.Base}">
     <Setter Property="TextAlignment" Value="Right" />
-    <Setter Property="FontFamily" Value="{StaticResource Font.Mono}" />
+    <Setter Property="FontFamily" Value="{DynamicResource Font.Mono}" />
     <Setter Property="Margin" Value="0,0,12,0" />
   </Style>
 
   <Style x:Key="Text.Glyph" TargetType="TextBlock" BasedOn="{StaticResource Text.Base}">
-    <Setter Property="FontFamily" Value="{StaticResource Font.Icon}" />
-    <Setter Property="FontSize" Value="{StaticResource Font.Size.H3}" />
+    <Setter Property="FontFamily" Value="{DynamicResource Font.Icon}" />
+    <Setter Property="FontSize" Value="{DynamicResource Font.Size.H3}" />
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
 
   <!-- ── surfaces ───────────────────────────────────────────────────────── -->
 
   <Style x:Key="Card" TargetType="Border">
-    <Setter Property="Background" Value="{StaticResource Brush.bg.card}" />
-    <Setter Property="BorderBrush" Value="{StaticResource Brush.border.subtle}" />
-    <Setter Property="BorderThickness" Value="{StaticResource Stroke.Thin}" />
-    <Setter Property="CornerRadius" Value="{StaticResource Radius.Card}" />
-    <Setter Property="Padding" Value="{StaticResource Pad.Card}" />
+    <Setter Property="Background" Value="{DynamicResource Brush.bg.card}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Brush.border.subtle}" />
+    <Setter Property="BorderThickness" Value="{DynamicResource Stroke.Thin}" />
+    <Setter Property="CornerRadius" Value="{DynamicResource Radius.Card}" />
+    <Setter Property="Padding" Value="{DynamicResource Pad.Card}" />
   </Style>
 
   <Style x:Key="Panel" TargetType="Border" BasedOn="{StaticResource Card}">
-    <Setter Property="Background" Value="{StaticResource Brush.bg.card.alt}" />
+    <Setter Property="Background" Value="{DynamicResource Brush.bg.card.alt}" />
   </Style>
 
   <Style x:Key="Divider" TargetType="Border">
     <Setter Property="Height" Value="1" />
-    <Setter Property="Background" Value="{StaticResource Brush.border.subtle}" />
+    <Setter Property="Background" Value="{DynamicResource Brush.border.subtle}" />
     <Setter Property="Margin" Value="0,8,0,8" />
   </Style>
 
   <Style x:Key="Header.Bar" TargetType="Border">
-    <Setter Property="Background" Value="{StaticResource Brush.bg.surface}" />
-    <Setter Property="BorderBrush" Value="{StaticResource Brush.border.subtle}" />
+    <Setter Property="Background" Value="{DynamicResource Brush.bg.surface}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Brush.border.subtle}" />
     <Setter Property="BorderThickness" Value="0,0,0,1" />
-    <Setter Property="Height" Value="{StaticResource Size.Shell.Topbar.Height}" />
+    <Setter Property="Height" Value="{DynamicResource Size.Shell.Topbar.Height}" />
     <Setter Property="Padding" Value="16,0,16,0" />
   </Style>
 
   <Style x:Key="Status.Bar" TargetType="Border">
-    <Setter Property="Background" Value="{StaticResource Brush.bg.statusbar}" />
-    <Setter Property="BorderBrush" Value="{StaticResource Brush.border.subtle}" />
+    <Setter Property="Background" Value="{DynamicResource Brush.bg.statusbar}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Brush.border.subtle}" />
     <Setter Property="BorderThickness" Value="0,1,0,0" />
-    <Setter Property="Height" Value="{StaticResource Size.Shell.Statusbar.Height}" />
+    <Setter Property="Height" Value="{DynamicResource Size.Shell.Statusbar.Height}" />
     <Setter Property="Padding" Value="16,0,16,0" />
   </Style>
 
   <!-- ── status pills: tint only, the glyph and the word come from the caller ── -->
 
   <Style x:Key="Pill" TargetType="Border">
-    <Setter Property="CornerRadius" Value="{StaticResource Radius.Pill}" />
-    <Setter Property="BorderThickness" Value="{StaticResource Stroke.Thin}" />
+    <Setter Property="CornerRadius" Value="{DynamicResource Radius.Pill}" />
+    <Setter Property="BorderThickness" Value="{DynamicResource Stroke.Thin}" />
     <Setter Property="Padding" Value="8,3,10,3" />
     <Setter Property="VerticalAlignment" Value="Center" />
     <Setter Property="HorizontalAlignment" Value="Left" />
   </Style>
 
   <Style x:Key="Pill.Ok" TargetType="Border" BasedOn="{StaticResource Pill}">
-    <Setter Property="Background" Value="{StaticResource Brush.ok.bg}" />
-    <Setter Property="BorderBrush" Value="{StaticResource Brush.ok.fg}" />
+    <Setter Property="Background" Value="{DynamicResource Brush.ok.bg}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Brush.ok.fg}" />
   </Style>
 
   <Style x:Key="Pill.Warn" TargetType="Border" BasedOn="{StaticResource Pill}">
-    <Setter Property="Background" Value="{StaticResource Brush.warn.bg}" />
-    <Setter Property="BorderBrush" Value="{StaticResource Brush.warn.fg}" />
+    <Setter Property="Background" Value="{DynamicResource Brush.warn.bg}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Brush.warn.fg}" />
   </Style>
 
   <Style x:Key="Pill.Bad" TargetType="Border" BasedOn="{StaticResource Pill}">
-    <Setter Property="Background" Value="{StaticResource Brush.bad.bg}" />
-    <Setter Property="BorderBrush" Value="{StaticResource Brush.bad.fg}" />
+    <Setter Property="Background" Value="{DynamicResource Brush.bad.bg}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Brush.bad.fg}" />
   </Style>
 
   <Style x:Key="Pill.Unknown" TargetType="Border" BasedOn="{StaticResource Pill}">
-    <Setter Property="Background" Value="{StaticResource Brush.unknown.bg}" />
-    <Setter Property="BorderBrush" Value="{StaticResource Brush.border.strong}" />
+    <Setter Property="Background" Value="{DynamicResource Brush.unknown.bg}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Brush.border.strong}" />
   </Style>
 
   <Style x:Key="Pill.Offline" TargetType="Border" BasedOn="{StaticResource Pill.Unknown}" />
 
   <Style x:Key="Pill.Info" TargetType="Border" BasedOn="{StaticResource Pill}">
-    <Setter Property="Background" Value="{StaticResource Brush.accent.tint}" />
-    <Setter Property="BorderBrush" Value="{StaticResource Brush.accent.fill}" />
+    <Setter Property="Background" Value="{DynamicResource Brush.accent.tint}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Brush.accent.fill}" />
   </Style>
 
   <Style x:Key="Pill.Text" TargetType="TextBlock" BasedOn="{StaticResource Text.Base}">
-    <Setter Property="FontSize" Value="{StaticResource Font.Size.Small}" />
-    <Setter Property="FontWeight" Value="{StaticResource Font.Weight.Medium}" />
+    <Setter Property="FontSize" Value="{DynamicResource Font.Size.Small}" />
+    <Setter Property="FontWeight" Value="{DynamicResource Font.Weight.Medium}" />
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
 
@@ -170,7 +170,7 @@
             Background="{TemplateBinding Background}"
             BorderBrush="{TemplateBinding BorderBrush}"
             BorderThickness="{TemplateBinding BorderThickness}"
-            CornerRadius="{StaticResource Radius.Control}"
+            CornerRadius="{DynamicResource Radius.Control}"
             Padding="{TemplateBinding Padding}"
             SnapsToDevicePixels="True">
       <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
@@ -184,8 +184,8 @@
         <Setter TargetName="Chrome" Property="Opacity" Value="0.82" />
       </Trigger>
       <Trigger Property="IsKeyboardFocused" Value="True">
-        <Setter TargetName="Chrome" Property="BorderBrush" Value="{StaticResource Brush.border.focus}" />
-        <Setter TargetName="Chrome" Property="BorderThickness" Value="{StaticResource Stroke.Focus}" />
+        <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource Brush.border.focus}" />
+        <Setter TargetName="Chrome" Property="BorderThickness" Value="{DynamicResource Stroke.Focus}" />
       </Trigger>
       <Trigger Property="IsEnabled" Value="False">
         <Setter TargetName="Chrome" Property="Opacity" Value="0.45" />
@@ -195,42 +195,42 @@
 
   <Style x:Key="Button.Base" TargetType="Button">
     <Setter Property="Template" Value="{StaticResource Button.Template}" />
-    <Setter Property="FontFamily" Value="{StaticResource Font.Ui}" />
-    <Setter Property="FontSize" Value="{StaticResource Font.Size.Body}" />
-    <Setter Property="FontWeight" Value="{StaticResource Font.Weight.Medium}" />
+    <Setter Property="FontFamily" Value="{DynamicResource Font.Ui}" />
+    <Setter Property="FontSize" Value="{DynamicResource Font.Size.Body}" />
+    <Setter Property="FontWeight" Value="{DynamicResource Font.Weight.Medium}" />
     <Setter Property="Padding" Value="12,6,12,6" />
-    <Setter Property="MinHeight" Value="{StaticResource Size.Control.Height}" />
-    <Setter Property="BorderThickness" Value="{StaticResource Stroke.Thin}" />
+    <Setter Property="MinHeight" Value="{DynamicResource Size.Control.Height}" />
+    <Setter Property="BorderThickness" Value="{DynamicResource Stroke.Thin}" />
     <Setter Property="Cursor" Value="Hand" />
     <Setter Property="FocusVisualStyle" Value="{x:Null}" />
   </Style>
 
   <Style x:Key="Button.Primary" TargetType="Button" BasedOn="{StaticResource Button.Base}">
-    <Setter Property="Background" Value="{StaticResource Brush.accent.fill}" />
-    <Setter Property="BorderBrush" Value="{StaticResource Brush.accent.fill}" />
-    <Setter Property="Foreground" Value="{StaticResource Brush.fg.inverse}" />
+    <Setter Property="Background" Value="{DynamicResource Brush.accent.fill}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Brush.accent.fill}" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.fg.inverse}" />
   </Style>
 
   <Style x:Key="Button.Secondary" TargetType="Button" BasedOn="{StaticResource Button.Base}">
-    <Setter Property="Background" Value="{StaticResource Brush.bg.card.alt}" />
-    <Setter Property="BorderBrush" Value="{StaticResource Brush.border.strong}" />
-    <Setter Property="Foreground" Value="{StaticResource Brush.fg.primary}" />
+    <Setter Property="Background" Value="{DynamicResource Brush.bg.card.alt}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Brush.border.strong}" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.fg.primary}" />
   </Style>
 
   <!-- A destructive action keeps the red outline instead of a filled red block: the order asks
        for danger to be recognisable, not for it to invite a click. -->
   <Style x:Key="Button.Danger" TargetType="Button" BasedOn="{StaticResource Button.Base}">
     <Setter Property="Background" Value="Transparent" />
-    <Setter Property="BorderBrush" Value="{StaticResource Brush.bad.fg}" />
-    <Setter Property="Foreground" Value="{StaticResource Brush.bad.fg}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Brush.bad.fg}" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.bad.fg}" />
   </Style>
 
   <!-- ── navigation ─────────────────────────────────────────────────────── -->
 
   <Style x:Key="Nav.Item" TargetType="RadioButton">
-    <Setter Property="Foreground" Value="{StaticResource Brush.fg.secondary}" />
-    <Setter Property="FontFamily" Value="{StaticResource Font.Ui}" />
-    <Setter Property="FontSize" Value="{StaticResource Font.Size.Body}" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.fg.secondary}" />
+    <Setter Property="FontFamily" Value="{DynamicResource Font.Ui}" />
+    <Setter Property="FontSize" Value="{DynamicResource Font.Size.Body}" />
     <Setter Property="Height" Value="34" />
     <Setter Property="Margin" Value="8,1,8,1" />
     <Setter Property="Cursor" Value="Hand" />
@@ -238,21 +238,21 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="RadioButton">
-          <Border x:Name="Chrome" Background="Transparent" CornerRadius="{StaticResource Radius.Control}"
+          <Border x:Name="Chrome" Background="Transparent" CornerRadius="{DynamicResource Radius.Control}"
                   Padding="10,0,10,0" SnapsToDevicePixels="True">
             <ContentPresenter VerticalAlignment="Center" />
           </Border>
           <ControlTemplate.Triggers>
             <Trigger Property="IsChecked" Value="True">
-              <Setter TargetName="Chrome" Property="Background" Value="{StaticResource Brush.state.nav.selected.bg}" />
-              <Setter Property="Foreground" Value="{StaticResource Brush.state.nav.selected.fg}" />
+              <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource Brush.state.nav.selected.bg}" />
+              <Setter Property="Foreground" Value="{DynamicResource Brush.state.nav.selected.fg}" />
             </Trigger>
             <Trigger Property="IsMouseOver" Value="True">
-              <Setter TargetName="Chrome" Property="Background" Value="{StaticResource Brush.bg.card.alt}" />
+              <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource Brush.bg.card.alt}" />
             </Trigger>
             <Trigger Property="IsKeyboardFocused" Value="True">
-              <Setter TargetName="Chrome" Property="BorderBrush" Value="{StaticResource Brush.border.focus}" />
-              <Setter TargetName="Chrome" Property="BorderThickness" Value="{StaticResource Stroke.Focus}" />
+              <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource Brush.border.focus}" />
+              <Setter TargetName="Chrome" Property="BorderThickness" Value="{DynamicResource Stroke.Focus}" />
             </Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
@@ -263,46 +263,46 @@
   <!-- ── inputs ─────────────────────────────────────────────────────────── -->
 
   <Style x:Key="Input.Text" TargetType="TextBox">
-    <Setter Property="Background" Value="{StaticResource Brush.bg.input}" />
-    <Setter Property="Foreground" Value="{StaticResource Brush.fg.primary}" />
-    <Setter Property="BorderBrush" Value="{StaticResource Brush.border.strong}" />
-    <Setter Property="BorderThickness" Value="{StaticResource Stroke.Thin}" />
+    <Setter Property="Background" Value="{DynamicResource Brush.bg.input}" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.fg.primary}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Brush.border.strong}" />
+    <Setter Property="BorderThickness" Value="{DynamicResource Stroke.Thin}" />
     <Setter Property="Padding" Value="8,4,8,4" />
-    <Setter Property="MinHeight" Value="{StaticResource Size.Control.Height}" />
-    <Setter Property="FontFamily" Value="{StaticResource Font.Ui}" />
-    <Setter Property="FontSize" Value="{StaticResource Font.Size.Body}" />
-    <Setter Property="CaretBrush" Value="{StaticResource Brush.fg.primary}" />
-    <Setter Property="SelectionBrush" Value="{StaticResource Brush.accent.fill}" />
+    <Setter Property="MinHeight" Value="{DynamicResource Size.Control.Height}" />
+    <Setter Property="FontFamily" Value="{DynamicResource Font.Ui}" />
+    <Setter Property="FontSize" Value="{DynamicResource Font.Size.Body}" />
+    <Setter Property="CaretBrush" Value="{DynamicResource Brush.fg.primary}" />
+    <Setter Property="SelectionBrush" Value="{DynamicResource Brush.accent.fill}" />
   </Style>
 
   <!-- ── tables ─────────────────────────────────────────────────────────── -->
 
   <Style x:Key="Grid.Base" TargetType="DataGrid">
-    <Setter Property="Background" Value="{StaticResource Brush.bg.card}" />
-    <Setter Property="Foreground" Value="{StaticResource Brush.fg.primary}" />
-    <Setter Property="BorderBrush" Value="{StaticResource Brush.border.subtle}" />
-    <Setter Property="BorderThickness" Value="{StaticResource Stroke.Thin}" />
-    <Setter Property="RowHeight" Value="{StaticResource Size.Row.Height}" />
+    <Setter Property="Background" Value="{DynamicResource Brush.bg.card}" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.fg.primary}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Brush.border.subtle}" />
+    <Setter Property="BorderThickness" Value="{DynamicResource Stroke.Thin}" />
+    <Setter Property="RowHeight" Value="{DynamicResource Size.Row.Height}" />
     <Setter Property="GridLinesVisibility" Value="Horizontal" />
-    <Setter Property="HorizontalGridLinesBrush" Value="{StaticResource Brush.border.subtle}" />
+    <Setter Property="HorizontalGridLinesBrush" Value="{DynamicResource Brush.border.subtle}" />
     <Setter Property="HeadersVisibility" Value="Column" />
     <Setter Property="AutoGenerateColumns" Value="False" />
     <Setter Property="IsReadOnly" Value="True" />
     <Setter Property="CanUserAddRows" Value="False" />
     <Setter Property="SelectionMode" Value="Single" />
-    <Setter Property="FontFamily" Value="{StaticResource Font.Ui}" />
-    <Setter Property="FontSize" Value="{StaticResource Font.Size.Small}" />
+    <Setter Property="FontFamily" Value="{DynamicResource Font.Ui}" />
+    <Setter Property="FontSize" Value="{DynamicResource Font.Size.Small}" />
     <Setter Property="RowBackground" Value="Transparent" />
-    <Setter Property="AlternatingRowBackground" Value="{StaticResource Brush.bg.card.alt}" />
+    <Setter Property="AlternatingRowBackground" Value="{DynamicResource Brush.bg.card.alt}" />
     <Setter Property="ColumnHeaderStyle">
       <Setter.Value>
         <Style TargetType="DataGridColumnHeader">
-          <Setter Property="Background" Value="{StaticResource Brush.bg.card.alt}" />
-          <Setter Property="Foreground" Value="{StaticResource Brush.fg.muted}" />
-          <Setter Property="FontSize" Value="{StaticResource Font.Size.Tiny}" />
-          <Setter Property="FontWeight" Value="{StaticResource Font.Weight.Medium}" />
+          <Setter Property="Background" Value="{DynamicResource Brush.bg.card.alt}" />
+          <Setter Property="Foreground" Value="{DynamicResource Brush.fg.muted}" />
+          <Setter Property="FontSize" Value="{DynamicResource Font.Size.Tiny}" />
+          <Setter Property="FontWeight" Value="{DynamicResource Font.Weight.Medium}" />
           <Setter Property="Padding" Value="10,6,10,6" />
-          <Setter Property="BorderBrush" Value="{StaticResource Brush.border.subtle}" />
+          <Setter Property="BorderBrush" Value="{DynamicResource Brush.border.subtle}" />
           <Setter Property="BorderThickness" Value="0,0,0,1" />
           <Setter Property="HorizontalContentAlignment" Value="Left" />
         </Style>
@@ -314,12 +314,12 @@
           <Setter Property="BorderThickness" Value="0" />
           <Setter Property="Padding" Value="10,0,10,0" />
           <Setter Property="VerticalContentAlignment" Value="Center" />
-          <Setter Property="Foreground" Value="{StaticResource Brush.fg.primary}" />
+          <Setter Property="Foreground" Value="{DynamicResource Brush.fg.primary}" />
           <Setter Property="Background" Value="Transparent" />
           <Style.Triggers>
             <Trigger Property="IsSelected" Value="True">
-              <Setter Property="Background" Value="{StaticResource Brush.accent.tint}" />
-              <Setter Property="Foreground" Value="{StaticResource Brush.fg.primary}" />
+              <Setter Property="Background" Value="{DynamicResource Brush.accent.tint}" />
+              <Setter Property="Foreground" Value="{DynamicResource Brush.fg.primary}" />
             </Trigger>
           </Style.Triggers>
         </Style>

@@ -40,9 +40,25 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        ClampToWorkArea();
         BuildRail();
         ApplyChrome();
         _ = NavigateAsync(NavArea.Dashboard);
+    }
+
+    /// <summary>
+    /// The configured 1600x980 does not fit every host: the trading VPS runs a 1024x768 desktop
+    /// and a window larger than the screen clips its own right edge — measured 24.11.2026, where
+    /// the fifth KPI tile and the last table column were cut off. So the target size is a wish,
+    /// the work area is the limit.
+    /// </summary>
+    private void ClampToWorkArea()
+    {
+        Rect area = SystemParameters.WorkArea;
+        Width = Math.Min(Width, Math.Max(MinWidth, area.Width - 16));
+        Height = Math.Min(Height, Math.Max(MinHeight, area.Height - 16));
+        Left = area.Left + Math.Max(0, (area.Width - Width) / 2);
+        Top = area.Top + Math.Max(0, (area.Height - Height) / 2);
     }
 
     // ── rail ────────────────────────────────────────────────────────────────

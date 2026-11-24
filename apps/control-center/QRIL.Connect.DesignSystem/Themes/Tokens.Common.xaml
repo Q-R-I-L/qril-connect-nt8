@@ -51,8 +51,8 @@
   <sys:Double x:Key="Size.Row.Height">30</sys:Double>
   <sys:Double x:Key="Size.Icon.Small">14</sys:Double>
   <sys:Double x:Key="Size.Icon.Normal">18</sys:Double>
-  <sys:Double x:Key="Size.Window.Min.Width">1180</sys:Double>
-  <sys:Double x:Key="Size.Window.Min.Height">720</sys:Double>
+  <sys:Double x:Key="Size.Window.Min.Width">880</sys:Double>
+  <sys:Double x:Key="Size.Window.Min.Height">560</sys:Double>
   <sys:Double x:Key="Size.Window.Target.Width">1600</sys:Double>
   <sys:Double x:Key="Size.Window.Target.Height">980</sys:Double>
   <sys:Double x:Key="Motion.FastMs">120</sys:Double>

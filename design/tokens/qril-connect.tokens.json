@@ -323,8 +323,8 @@
     "row.height": 30,
     "icon.small": 14,
     "icon.normal": 18,
-    "window.min.width": 1180,
-    "window.min.height": 720,
+    "window.min.width": 880,
+    "window.min.height": 560,
     "window.target.width": 1600,
     "window.target.height": 980
   },
