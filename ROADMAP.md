@@ -128,11 +128,16 @@ tool says which part of the data it could not judge; and no README claim lacks a
       add-on without a quote source refuses by name. Open: a screen that shows several instruments
       at once (that needs the GUI half of WP-14), and the live stream, which stays out of scope for
       good (§24.4).
-- [~] Control centre UI (WP-14): **first slice shipped** — read-only `/ui` with overview,
-      datasets, dataset detail, jobs and limits, paired by a single-use code and a session cookie.
-      Light mode shipped (same page, token swap, contrast asserted). Open: the remaining areas
-      (live quotes, order/SIM, reconciliation), and a history/graph view — every one of them needs
-      a data source this release does not have.
+- [~] Control centre UI (WP-14): **read-only areas complete** — `/ui` now carries all twelve
+      areas of §10.2: overview, connections (the `qrconnect addon` greeting, 2 s budget), datasets
+      and detail, integrity (verdict plus busiest codes per dataset), quotes (one snapshot on
+      demand), trades & executions per dataset (native and derived kept apart), contracts &
+      rollover per dataset (`roll_plan`), orders & risk (a page that says why it is empty), API &
+      developer (the endpoint map), QRIL (pairing status), jobs, diagnostics (`doctor_lines`),
+      settings (read-only effective paths) and limits. Paired by a single-use code and a session
+      cookie; server-rendered, no JavaScript, every value escaped; light mode from the same
+      stylesheet with an asserted contrast floor. Open: every **write** action, and a chart/graph
+      view — a graph needs a plotting dependency this release does not carry.
 - [~] Launch artefacts (WP-17): the site is generated from `website/claims.json` and refuses to
       build a shipped claim without a test or a run behind it; CI runs the gate. Open: screenshots,
       product video, interactive demo, and the real download link once a release exists.

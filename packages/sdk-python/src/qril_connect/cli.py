@@ -894,7 +894,12 @@ def cmd_serve(args: argparse.Namespace) -> int:
     token_file = pathlib.Path(args.token_file) if args.token_file else None
     jobs_root = pathlib.Path(args.state) if getattr(args, "state", None) else None
     server, thread = serve_in_background(
-        pathlib.Path(args.root), args.host, args.port, token_file, jobs_root
+        pathlib.Path(args.root),
+        args.host,
+        args.port,
+        token_file,
+        jobs_root,
+        getattr(args, "pipe", None) or "qril-connect",
     )
     print(
         f"qril-connect API on {_address(server)}  (read-only, loopback, bearer token required)",
@@ -1260,6 +1265,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_serve.add_argument("--port", type=int, default=8765)
     p_serve.add_argument("--token-file", default=None, help="where the API token lives (default: user state dir)")
     p_serve.add_argument("--state", default=None, help="job state directory to expose (default: user state dir)")
+    p_serve.add_argument(
+        "--pipe",
+        default="qril-connect",
+        help="add-on pipe the control centre asks for connection state and price snapshots",
+    )
     p_serve.set_defaults(func=cmd_serve)
 
     p_mock = sub.add_parser("mock", help="serve synthetic data for API client development")

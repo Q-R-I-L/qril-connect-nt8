@@ -6,6 +6,29 @@ entries under *Unreleased* are on `main` but not published.
 
 ## [Unreleased]
 
+### Added — the control centre has the areas that have a source (WP-14, §10.2)
+
+- **Twelve areas in the navigation, one per master plan §10.2**, and each one is a page rather
+  than a missing link: Overview, Connections, Historical data, Integrity, Quotes, Orders & risk,
+  API & developer, QRIL, Jobs, Diagnostics, Settings, Limits.
+- **Connections** reads the greeting through `qrconnect addon`'s code path and shows product,
+  versions, protocol and capabilities, with a 2 s budget — a page that waits 30 s on a pipe is not
+  a page. It names what it cannot see (NT8 installations on disk, accounts, heartbeat history)
+  instead of rendering an empty table.
+- **Integrity** lists every dataset with the verdict its last validation wrote, its cell counts and
+  the three most frequent codes. It reads reports; it does not re-validate on a page view.
+- **Quotes** asks the add-on for one snapshot when you submit the form (GET, no JavaScript) and
+  prints price, age and verdict — or the refusal, never a stale number.
+- **Trades & executions** per dataset: manifest counts plus the two trees, native fills kept apart
+  from derived round-trips; a bar dataset says "no file in this tree" rather than showing zeros.
+- **Contracts & rollover** per dataset from the same `roll_plan` the derivation uses, and
+  **Diagnostics**, **Settings**, **API & developer** and **QRIL** render what already exists
+  (`doctor_lines`, effective paths, the endpoint map, the pairing status). **Orders & risk** says
+  in one paragraph why it is empty, because a disabled button is an invitation to ask why.
+- Server-rendered, no external asset, no JavaScript, every value `html.escape`d — including the
+  dataset name on the two new sub-pages, tested with `<img src=x onerror=…>`. 6 new tests, 484 in
+  the suite.
+
 ### Added — one command answers "is the add-on there, and what can it do" (OB-01)
 
 - **`qrconnect addon --pipe qril-connect [--require history,quotes]`** connects, reads the greeting

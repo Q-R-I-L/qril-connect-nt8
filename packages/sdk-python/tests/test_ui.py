@@ -160,3 +160,98 @@ def test_the_limits_page_names_what_does_not_exist(served):
     _status, body, _headers = _request(host, port, "/ui/limits", headers={"Cookie": sid})
     for phrase in ("Live streaming", "Order routing", "Telemetry", "Completeness"):
         assert phrase in body
+
+
+# -- the §10.2 areas that have a source in this release -----------------------
+
+
+def _session(served) -> dict[str, str]:
+    """Pair once and hand back the cookie header."""
+    server, host, port = served
+    _status, _body, headers = _pair(host, port, server.pair_code)
+    return {"Cookie": headers["Set-Cookie"].split(";", 1)[0]}
+
+
+def test_the_navigation_names_all_twelve_areas(served):
+    """Master plan §10.2 lists twelve areas; the shell must not quietly drop one."""
+    _server, host, port = served
+    status, body, _headers = _request(host, port, "/ui", headers=_session(served))
+    assert status == 200
+    for label in (
+        "Overview",
+        "Connections",
+        "Historical data",
+        "Integrity",
+        "Quotes",
+        "Orders &amp; risk",
+        "API &amp; developer",
+        "QRIL",
+        "Jobs",
+        "Diagnostics",
+        "Settings",
+        "Limits",
+    ):
+        assert label in body, label
+
+
+def test_the_new_areas_answer_and_say_what_they_cannot_show(served):
+    cookie = _session(served)
+    _server, host, port = served
+    expect = {
+        "/ui/connections": "start NinjaTrader with the add-on installed",
+        "/ui/integrity": "Data integrity",
+        "/ui/orders": "Nothing on this page, on purpose",
+        "/ui/api": "/v1/events",
+        "/ui/qril": "QRIL integration",
+        "/ui/diagnostics": "Diagnostics",
+        "/ui/settings": "Read-only",
+        "/ui/quotes": "ask the add-on",
+    }
+    for path, marker in expect.items():
+        status, body, _headers = _request(host, port, path, headers=cookie)
+        assert status == 200, (path, status)
+        assert marker in body, (path, marker)
+
+
+def test_dataset_sub_pages_report_what_is_there_and_what_is_not(served):
+    cookie = _session(served)
+    _server, host, port = served
+    status, body, _headers = _request(host, port, "/ui/datasets/dataset/executions", headers=cookie)
+    assert status == 200
+    assert "trades &amp; executions" in body
+    assert "no file in this tree" in body  # a bar dataset holds no fills
+
+    status, body, _headers = _request(host, port, "/ui/datasets/dataset/rolls", headers=cookie)
+    assert status == 200
+    assert "Roll decisions" in body
+
+
+def test_a_dataset_name_cannot_become_markup_on_the_new_pages(served):
+    cookie = _session(served)
+    _server, host, port = served
+    evil = urllib.parse.quote('evil"><img src=x onerror=alert(1)>')
+    status, body, _headers = _request(host, port, f"/ui/datasets/{evil}/executions", headers=cookie)
+    assert status == 404
+    assert "<img src=x" not in body
+    assert "&lt;img" in body or "no such dataset" in body
+
+
+def test_a_snapshot_without_an_add_on_is_an_answer_not_an_error(served):
+    """No pipe in the test environment: the page says so instead of showing a number."""
+    cookie = _session(served)
+    _server, host, port = served
+    status, body, _headers = _request(
+        host, port, "/ui/quotes?instrument=ES&contract=ES%2012-26", headers=cookie
+    )
+    assert status == 200
+    assert "no snapshot" in body
+
+
+def test_a_max_age_that_is_not_a_number_is_a_400(served):
+    cookie = _session(served)
+    _server, host, port = served
+    status, body, _headers = _request(
+        host, port, "/ui/quotes?instrument=ES&contract=ES%2012-26&max_age=abc", headers=cookie
+    )
+    assert status == 400
+    assert "positive number of seconds" in body
