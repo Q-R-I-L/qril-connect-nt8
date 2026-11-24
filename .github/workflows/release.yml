@@ -1,0 +1,115 @@
+name: release
+
+# A tag becomes a draft release with the artefacts this project actually builds. It does NOT
+# publish to PyPI or npm: a public package is a separate, gated decision (master plan Rule 8),
+# and the maintainer takes it — not a tag push.
+#
+# Why the add-on is not in the artefact set: it compile-verifies only against a licensed
+# NinjaTrader installation, which no hosted runner has. The bundle carries the NinjaScript
+# *sources* and the installer script; the compiled DLL needs the documented Windows build, and
+# the release notes must say so.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to build a release for (e.g. v0.1.0)"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  gates:
+    # The same gates as CI, on the ref being released. A tag that would fail CI must not produce
+    # a release page, because the release page is what people download.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install "./packages/sdk-python[dev]"
+      - name: Lint
+        run: ruff check packages/sdk-python
+      - name: Types (strict)
+        working-directory: packages/sdk-python
+        run: mypy --strict
+      - name: Tests with coverage gate
+        working-directory: packages/sdk-python
+        run: pytest -q --cov=qril_connect --cov-report=term:skip-covered --cov-fail-under=85
+      - name: Contract bindings are current
+        working-directory: packages/sdk-python
+        run: |
+          python -m qril_connect types --check
+          node ../sdk-typescript/scripts/check.mjs
+          node ../sdk-typescript/scripts/check-client.mjs
+      - name: Every shipped claim has evidence
+        run: qrconnect site --check --root .
+
+  artefacts:
+    needs: gates
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install build tooling and the package
+        run: |
+          python -m pip install --upgrade pip
+          pip install build "./packages/sdk-python[dev]"
+      - name: Build wheel and sdist
+        run: python -m build --outdir packages/sdk-python/dist ./packages/sdk-python
+      - name: Build the download bundle (wheel, installers, NinjaScript sources, checksums)
+        run: |
+          qrconnect release-bundle --out bundle --root . \
+            --wheel packages/sdk-python/dist/qril_connect-*.whl \
+            --commit "${GITHUB_SHA}"
+          python - <<'PY'
+          import pathlib, zipfile
+          bundle = sorted(pathlib.Path("bundle").glob("*.zip"))[-1]
+          names = zipfile.ZipFile(bundle).namelist()
+          print(f"{bundle.name}: {len(names)} members")
+          required = ["install.ps1", "install.sh", "uninstall.ps1", "uninstall.sh", "SHA256SUMS"]
+          missing = [name for name in required if not any(n.endswith(name) for n in names)]
+          if missing:
+              raise SystemExit(f"bundle is missing {missing}")
+          PY
+      - name: Install the wheel into a clean venv and run the CLI
+        run: |
+          python -m venv /tmp/clean
+          /tmp/clean/bin/pip install --quiet packages/sdk-python/dist/qril_connect-*.whl
+          test -x /tmp/clean/bin/qrconnect || { echo "no qrconnect script after install"; exit 1; }
+          /tmp/clean/bin/qrconnect version
+          /tmp/clean/bin/qrconnect doctor
+      - name: Checksums of what will be uploaded
+        run: |
+          cd packages/sdk-python/dist && sha256sum ./* > SHA256SUMS
+          cat SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-artefacts
+          path: |
+            packages/sdk-python/dist/*
+            bundle/*.zip
+
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          gh release create "$TAG" \
+            --draft \
+            --title "QRIL Connect ${TAG}" \
+            --generate-notes \
+            packages/sdk-python/dist/*.whl \
+            packages/sdk-python/dist/*.tar.gz \
+            packages/sdk-python/dist/SHA256SUMS \
+            bundle/*.zip
+          echo "Draft release created. Publishing it, and uploading to PyPI/npm, stays a manual step."

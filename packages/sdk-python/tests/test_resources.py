@@ -12,7 +12,8 @@ import pathlib
 
 import pytest
 
-from qril_connect import cli, resources, ui
+from qril_connect import cli, resources
+from qril_connect.control_center import ui
 
 
 def test_process_usage_is_measured_or_explained():

@@ -10,10 +10,20 @@ from __future__ import annotations
 import pathlib
 import re
 
-from qril_connect import rules
+from qril_connect.validators import rules
 
 SRC = pathlib.Path(__file__).resolve().parents[1] / "src/qril_connect"
-EMITTING_MODULES = ("quality.py", "tick.py", "executions.py", "reconcile.py", "rollover.py", "snapshots.py")
+#: Where a finding can be emitted, relative to the package root. The list is explicit on
+#: purpose: a new module that emits a code has to be added here, and that is the moment someone
+#: reads this test.
+EMITTING_MODULES = (
+    "validators/quality.py",
+    "exporters/tick.py",
+    "executions.py",
+    "reconcile.py",
+    "rollover.py",
+    "snapshots.py",
+)
 
 # `_finding("CODE"` or `_finding(\n    "CODE"`
 CALL = re.compile(r"_finding\(\s*\"([A-Z][A-Z0-9_]+)\"")

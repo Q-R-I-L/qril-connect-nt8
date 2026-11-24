@@ -27,8 +27,8 @@ from typing import Any
 
 # The library, not the CLI: same functions the CLI calls, so an importer and an export cannot
 # disagree about what a canonical row is.
-from qril_connect.export import ExportRequest, export_rows
-from qril_connect.quality import render_text, validate_dataset
+from qril_connect.exporters.export import ExportRequest, export_rows
+from qril_connect.validators.quality import render_text, validate_dataset
 
 #: What a canonical bar source needs. Extra columns are ignored; missing ones are an error.
 REQUIRED = ("contract", "timestamp", "open", "high", "low", "close", "volume")

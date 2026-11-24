@@ -9,7 +9,7 @@ import json
 import pytest
 
 from qril_connect.continuous import build_continuous, contract_delivery, roll_plan
-from qril_connect.export import ExportRequest, export_rows
+from qril_connect.exporters.export import ExportRequest, export_rows
 from qril_connect.model import UsageError
 
 TZ = "America/New_York"

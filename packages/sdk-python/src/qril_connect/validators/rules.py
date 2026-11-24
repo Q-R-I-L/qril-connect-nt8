@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from .model import ERROR, INFO, RULESET_VERSION, WARN
+from ..model import ERROR, INFO, RULESET_VERSION, WARN
 
 
 @dataclass(frozen=True)

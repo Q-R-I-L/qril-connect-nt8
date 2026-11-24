@@ -27,9 +27,9 @@ from collections.abc import Iterator
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "packages/sdk-python/src"))
 
-from qril_connect.export import ExportRequest, export_rows  # noqa: E402
+from qril_connect.exporters.export import ExportRequest, export_rows  # noqa: E402
 from qril_connect.io_parquet import sha256_file  # noqa: E402
-from qril_connect.quality import validate_dataset  # noqa: E402
+from qril_connect.validators.quality import validate_dataset  # noqa: E402
 
 TZ = "America/New_York"
 

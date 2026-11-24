@@ -46,8 +46,8 @@ from .model import (
     UsageError,
     utc_us,
 )
-from .rules import RULESET_VERSION, describe
 from .source import delimiter_of
+from .validators.rules import RULESET_VERSION, describe
 
 ACCOUNT_VALUES = [
     "cash",

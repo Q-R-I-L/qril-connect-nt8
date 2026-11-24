@@ -32,8 +32,8 @@ from typing import Any
 
 import pyarrow.parquet as pq
 
-from . import rules
 from .model import ERROR, FAIL, PASS, SCHEMA_VERSION, UNKNOWN, WARN, Finding, UsageError
+from .validators import rules
 
 BARS_DIR = "bars"
 

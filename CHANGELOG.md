@@ -6,6 +6,33 @@ entries under *Unreleased* are on `main` but not published.
 
 ## [Unreleased]
 
+### Changed — §12: the repository layout, adapted and documented
+
+- **The Python package is organised by capability**: `qril_connect.exporters` (`export`, `tick`,
+  `sorter`), `qril_connect.validators` (`quality`, `rules`, `report`), `qril_connect.control_center`
+  (`ui`) and `qril_connect.integrations` (`qril`). Import paths changed accordingly
+  (`qril_connect.export` → `qril_connect.exporters.export`); nothing was published yet, so this is a
+  one-time rename rather than a break. Each subpackage has a docstring saying which side of the
+  read/write line it is on — an exporter writes, a validator reads and grades, and no validator can
+  repair what it found.
+- **The mapping to master plan §12 is written down** in `ARCHITECTURE.md`, including the one
+  deliberate deviation: `packages/exporters`, `packages/validators` and `integrations/qril` are
+  subpackages of the single Python distribution, not separate top-level packages — they ship as one
+  wheel, and a validator that is installed separately from the exporter it judges is a version
+  matrix nobody asked for. §12 says the structure is conceptual and to be adapted after the audit;
+  this is that adaptation, with the reason, instead of four empty directories.
+- **`apps/control-center/README.md`** states what the launcher has to do and that it is not
+  written; the roadmap lists it as open. The pages themselves already exist and are tested.
+- **`dependencies` job in CI**: `pip-audit` over exactly the declared runtime dependencies
+  (`pyproject.toml` `[project] dependencies`, read with `tomllib`), not over the dev tooling — a
+  CVE in a linter is a nuisance, a CVE in the parquet writer sits in the data path.
+- **`.github/workflows/release.yml`**: a `v*` tag runs the same gates as CI, builds wheel, sdist
+  and the download bundle, verifies the bundle's required members, installs the wheel into a clean
+  venv and runs `qrconnect version`/`doctor`, and opens a **draft** GitHub Release with artefacts
+  and checksums. Publishing it — and PyPI/npm at all — stays a manual, gated step (Rule 8).
+- No behaviour change: 555 tests, mypy `--strict` 42 modules 0 errors, ruff green, both contract
+  gates green, coverage 89.96 % (gate 85 %), wheel contains all four subpackages.
+
 ### Added — the streaming export: a bounded sort, and the same bytes
 
 - **`packages/sdk-python/src/qril_connect/sorter.py`** — an external sort for bars. The exporter

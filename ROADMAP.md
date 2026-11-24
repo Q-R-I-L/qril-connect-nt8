@@ -103,6 +103,9 @@ tool says which part of the data it could not judge; and no README claim lacks a
       the files (double-covered days, manifest drift), prints each seam with both volumes and the
       unadjusted gap, and flags a calendar roll into thin volume. The GUI half is part of WP-14.
 - [ ] Installer-free path for the data core, bundled as one executable (`apps/local-agent`)
+- [ ] `apps/control-center` launcher: start `qrconnect serve`, open the single-use pairing URL in
+      the default browser, stop what it started. The pages themselves are done
+      (`qril_connect/control_center`); this is the double-clickable target an installer needs
 - [ ] Decision on the `.ncd` reader, with the licensing question answered in writing first
 
 ## After 0.2

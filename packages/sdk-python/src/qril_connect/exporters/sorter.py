@@ -32,7 +32,7 @@ from collections.abc import Iterator
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
-    from .model import Bar
+    from ..model import Bar
 
 #: How many bars are held before the buffer is written to disk as a sorted run.
 #: 200k bars is ~120 MB of Python objects; the file it produces is ~15 MB of CSV.
@@ -206,7 +206,7 @@ def _as_list(bar: Bar) -> list[str | int]:
 
 
 def _from_list(row: list[str]) -> Bar:
-    from .model import Bar
+    from ..model import Bar
 
     return Bar(
         instrument=row[INSTRUMENT],

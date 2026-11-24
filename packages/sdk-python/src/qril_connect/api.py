@@ -32,20 +32,20 @@ from urllib.parse import parse_qs, urlparse
 
 from . import config as config_module
 from . import resources as resources_module
-from . import ui
 from .connection import inspect as inspect_addon
 from .continuous import roll_plan
+from .control_center import ui
 from .diagnostics import doctor_lines
+from .exporters.tick import read_ticks_page
 from .history import HistoryError, open_pipe
+from .integrations.qril import status as qril_status
 from .jobs import JobNotFound, JobStore, describe
 from .logs import parse_level as parse_log_level
 from .logs import read_events as read_log
 from .model import TOOL_VERSION
-from .qril import status as qril_status
 from .quotes import QuoteRequest
 from .quotes import assess as assess_quote
 from .quotes import snapshot as read_snapshot
-from .tick import read_ticks_page
 
 LOOPBACK_ONLY_MESSAGE = (
     "refusing to listen on {host!r}: this API is loopback-only. "

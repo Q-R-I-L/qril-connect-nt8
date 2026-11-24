@@ -169,6 +169,31 @@ jobs:
           name: sbom
           path: sbom.cdx.json
 
+  dependencies:
+    # Listing a dependency is not auditing it. pip-audit runs against the installed runtime
+    # dependencies of the wheel (pyarrow and what it pulls), not against the dev tooling — a CVE
+    # in a linter is a nuisance, a CVE in the parquet writer is in the data path.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install pip-audit
+        run: |
+          python -m pip install --upgrade pip
+          pip install pip-audit
+      - name: Audit exactly what the package declares as runtime dependencies
+        run: |
+          python - <<'PY' > runtime-requirements.txt
+          import pathlib, tomllib
+          data = tomllib.loads(pathlib.Path("packages/sdk-python/pyproject.toml").read_text(encoding="utf-8"))
+          for dependency in data["project"]["dependencies"]:
+              print(dependency)
+          PY
+          cat runtime-requirements.txt
+          pip-audit --requirement runtime-requirements.txt --desc
+
   contracts:
     # A schema that does not parse is not a contract.
     runs-on: ubuntu-latest

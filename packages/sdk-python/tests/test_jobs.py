@@ -18,7 +18,7 @@ import time
 
 import pytest
 
-from qril_connect.export import COMPLETE, IN_PROGRESS, MANIFEST_NAME, PARTIAL
+from qril_connect.exporters.export import COMPLETE, IN_PROGRESS, MANIFEST_NAME, PARTIAL
 from qril_connect.jobs import (
     CANCELLED,
     INTERRUPTED,

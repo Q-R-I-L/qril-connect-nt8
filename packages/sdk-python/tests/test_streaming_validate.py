@@ -17,10 +17,10 @@ import json
 
 from conftest import session_rows, write_source
 
-from qril_connect import quality
 from qril_connect.demo import build_demo
-from qril_connect.export import ExportRequest, export_rows
+from qril_connect.exporters.export import ExportRequest, export_rows
 from qril_connect.io_parquet import read_bars_parquet, read_bars_parquet_dir
+from qril_connect.validators import quality
 
 
 def _without_timestamp(report: dict) -> dict:

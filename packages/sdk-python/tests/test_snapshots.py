@@ -352,7 +352,7 @@ def test_the_cli_reports_exit_codes_a_script_can_branch_on(tmp_path, capsys):
 
 def test_the_report_names_every_rule_it_emits(tmp_path):
     """The registry is a contract: a code in a report must be documented."""
-    from qril_connect import rules
+    from qril_connect.validators import rules
 
     source = _csv(
         tmp_path / "positions.csv",

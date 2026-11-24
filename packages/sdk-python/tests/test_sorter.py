@@ -14,9 +14,9 @@ import pathlib
 
 import pytest
 
-from qril_connect.export import BARS_DIR, ExportRequest, export_rows
+from qril_connect.exporters.export import BARS_DIR, ExportRequest, export_rows
+from qril_connect.exporters.sorter import SPOOL_PREFIX, SortedBarSpool, clean_stale_spools
 from qril_connect.io_parquet import sha256_file
-from qril_connect.sorter import SPOOL_PREFIX, SortedBarSpool, clean_stale_spools
 
 TZ = "America/New_York"
 
@@ -214,7 +214,7 @@ def test_a_source_that_fits_writes_no_run_file(tmp_path: pathlib.Path) -> None:
     source = _multi_contract_source(tmp_path)
     spool = SortedBarSpool(tmp_path / "runs", max_rows=10_000_000)
     rows = list(_read_rows(source))
-    from qril_connect.export import iter_bars
+    from qril_connect.exporters.export import iter_bars
 
     request = ExportRequest(source=source, out=tmp_path / "x", tz=TZ)
     for bar in iter_bars(rows, request):

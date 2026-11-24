@@ -12,9 +12,9 @@ import pathlib
 import re
 
 from qril_connect.demo import build_demo
-from qril_connect.quality import validate_dataset
-from qril_connect.report import render_html
-from qril_connect.rules import RULES, codes
+from qril_connect.validators.quality import validate_dataset
+from qril_connect.validators.report import render_html
+from qril_connect.validators.rules import RULES, codes
 
 CLEAN = "clean"
 DEFECTIVE = "with_calendar"

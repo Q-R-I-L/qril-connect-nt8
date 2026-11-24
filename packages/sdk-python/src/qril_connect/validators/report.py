@@ -18,7 +18,7 @@ from __future__ import annotations
 import html
 from typing import Any
 
-from .model import FAIL, PASS, UNKNOWN
+from ..model import FAIL, PASS, UNKNOWN
 from .rules import RULES
 
 STATUS_COLOUR = {PASS: "#16a34a", FAIL: "#dc2626", UNKNOWN: "#d97706"}

@@ -41,10 +41,10 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import IO, Any
 
-from .export import COMPLETE, IN_PROGRESS, PARTIAL, ExportRequest, export_rows
+from .exporters.export import COMPLETE, IN_PROGRESS, PARTIAL, ExportRequest, export_rows
+from .exporters.tick import export_ticks
 from .model import Calendar, QcError, UsageError
 from .source import header_of, iter_csv
-from .tick import export_ticks
 
 QUEUED = "QUEUED"
 RUNNING = "RUNNING"

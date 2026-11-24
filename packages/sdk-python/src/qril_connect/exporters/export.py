@@ -36,9 +36,9 @@ from dataclasses import dataclass, field
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from .io_parquet import sha256_file, write_bars_csv, write_bars_parquet
-from .manifest import build_manifest, write_manifest
-from .model import (
+from ..io_parquet import sha256_file, write_bars_csv, write_bars_parquet
+from ..manifest import build_manifest, write_manifest
+from ..model import (
     TOOL_VERSION,
     US_PER_SECOND,
     Bar,
@@ -48,7 +48,7 @@ from .model import (
     day_in_tz,
     utc_us,
 )
-from .quality import fold_partition, validate_dataset
+from ..validators.quality import fold_partition, validate_dataset
 from .sorter import DEFAULT_SPOOL_ROWS, SortedBarSpool, clean_stale_spools, spool_directory
 
 COMPLETE = "COMPLETE"
