@@ -204,8 +204,10 @@ order itself forbids any schedule promise before UI-00.
       WPF dictionaries and `--check` fails on drift. `QRIL.Connect.DesignSystem` builds with 0 errors
       (XAML markup-compile included), 34 tests enforce both palettes above 4.5:1/3:1, complete `en`/`de`
       parity and no raw hex in a view. Visual acceptance against Design 01–03 needs the Windows host.
-- [ ] **UI-02 — Native shell**: WPF app, navigation, health binding, load/offline/error states,
-      installer and uninstaller. Windows run and DPI matrix are needed for `[x]`.
+- [~] **UI-02 — Native shell**: WPF app with all eleven areas, connection bar, status bar and one
+      state mechanism for Loading/Offline/Permission Denied/Error/Unknown; six views read the
+      agent, five name the missing endpoint. Builds with 0 warnings/0 errors on this host. Open:
+      Windows run, DPI matrix, screen reader, installer/uninstaller and signing.
 - [ ] **UI-03 — Historical & Integrity**, [ ] **UI-04 — Trade sync read-only**
 - [ ] **UI-05 — Risk-gated orders**: blocked until the P0/P1 gates are closed and the order
       gateway branch (`wp/wp-19-order-gateway-rest`) is merged with approval — order execution

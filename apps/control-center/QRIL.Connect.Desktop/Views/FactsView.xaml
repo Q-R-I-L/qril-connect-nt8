@@ -1,0 +1,39 @@
+<UserControl x:Class="QRIL.Connect.Desktop.Views.FactsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!--
+    Label/value rows, each with the source it came from. Used for System Health and Settings, because
+    both answer the same question: what is true in this window right now, and where was it read?
+  -->
+  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <StackPanel>
+      <TextBlock x:Name="Heading" Style="{StaticResource Text.H1}" />
+      <Border Style="{StaticResource Divider}" />
+
+      <Border Style="{StaticResource Card}">
+        <StackPanel>
+          <ItemsControl x:Name="FactList">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Grid Margin="0,3,0,3">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="220" />
+                    <ColumnDefinition Width="*" />
+                  </Grid.ColumnDefinitions>
+                  <TextBlock Grid.Column="0" Text="{Binding Label}" Style="{StaticResource Text.Label}"
+                             VerticalAlignment="Top" />
+                  <StackPanel Grid.Column="1">
+                    <TextBlock Text="{Binding Value}" Style="{StaticResource Text.Mono}" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding Note}" Style="{StaticResource Text.Muted}" />
+                  </StackPanel>
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Border>
+
+      <TextBlock x:Name="Footer" Style="{StaticResource Text.Muted}" Margin="0,12,0,0" />
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

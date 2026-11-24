@@ -5,6 +5,23 @@
   <sys:String x:Key="App.Subtitle" xml:space="preserve">NinjaTrader 8 Edition</sys:String>
   <sys:String x:Key="App.Title" xml:space="preserve">QRIL Connect</sys:String>
   <sys:String x:Key="App.Version" xml:space="preserve">Version</sys:String>
+  <sys:String x:Key="Column.Cells" xml:space="preserve">Zellen</sys:String>
+  <sys:String x:Key="Column.Dataset" xml:space="preserve">Datensatz</sys:String>
+  <sys:String x:Key="Column.Error" xml:space="preserve">Fehler</sys:String>
+  <sys:String x:Key="Column.Failing" xml:space="preserve">Fehlgeschlagen</sys:String>
+  <sys:String x:Key="Column.Findings" xml:space="preserve">Befunde</sys:String>
+  <sys:String x:Key="Column.Id" xml:space="preserve">Datensatz-ID</sys:String>
+  <sys:String x:Key="Column.Job" xml:space="preserve">Auftrag</sys:String>
+  <sys:String x:Key="Column.Kind" xml:space="preserve">Art</sys:String>
+  <sys:String x:Key="Column.Partitions" xml:space="preserve">Partitionen</sys:String>
+  <sys:String x:Key="Column.Path" xml:space="preserve">Pfad</sys:String>
+  <sys:String x:Key="Column.Quality" xml:space="preserve">Qualität</sys:String>
+  <sys:String x:Key="Column.Rows" xml:space="preserve">Zeilen</sys:String>
+  <sys:String x:Key="Column.Source" xml:space="preserve">Quelle</sys:String>
+  <sys:String x:Key="Column.State" xml:space="preserve">Zustand</sys:String>
+  <sys:String x:Key="Column.Status" xml:space="preserve">Exportstatus</sys:String>
+  <sys:String x:Key="Column.Summary" xml:space="preserve">Was er antwortet</sys:String>
+  <sys:String x:Key="Column.Verdict" xml:space="preserve">Urteil</sys:String>
   <sys:String x:Key="Common.Cancel" xml:space="preserve">Abbrechen</sys:String>
   <sys:String x:Key="Common.Close" xml:space="preserve">Schließen</sys:String>
   <sys:String x:Key="Common.Contract" xml:space="preserve">Kontrakt</sys:String>

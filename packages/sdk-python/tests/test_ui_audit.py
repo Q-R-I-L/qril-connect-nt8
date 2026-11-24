@@ -162,3 +162,58 @@ def test_the_order_page_still_refuses_to_route_orders():
     page = ui.orders_page("0.1.0.dev0")
     assert "Order routing is not in this release" in page
     assert "disabled button" in page
+
+
+# ── the shell that implements the inventory ─────────────────────────────────
+
+SHELL = REPO / "apps" / "control-center" / "QRIL.Connect.Desktop" / "MainWindow.xaml.cs"
+PAGES = REPO / "apps" / "control-center" / "QRIL.Connect.Desktop" / "Pages.cs"
+CLIENT = REPO / "apps" / "control-center" / "QRIL.Connect.Desktop" / "Services" / "AgentClient.cs"
+
+
+def _nav_areas() -> list[str]:
+    text = PAGES.read_text(encoding="utf-8")
+    block = text.split("enum NavArea", 1)[1].split("}", 1)[0]
+    return [line.strip().rstrip(",") for line in block.splitlines() if line.strip() and not line.strip().startswith("{")]
+
+
+def test_every_nav_area_has_a_rail_entry_and_a_page():
+    """A rail entry without a page is a click that does nothing; a page without an entry is dead code."""
+    text = SHELL.read_text(encoding="utf-8")
+    areas = _nav_areas()
+    assert len(areas) == 11, areas
+    for area in areas:
+        assert f"(NavArea.{area}, " in text, f"{area} has no rail entry"
+        assert f"NavArea.{area} =>" in text, f"{area} has no page"
+
+
+def _strings() -> dict:
+    payload = json.loads((REPO / "design" / "i18n" / "strings.json").read_text(encoding="utf-8"))
+    payload.pop("meta", None)
+    return payload
+
+
+def test_every_rail_label_and_pill_comes_from_the_string_dictionary():
+    text = SHELL.read_text(encoding="utf-8")
+    strings = _strings()
+    keys = set(re.findall(r'\(NavArea\.\w+, "([A-Za-z.]+)",', text))
+    assert keys, "the rail names no label key at all"
+    missing = sorted(key for key in keys if key not in strings)
+    assert missing == [], missing
+
+
+def test_the_client_refuses_a_non_loopback_agent():
+    """The credential travels over the loopback API; a desktop client must not lift that rule."""
+    text = CLIENT.read_text(encoding="utf-8")
+    assert "IsLoopback" in text
+    assert "refusing a non-loopback address" in text
+    assert 'http://127.0.0.1:8765' in text, "the default address must itself be loopback"
+
+
+def test_the_client_never_prints_a_token():
+    """A token in a log is a token in a ticket. Only the file path may be shown."""
+    text = CLIENT.read_text(encoding="utf-8")
+    # The token may only be handed to the Authorization header. Any use in a message would put it
+    # into a screenshot or a support bundle.
+    for forbidden in ("Console.", "MessageBox.", "{token}", "+ token", "token +"):
+        assert forbidden not in text, forbidden

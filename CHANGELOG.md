@@ -6,7 +6,33 @@ entries under *Unreleased* are on `main` but not published.
 
 ## [Unreleased]
 
+### Added — UI-02: the native shell, and the nine states in one place
+
+- **`apps/control-center/QRIL.Connect.Desktop`** — the WPF shell: connection bar (what this window
+  is talking to), navigation rail with all eleven areas, work area, status bar (where the numbers
+  came from). `app.manifest` declares Per-Monitor-V2 DPI, because 150 % on a second monitor is
+  where a system-DPI-aware window goes blurry.
+- **Six views with a source, five with a reason.** Dashboard, Historical, Integrity and Developer
+  read the agent; Health and Settings show label/value rows each with its origin; the rest render a
+  `NoticeView` that names what is missing instead of an empty table. A disabled button is an
+  invitation to ask why; an empty grid reads as "no data". Neither is honest here.
+- **Every number comes from the request that drew it.** No percentage, no ETA, no latency, no
+  "Risk Limits Active": the mock-ups show all of them and the order forbids presenting them as
+  facts (§3, §5, §8). A dataset that was never validated keeps its own column value, and the tiles
+  show `—` rather than `0` when there is nothing to count.
+- **`AgentClient` computes nothing.** Loopback HTTP plus bearer token only: no dataset file, no
+  `qrconnect` subprocess, no add-on pipe. A non-loopback address is refused, the token goes into
+  the `Authorization` header and nowhere else — the UI shows the token *file*, never the token.
+- **`scripts/check-control-center.sh`** builds both projects and checks the generated dictionaries
+  in one command: this is the evidence path on a host without a desktop session. `build.ps1`
+  publishes on Windows and verifies the artefact exists rather than trusting the exit code.
+- Measured here: both projects build with **0 warnings, 0 errors** (XAML markup-compile included)
+  on Linux/.NET 8.0.426; three new tests keep the rail, the pages and the string keys in step.
+  Running the window, DPI, screen reader and installer remain Windows work and are listed as open
+  in `docs/ui/UI-02-NATIVE-SHELL.md` §5 — compiling is not starting.
+
 ### Added — UI-01: one token file, generated dictionaries, and a computed contrast floor
+
 
 - **`design/tokens/qril-connect.tokens.json`** + **`design/i18n/strings.json`** are the only place a
   colour, a size or a sentence is written. `design/tools/gen_theme.py` writes five WPF dictionaries

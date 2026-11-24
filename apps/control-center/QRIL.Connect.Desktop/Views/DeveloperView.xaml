@@ -1,0 +1,26 @@
+<UserControl x:Class="QRIL.Connect.Desktop.Views.DeveloperView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+      <RowDefinition Height="Auto" />
+    </Grid.RowDefinitions>
+
+    <TextBlock Grid.Row="0" Text="{StaticResource Developer.Title}" Style="{StaticResource Text.H1}" />
+    <Border Grid.Row="1" Style="{StaticResource Divider}" />
+
+    <DataGrid Grid.Row="2" x:Name="PathGrid" Style="{StaticResource Grid.Base}" MinHeight="240">
+      <DataGrid.Columns>
+        <DataGridTextColumn Header="{StaticResource Column.Source}" Binding="{Binding Method}" Width="80" />
+        <DataGridTextColumn Header="{StaticResource Column.Path}" Binding="{Binding Path}" Width="2*" />
+        <DataGridTextColumn Header="{StaticResource Column.Summary}" Binding="{Binding Summary}" Width="3*" />
+      </DataGrid.Columns>
+    </DataGrid>
+
+    <TextBlock Grid.Row="3" Text="{StaticResource Developer.LoopbackOnly}"
+               Style="{StaticResource Text.Muted}" Margin="0,10,0,0" />
+  </Grid>
+</UserControl>
