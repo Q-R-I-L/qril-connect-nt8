@@ -20,15 +20,15 @@ Three things are deliberate and tested:
 
 from __future__ import annotations
 
-import contextlib
 import errno
 import pathlib
+import signal
 import sys
 import threading
 import webbrowser
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import TextIO
+from typing import Any, TextIO
 
 from . import __version__
 from . import config as config_module
@@ -165,40 +165,54 @@ def launch(
         root=chosen.dataset_root.name,
         pipe=chosen.pipe,
     )
-    print(
-        f"qril-connect {__version__}  agent on {address}  (read-only, loopback, bearer token required)",
-        file=stdout,
-        flush=True,
-    )
-    print(f"dataset root  {chosen.dataset_root}  [{chosen.dataset_source}]", file=stdout, flush=True)
-
-    url = server.pair_url
-    if url:
-        print(f"control centre {url}", file=stdout, flush=True)
-        print("               single use, valid for 120 s; the page then uses a cookie", file=stdout, flush=True)
-        if open_browser:
-            opened = False
-            try:
-                opened = bool(opener(url))
-            except Exception:  # a broken browser is not a broken agent
-                opened = False
-            if not opened:
-                print(
-                    "note: no browser could be opened here — open the URL above within 120 s",
-                    file=stdout,
-                    flush=True,
-                )
-    print_auth(server, chosen.token_file, out=stdout)
-
+    # Ctrl-C and a closing console both end this process without an exception the code could
+    # catch: SIGINT raises KeyboardInterrupt, SIGTERM does not raise anything at all. Both become
+    # one `stop` event, installed BEFORE the first line is printed — a signal that arrives between
+    # printing the URL and starting to wait used to kill the process with the default action, which
+    # is exactly the window a user closing the window hits.
+    stopper = stop if stop is not None else threading.Event()
+    restore: list[tuple[signal.Signals, Any]] = []
+    if stop is None and threading.current_thread() is threading.main_thread():
+        for signal_number in (signal.Signals.SIGINT, signal.Signals.SIGTERM):
+            previous = signal.getsignal(signal_number)
+            signal.signal(signal_number, lambda *_: stopper.set())
+            restore.append((signal_number, previous))
     try:
-        if stop is None:
-            with contextlib.suppress(KeyboardInterrupt):
-                thread.join()
-        else:
-            while not stop.wait(0.1):
-                if not thread.is_alive():  # the server died on its own; do not wait for it
-                    break
+        print(
+            f"qril-connect {__version__}  agent on {address}  (read-only, loopback, bearer token required)",
+            file=stdout,
+            flush=True,
+        )
+        print(f"dataset root  {chosen.dataset_root}  [{chosen.dataset_source}]", file=stdout, flush=True)
+
+        url = server.pair_url
+        if url:
+            print(f"control centre {url}", file=stdout, flush=True)
+            print(
+                "               single use, valid for 120 s; the page then uses a cookie",
+                file=stdout,
+                flush=True,
+            )
+            if open_browser:
+                opened = False
+                try:
+                    opened = bool(opener(url))
+                except Exception:  # a broken browser is not a broken agent
+                    opened = False
+                if not opened:
+                    print(
+                        "note: no browser could be opened here — open the URL above within 120 s",
+                        file=stdout,
+                        flush=True,
+                    )
+        print_auth(server, chosen.token_file, out=stdout)
+
+        while not stopper.wait(0.1):
+            if not thread.is_alive():  # the server died on its own; do not wait for it
+                break
     finally:
+        for signal_number, previous in restore:
+            signal.signal(signal_number, previous)
         server.shutdown()
         server.server_close()
         thread.join(timeout=5)

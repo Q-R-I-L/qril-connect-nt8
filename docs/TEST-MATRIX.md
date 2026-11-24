@@ -18,7 +18,7 @@ Rules for reading it:
 
 | Level | Evidence | State |
 |---|---|---|
-| Unit tests | 575 tests across `tests/test_*.py`; `pytest -q` in CI on Linux, macOS and Windows, Python 3.10 and 3.13 | done |
+| Unit tests | 576 tests across `tests/test_*.py`; `pytest -q` in CI on Linux, macOS and Windows, Python 3.10 and 3.13 | done |
 | Contract tests | `tests/test_contracts.py` (13 schemas, negative mutations), `tests/test_contracts_generated.py`, `qrconnect types --check`, `node packages/sdk-typescript/scripts/check.mjs`, `check-client.mjs` | done |
 | Export parity | `tests/test_verify.py` (independent reference in, findings out), `tests/test_integrity.py::test_two_exports_are_byte_identical`; against real NT8 output: **open** — needs the NT8 reference window (release gate 2) | partial |
 | Data integrity | `tests/test_integrity.py`, `tests/test_demo.py` (exactly three deliberate defects), `tests/test_tick.py`, `tests/test_snapshots.py`, `tests/test_rollover.py` | done |
