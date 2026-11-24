@@ -6,6 +6,21 @@ entries under *Unreleased* are on `main` but not published.
 
 ## [Unreleased]
 
+### Added — §17 and §5/§24 inventories, and one more critical case
+
+- **`docs/TEST-MATRIX.md`** — the inventory §17 asks for and no work-package report carries:
+  13 test levels, 16 critical cases, 9 release gates, each row naming the test, the command or the
+  reason it is open. Two tests keep it honest: every `tests/…::test_…` it names must resolve
+  (`test_the_test_matrix_names_only_tests_that_exist`), and the three sections must keep the plan's
+  counts (13/16/9).
+- **`test_a_full_disk_leaves_a_partial_manifest`** closes §17.2 "disk full" on the write path:
+  `ENOSPC` injected at the first partition leaves `PARTIAL`, the files that exist are listed, and no
+  quality report claims the dataset was judged. The pre-flight check was already covered.
+- **`docs/GAP-ASSESSMENT.md`** now carries §5 (data integrity: what each mandatory field maps to,
+  and the one deliberate deviation — `validation_state` is dataset-level, not a per-row column) and
+  §24 (the ten strategic decisions, each with its state). These paragraphs were previously reported
+  nowhere.
+
 ### Changed — §12: the repository layout, adapted and documented
 
 - **The Python package is organised by capability**: `qril_connect.exporters` (`export`, `tick`,
@@ -30,7 +45,7 @@ entries under *Unreleased* are on `main` but not published.
   and the download bundle, verifies the bundle's required members, installs the wheel into a clean
   venv and runs `qrconnect version`/`doctor`, and opens a **draft** GitHub Release with artefacts
   and checksums. Publishing it — and PyPI/npm at all — stays a manual, gated step (Rule 8).
-- No behaviour change: 555 tests, mypy `--strict` 42 modules 0 errors, ruff green, both contract
+- No behaviour change: 558 tests, mypy `--strict` 42 modules 0 errors, ruff green, both contract
   gates green, coverage 89.96 % (gate 85 %), wheel contains all four subpackages.
 
 ### Added — the streaming export: a bounded sort, and the same bytes

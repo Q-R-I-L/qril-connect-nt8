@@ -100,6 +100,34 @@ The CI finding from the first version of this assessment — `ruff>=0.6` unpinne
 set is written down in `[tool.ruff.lint] select`, and 44 items were cleaned with no behaviour change.
 A lint verdict can no longer drift underneath the project.
 
+
+## §5 and §24 conformance (the paragraphs no work package reports on)
+
+§23 is delivered as this document; §12 and §17 have their own inventories (`ARCHITECTURE.md`,
+`docs/TEST-MATRIX.md`). §5 (data integrity) and §24 (strategic limits) are recorded here, because
+they fall out of a WP-by-WP report.
+
+| §5 requirement | Where it lives | State |
+|---|---|---|
+| 5.1 canonical data contracts | 13 versioned JSON Schemas in `packages/data-contracts/schema`, `SCHEMA.md`, generated Python and TypeScript bindings with a drift gate | done |
+| 5.2 mandatory fields | every field of the list is in `bar.schema.json` — `source`, `instrument`, `contract`, `bar_utc_us` (event timestamp, integer µs = the stated precision), `timestamp_semantics`, OHLC, `volume`, `timeframe`, `session` (nullable = "where available"), `dataset_id`/`export_job_id`, `schema_version`. The original timezone and the partition zone are recorded in the manifest, per dataset, because a per-row copy would be the same string a million times. `validation_state` exists in the schema but is **not** written per row: the verdict is the dataset-level quality report, and a per-row copy would drift from it | done, with one deliberate deviation |
+| 5.3 export integrity | manifest before the first data file, SHA-256 per partition, `PARTIAL` on any interruption, deterministic bytes proved by test, checkpoint/resume by checksum | done |
+| 5.4 reference reconciliation | `qrconnect verify` compares against an independent export and names every deviation (time shift, missing, extra, price); the *second* ingest path is the add-on half of WP-04 and has not pulled live data yet | partial — gate 2 open |
+| 5.5 futures special cases | delivery-month parsing, forward-only rolls that are never back-adjusted, rollover seams with repeat-day and drift reporting, session-keyed coverage instead of day-keyed | done |
+
+| §24 strategic decision | State |
+|---|---|
+| 1 free and open source, permanently | Apache-2.0, `LICENSE`/`NOTICE`/`PROVENANCE.md`, no telemetry, no network call by default |
+| 2 works without QRIL | every command works offline; the QRIL integration is optional and off by default |
+| 3 chart terminal and SI-LE are optional integrations | nothing in the data core references either |
+| 4 no full live tick stream as a core feature | `ROADMAP.md` "Not planned"; what exists is a snapshot with a verdict (`qrconnect quotes`) |
+| 5 data quality before features | `UNKNOWN` is a first-class verdict, rules are a registry with a guard, every finding carries evidence |
+| 6 order execution separately security-reviewed | the guard is on `wp/wp-19-order-gateway-rest`, fail-closed, `DryRun` on by default, no endpoint in any build; the SIM matrix is the open gate |
+| 7 professional public presentation | claim-driven site generator (`qrconnect site`, build fails on an unevidenced claim); screenshots/video/demo open |
+| 8 repository maintained technically, visually, organisationally | mandatory files, templates, CI (lint, types, tests, coverage, determinism, contracts, dotnet, SBOM, dependency audit, secrets, hygiene), release workflow |
+| 9 no aggressive marketing | `README.md` states "pre-release, not announced, not supported"; `TRADEMARKS.md` draws the name boundary |
+| 10 success measured by real utility and adoption | not measurable before a release — deliberately not tracked in the product |
+
 ## 4. Architecture: what is decided, what is open
 
 Decided and recorded (`ARCHITECTURE.md`): add-on does not export, agent is the Python package (one

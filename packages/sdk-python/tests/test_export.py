@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import hashlib
 import json
 import pathlib
@@ -105,6 +106,29 @@ def test_aborted_export_is_partial_and_says_so(tmp_path, source_csv):
     assert manifest["counts"]["exported_rows"] < len(rows)
     assert "interrupted_by" in manifest
     assert len(manifest["files"]) == 1
+    assert not (out / "quality_report.json").exists()
+
+
+def test_a_full_disk_leaves_a_partial_manifest(tmp_path, source_csv):
+    """§17.2 "disk full": the write path must not end up looking complete.
+
+    A real full file system is not reproducible in a test, so the failure is injected where a
+    full disk hits: the write itself. What is asserted is the contract — any exception on the
+    write path leaves `PARTIAL`, the files that exist are listed, and no quality report claims
+    the dataset is judged.
+    """
+    source, rows = source_csv
+    out = tmp_path / "ds"
+
+    def disk_full() -> None:
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    with pytest.raises(OSError):
+        export_rows(rows, ExportRequest(source=source, out=out, tz=TZ), before_partition=disk_full)
+
+    manifest = json.loads((out / MANIFEST_NAME).read_text())
+    assert manifest["export_status"] == PARTIAL
+    assert "No space left on device" in manifest["interrupted_by"]
     assert not (out / "quality_report.json").exists()
 
 
