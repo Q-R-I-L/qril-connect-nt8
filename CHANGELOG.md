@@ -15,6 +15,9 @@ entries under *Unreleased* are on `main` but not published.
   returns. A port that is already in use is **reported** (exit 1) instead of reused — another
   process's pairing code expired with that process, so a URL borrowed from it would be a dead page
   that looks alive. A host without a browser is a note, not a failure: the URL stays in the output.
+  `SIGINT` and `SIGTERM` become one stop event, so closing a window closes the socket and writes
+  `agent.stopped` — a log whose last line is "started" looks like a crash, and before this it was
+  one.
 - **`apps/local-agent/main.py` + `qril-connect-agent.spec`** — the PyInstaller recipe for one
   executable carrying Python, pyarrow and the package data (calendar templates, `openapi.json`).
   Started with no arguments — what double-clicking does — it runs `agent`; an agent flag as first
@@ -34,7 +37,7 @@ entries under *Unreleased* are on `main` but not published.
   `/ui` 200 with the cookie, port free again after the agent exits. Windows `.exe`, code signing
   and the shortcut are produced by the new CI `executable` job (ubuntu + windows) and have **not**
   run on a licensed host; `KNOWN_LIMITATIONS.md` says exactly that.
-- Evidence: 575 tests (17 new: `tests/test_agent.py`, `tests/test_launcher.py`), mypy `--strict`
+- Evidence: 576 tests (18 new: `tests/test_agent.py`, `tests/test_launcher.py`), mypy `--strict`
   43 modules 0 errors, ruff green, coverage 90.22 % (gate 85 %), both contract gates green, wheel
   contains `qril_connect/agent.py` and both calendar templates.
 

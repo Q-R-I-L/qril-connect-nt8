@@ -11,7 +11,9 @@ from __future__ import annotations
 import http.client
 import io
 import json
+import os
 import pathlib
+import signal
 import socket
 import threading
 import time
@@ -252,3 +254,65 @@ def test_the_cli_agent_command_runs_the_same_launch(monkeypatch, tmp_path):
 
     assert code == 0
     assert seen == {"root": tmp_path / "datasets", "port": 9999, "open": False}
+
+
+@pytest.mark.skipif(not hasattr(signal, "SIGTERM"), reason="POSIX signal")
+def test_sigterm_stops_the_agent_cleanly_and_says_so_in_the_log(tmp_path):
+    """Closing a window sends a signal, not a KeyboardInterrupt: the log must still end cleanly."""
+    import subprocess
+    import sys
+
+    state = tmp_path / "state"
+    state.mkdir()
+    environment = dict(os.environ)
+    environment.update(
+        QRCONNECT_STATE=str(state),
+        XDG_STATE_HOME=str(state),
+        PYTHONPATH=str(pathlib.Path(__file__).resolve().parents[1] / "src"),
+        PYTHONUNBUFFERED="1",
+    )
+    environment.pop("QRCONNECT_CONFIG", None)
+    process = subprocess.Popen(  # the interpreter that runs the tests
+        [
+            sys.executable,
+            "-m",
+            "qril_connect",
+            "agent",
+            "--root",
+            str(tmp_path / "datasets"),
+            "--port",
+            "0",
+            "--no-browser",
+        ],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        env=environment,
+    )
+    try:
+        assert process.stdout is not None
+        # a reader thread, not readline(): on a loaded machine the first line can take seconds, and
+        # a blocking read has no deadline — the test would hang instead of failing
+        lines: list[str] = []
+        reader = threading.Thread(target=lambda: lines.extend(process.stdout or []), daemon=True)
+        reader.start()
+        deadline = time.monotonic() + 60
+        while time.monotonic() < deadline:
+            if any(line.startswith("control centre ") for line in lines):
+                break
+            time.sleep(0.05)
+        seen = "".join(lines)
+        assert "control centre http://127.0.0.1:" in seen, seen
+        process.terminate()
+        assert process.wait(timeout=30) == agent.EXIT_OK
+        reader.join(timeout=10)
+        rest = "".join(lines)
+    finally:
+        if process.poll() is None:  # pragma: no cover - only on a hung process
+            process.kill()
+
+    log_file = state / "logs" / "agent.log"  # JSONL behind a .log name: `LOG_NAME` in logs.py
+    events = [json.loads(line) for line in log_file.read_text(encoding="utf-8").splitlines() if line.strip()]
+    names = [event.get("event") for event in events]
+    assert "agent.started" in names, names
+    assert "agent.stopped" in names, f"the log ends without a shutdown: {names} / {rest}"
