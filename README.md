@@ -1,12 +1,63 @@
 # QRIL Connect for NinjaTrader 8
 
-Open-source bridge between NinjaTrader 8 and external research tooling.
+**Export NT8 history without losing a week to a broken dataset.**
 
-**Status: pre-release (`0.1.0.dev0`). Not announced, not supported, not ready for users.**
-The Python data core works and is tested; the NinjaTrader add-on is not part of this release.
+NinjaTrader hands you a CSV and no verdict. QRIL Connect hands you a partitioned Parquet/CSV
+dataset, a SHA-256 manifest and a report that names every day you cannot trust — and says
+`UNKNOWN` instead of `PASS` when it cannot know. Free, open source, and it runs next to NT8 without
+touching your live feed or your orders.
 
-`docs/QUICKSTART.md` takes an empty machine to a validated dataset in ten minutes (install, demo,
-export, queue, local control centre), and every command in it was run from the built wheel.
+```console
+$ qrconnect export --csv "MNQ 12-26.csv" --out data/MNQ --tz America/New_York
+$ qrconnect validate data/MNQ --calendar packages/data-contracts/calendars/cme-equity-index-rth-2026.json
+status    PASS
+cells     240 total, 240 pass, 0 fail, 0 unknown
+
+$ qrconnect validate data/MNQ          # no calendar: completeness is not knowable
+status    UNKNOWN                      # exit code 3 — not PASS, and the reason is on the page
+```
+
+**Status: pre-release (`0.1.0.dev0`).** The data core, the CLI, the local API and the Windows
+control centre are built and tested; the NinjaTrader add-on is built and its live run is open.
+Nothing here is announced or supported yet.
+
+| Where to start | |
+|---|---|
+| **I want to try it** | [`docs/QUICKSTART.md`](docs/QUICKSTART.md) — install, demo, export, queue, control centre; every command was run from the built wheel |
+| **I want to see the claims** | the product site is generated from `website/claims.json`: a claim without a test or a command that proves it does not build |
+| **I want to know what is missing** | [`KNOWN_LIMITATIONS.md`](KNOWN_LIMITATIONS.md) — written before the questions, not after |
+| **I want to build on it** | `POST /v1/jobs` (export queue), `GET /v1/datasets/{name}/ticks` (paged ticks), `/v1/events` (SSE), OpenAPI 3.1, Python + TypeScript clients |
+
+### Who this is for
+
+- **Quant researchers** who need NT8 futures history as partitioned Parquet with a checksum, not a
+  single 4 GB CSV.
+- **Prop desks and small funds** that have to answer "is this dataset complete?" with evidence
+  rather than a feeling — usually right before a backtest result is believed.
+- **Tooling authors** who want a documented local API over NT8 data instead of scraping files.
+
+### Who this is not for
+
+- **Live charting.** There is no market-data stream in this product, and the quote monitor says
+  `STALE` rather than pretending otherwise.
+- **Order routing as a feature.** Orders exist only behind a policy file that is fail-closed, dry run
+  by default and SIM-only unless the policy says otherwise; the add-on's submit path is not released.
+- **Anyone who wants `.ncd` support.** The format is not specified and the rights are unclear, so it
+  is deliberately out of scope. `KNOWN_LIMITATIONS.md` says why.
+
+### What makes it different
+
+Four decisions, each with a test:
+
+1. **Determinism is a test, not a promise.** Two exports of the same source are byte-identical
+   (`test_integrity.py::test_two_exports_are_byte_identical`), which is what makes a manifest
+   checksum mean anything.
+2. **`UNKNOWN` is a result.** Without a session calendar, completeness is not knowable — the verdict
+   is `UNKNOWN` and the exit code says so. Guessing `PASS` is how a bad dataset reaches a backtest.
+3. **No invented value.** A missing commission stays `null`, a missing bid stays absent, a missing
+   day is listed with its evidence. No plausible default anywhere.
+4. **The demo is a test.** The sample dataset carries three deliberate defects, and a test asserts
+   the validator finds exactly those three.
 
 ## The problem this solves
 
