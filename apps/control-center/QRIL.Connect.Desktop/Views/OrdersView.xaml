@@ -1,0 +1,133 @@
+<UserControl x:Class="QRIL.Connect.Desktop.Views.OrdersView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!--
+    Design 03's order half, with the safety gate in front of it.
+
+    What the page may do is decided by the policy file, not by this window: the ticket can always be
+    checked (a preview sends nothing), and the "Send" button exists only when the agent reports the
+    order path as ARMED. A disabled button invites a workaround; an absent button is a fact.
+
+    The mock-up shows "Risk Limits Active" as a green badge. That badge is not evidence, and this
+    page does not draw it: it prints the policy path, the verdict and every rule number the agent
+    reported, so the reader can see which limits exist rather than that some are claimed.
+  -->
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+      <RowDefinition Height="Auto" />
+    </Grid.RowDefinitions>
+
+    <TextBlock Grid.Row="0" Text="{StaticResource Orders.Title}" Style="{StaticResource Text.H1}" />
+    <Border Grid.Row="1" Style="{StaticResource Divider}" />
+
+    <!-- the policy: verdict first, then the numbers it was derived from -->
+    <Border Grid.Row="2" Style="{StaticResource Card}" Margin="0,12,0,0">
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <StackPanel Grid.Column="0" Margin="0,0,16,0">
+          <TextBlock Text="{StaticResource Orders.Verdict}" Style="{StaticResource Text.Label}" />
+          <Border x:Name="VerdictPill" Style="{StaticResource Pill.Unknown}" Margin="0,6,0,0">
+            <TextBlock x:Name="VerdictText" Style="{StaticResource Pill.Text}"
+                       Foreground="{StaticResource Brush.fg.secondary}" />
+          </Border>
+        </StackPanel>
+        <StackPanel Grid.Column="1">
+          <TextBlock x:Name="PolicyPath" Style="{StaticResource Text.Mono}" TextWrapping="Wrap" />
+          <TextBlock x:Name="PolicyFacts" Style="{StaticResource Text.Muted}" TextWrapping="Wrap" Margin="0,6,0,0" />
+          <TextBlock x:Name="PolicyProblems" Style="{StaticResource Text.Muted}" TextWrapping="Wrap"
+                     Foreground="{StaticResource Brush.bad.fg}" Visibility="Collapsed" Margin="0,6,0,0" />
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <!-- the ticket -->
+    <Border Grid.Row="3" Style="{StaticResource Card}" Margin="0,12,0,0" VerticalAlignment="Top">
+      <StackPanel>
+        <TextBlock x:Name="TicketTitle" Text="{StaticResource Orders.Title}" Style="{StaticResource Text.H3}" Margin="0,0,0,10" />
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
+          <StackPanel Grid.Column="0" Margin="0,0,10,10">
+            <TextBlock Text="{StaticResource Orders.Account}" Style="{StaticResource Text.Label}" />
+            <TextBox x:Name="AccountBox" Style="{StaticResource Input.Text}" Margin="0,4,0,0" />
+          </StackPanel>
+          <StackPanel Grid.Column="1" Margin="0,0,10,10">
+            <TextBlock Text="{StaticResource Orders.Instrument}" Style="{StaticResource Text.Label}" />
+            <TextBox x:Name="InstrumentBox" Style="{StaticResource Input.Text}" Margin="0,4,0,0" />
+          </StackPanel>
+          <StackPanel Grid.Column="2" Margin="0,0,0,10">
+            <TextBlock Text="{StaticResource Orders.Quantity}" Style="{StaticResource Text.Label}" />
+            <TextBox x:Name="QuantityBox" Style="{StaticResource Input.Text}" Text="1" Margin="0,4,0,0" />
+          </StackPanel>
+        </Grid>
+
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
+          <StackPanel Grid.Column="0" Margin="0,0,16,0">
+            <TextBlock Text="{StaticResource Orders.Side}" Style="{StaticResource Text.Label}" />
+            <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+              <Button x:Name="BuyButton" Style="{StaticResource Button.Primary}"
+                      Content="{StaticResource Orders.Buy}" Click="OnBuyClicked" Margin="0,0,8,0" />
+              <Button x:Name="SellButton" Style="{StaticResource Button.Secondary}"
+                      Content="{StaticResource Orders.Sell}" Click="OnSellClicked" />
+            </StackPanel>
+          </StackPanel>
+          <StackPanel Grid.Column="1" Margin="0,0,16,0">
+            <TextBlock Text="{StaticResource Orders.Type}" Style="{StaticResource Text.Label}" />
+            <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+              <Button x:Name="MarketButton" Style="{StaticResource Button.Primary}"
+                      Content="{StaticResource Orders.Market}" Click="OnMarketClicked" Margin="0,0,8,0" />
+              <Button x:Name="LimitButton" Style="{StaticResource Button.Secondary}"
+                      Content="{StaticResource Orders.Limit}" Click="OnLimitClicked" />
+            </StackPanel>
+          </StackPanel>
+          <StackPanel Grid.Column="2">
+            <TextBlock Text="{StaticResource Orders.Price}" Style="{StaticResource Text.Label}" />
+            <TextBox x:Name="PriceBox" Style="{StaticResource Input.Text}" Margin="0,4,0,0" IsEnabled="False" />
+          </StackPanel>
+        </Grid>
+
+        <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+          <Button x:Name="PreviewButton" Style="{StaticResource Button.Secondary}"
+                  Content="{StaticResource Orders.Preview}" Click="OnPreviewClicked" Margin="0,0,8,0" />
+          <Button x:Name="SendButton" Style="{StaticResource Button.Danger}"
+                  Content="{StaticResource Orders.Send}" Click="OnSendClicked" Visibility="Collapsed" />
+        </StackPanel>
+
+        <TextBlock x:Name="TicketNote" Style="{StaticResource Text.Muted}" TextWrapping="Wrap"
+                   Margin="0,10,0,0" Visibility="Collapsed" />
+      </StackPanel>
+    </Border>
+
+    <!-- the decision -->
+    <Border Grid.Row="4" Style="{StaticResource Card}" Margin="0,12,0,0">
+      <StackPanel>
+        <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+          <TextBlock Text="{StaticResource Orders.Decision}" Style="{StaticResource Text.Label}"
+                     VerticalAlignment="Center" Margin="0,0,10,0" />
+          <Border x:Name="DecisionPill" Style="{StaticResource Pill.Unknown}">
+            <TextBlock x:Name="DecisionCode" Style="{StaticResource Pill.Text}"
+                       Foreground="{StaticResource Brush.fg.secondary}" />
+          </Border>
+        </StackPanel>
+        <TextBlock x:Name="DecisionReasons" Style="{StaticResource Text.Muted}" TextWrapping="Wrap" />
+        <TextBlock x:Name="DecisionResult" Style="{StaticResource Text.Muted}" TextWrapping="Wrap"
+                   Margin="0,6,0,0" Visibility="Collapsed" />
+      </StackPanel>
+    </Border>
+  </Grid>
+</UserControl>

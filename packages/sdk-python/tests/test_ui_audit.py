@@ -131,17 +131,20 @@ def test_the_write_map_names_only_paths_the_spec_declares():
         assert method.lower() in methods[bare], (method, bare, methods[bare])
 
 
-def test_the_api_has_exactly_one_write_path_and_it_is_the_queue(served):
-    """`POST` exists for the export queue and for nothing else.
+def test_the_api_has_exactly_two_write_paths_and_both_are_guarded(served):
+    """Two writes: the export queue, and an order that the policy has to allow first.
 
-    This replaces the earlier "the API is read-only" guard, and keeps its purpose: the moment a
-    second write path appears — an order endpoint above all — this file has to be edited on
-    purpose, by someone who read the comment.
+    This replaces the earlier "read-only" guard and then the "one write" guard, and keeps their
+    purpose: a third write path — accounts, flatten, datasets — has to be added here on purpose,
+    by someone who read this comment.
     """
     base, token = served
-    for path in ("/v1/orders", "/v1/accounts", "/v1/flatten", "/v1/datasets"):
+    for path in ("/v1/accounts", "/v1/flatten", "/v1/datasets"):
         status, _payload = _post(base, path, token, body={})
         assert status == 404, path
+    # The order path exists and refuses: no policy file, so it is fail-closed.
+    status, payload = _post(base, "/v1/orders", token, body={"mode": "submit"})
+    assert status == 400, payload
     # PUT/PATCH/DELETE are not implemented at all: 501 from the base handler, nothing written.
     for method in ("PUT", "PATCH", "DELETE"):
         request = urllib.request.Request(base + "/v1/jobs", method=method)

@@ -20,6 +20,7 @@ from typing import Any
 
 from . import __version__
 from . import config as config_module
+from . import policy as policy_module
 from . import resources as resources_module
 from .api import address_of, print_auth, serve_in_background
 from .calendars import render as render_calendar
@@ -1015,6 +1016,43 @@ def cmd_resources(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def cmd_guard(args: argparse.Namespace) -> int:
+    """The order policy: show what would happen, or write the file that decides it."""
+    path = pathlib.Path(args.policy) if args.policy else None
+    try:
+        current, problems, consulted = policy_module.read(path)
+    except policy_module.PolicyError as exc:
+        raise UsageError(str(exc)) from exc
+
+    if args.guard_command == "write":
+        merged = policy_module.from_arguments(
+            {} if args.fresh else current,
+            enabled=True if args.enable else (False if args.disable else None),
+            dry_run=True if args.dry_run else (False if args.no_dry_run else None),
+            sim_only=False if args.allow_live_accounts else None,
+            accounts=args.account or None,
+            max_quantity=args.max_quantity,
+            max_notional=args.max_notional,
+            max_orders_per_minute=args.max_orders_per_minute,
+        )
+        problems = policy_module.check(merged)
+        if problems:
+            for problem in problems:
+                print(f"refused: {problem}", file=sys.stderr)
+            return EXIT_USAGE
+        target = policy_module.write(path, merged)
+        print(f"policy written: {target}  (mode 0600 where the platform has one)")
+        print(f"  {policy_module.verdict(merged, problems)}")
+        return EXIT_OK
+
+    if args.json:
+        print(json.dumps({"path": consulted, "exists": pathlib.Path(consulted).exists(), "policy": current, "problems": problems}, indent=2, sort_keys=True))
+    else:
+        for line in policy_module.render(current, consulted, problems, exists=pathlib.Path(consulted).exists()):
+            print(line)
+    return EXIT_OK if not problems else EXIT_USAGE
+
+
 def cmd_config(args: argparse.Namespace) -> int:
     """Validate the configuration file and print the effective value of every declared key."""
     try:
@@ -1453,6 +1491,35 @@ def build_parser() -> argparse.ArgumentParser:
     p_cfg.add_argument("--config", default=None, help="path of the file (default: user state dir/config.json)")
     p_cfg.add_argument("--json", action="store_true", help="the resolved values with their source, as JSON")
     p_cfg.set_defaults(func=cmd_config)
+
+    p_guard = sub.add_parser(
+        "guard",
+        help="the order policy: what the guard would do, and the file that decides it",
+    )
+    guard_sub = p_guard.add_subparsers(dest="guard_command", required=True)
+
+    p_gs = guard_sub.add_parser("show", help="print the effective policy and its verdict (writes nothing)")
+    p_gs.add_argument("--policy", default=None, help="path of the policy file (default: user state dir/policy.json)")
+    p_gs.add_argument("--json", action="store_true", help="the policy as JSON, with the problems")
+    p_gs.set_defaults(func=cmd_guard)
+
+    p_gw = guard_sub.add_parser("write", help="write the policy file; changes only the values you name")
+    p_gw.add_argument("--policy", default=None, help="path of the policy file (default: user state dir/policy.json)")
+    p_gw.add_argument("--fresh", action="store_true", help="start from the fail-closed defaults instead of the current file")
+    p_gw.add_argument("--enable", action="store_true", help="arm the order path (still a dry run unless --no-dry-run)")
+    p_gw.add_argument("--disable", action="store_true", help="refuse every order")
+    p_gw.add_argument("--dry-run", action="store_true", help="judge and log orders, send nothing")
+    p_gw.add_argument("--no-dry-run", action="store_true", help="send orders that pass every rule")
+    p_gw.add_argument(
+        "--allow-live-accounts",
+        action="store_true",
+        help="sim_only = false — live accounts are no longer refused by the guard",
+    )
+    p_gw.add_argument("--account", action="append", metavar="ID", help="account id allowed to receive orders (repeatable)")
+    p_gw.add_argument("--max-quantity", type=float, default=None, help="largest quantity per order (default 5)")
+    p_gw.add_argument("--max-notional", type=float, default=None, help="quantity x price limit (default 5000)")
+    p_gw.add_argument("--max-orders-per-minute", type=int, default=None, help="accepted orders per minute (default 20)")
+    p_gw.set_defaults(func=cmd_guard)
 
     p_man = sub.add_parser("manifest", help="recompute every checksum recorded in a manifest")
     p_man.add_argument("dataset")

@@ -118,7 +118,7 @@
   <sys:String x:Key="Integrity.Unvalidated" xml:space="preserve">Never validated — run quality validation on the agent.</sys:String>
   <sys:String x:Key="Limits.NoLiveStream" xml:space="preserve">No live market data stream. Snapshots only.</sys:String>
   <sys:String x:Key="Limits.NoNcd" xml:space="preserve">No .ncd reader.</sys:String>
-  <sys:String x:Key="Limits.NoOrderRouting" xml:space="preserve">No order routing.</sys:String>
+  <sys:String x:Key="Limits.NoOrderRouting" xml:space="preserve">No order routing without a policy: the guard is fail-closed, dry run by default, and SIM-only unless the policy says otherwise.</sys:String>
   <sys:String x:Key="Limits.NoTelemetry" xml:space="preserve">No telemetry, no network call of its own.</sys:String>
   <sys:String x:Key="Limits.Title" xml:space="preserve">What this release does not do</sys:String>
   <sys:String x:Key="Nav.Dashboard" xml:space="preserve">Dashboard</sys:String>
@@ -132,9 +132,26 @@
   <sys:String x:Key="Nav.Quotes" xml:space="preserve">Quote Monitor</sys:String>
   <sys:String x:Key="Nav.Settings" xml:space="preserve">Settings</sys:String>
   <sys:String x:Key="Nav.TradeSync" xml:space="preserve">Trade &amp; Execution Sync</sys:String>
+  <sys:String x:Key="Orders.Account" xml:space="preserve">Account</sys:String>
   <sys:String x:Key="Orders.Blocked" xml:space="preserve">Order entry is blocked in this build</sys:String>
   <sys:String x:Key="Orders.BlockedReason" xml:space="preserve">The P0 gates (local risk limits, account allowlist, kill switch, client order id) are not released. The buttons are absent rather than greyed out, because a greyed button invites a workaround.</sys:String>
+  <sys:String x:Key="Orders.Buy" xml:space="preserve">Buy</sys:String>
+  <sys:String x:Key="Orders.Decision" xml:space="preserve">Decision</sys:String>
+  <sys:String x:Key="Orders.Instrument" xml:space="preserve">Instrument</sys:String>
+  <sys:String x:Key="Orders.Limit" xml:space="preserve">Limit</sys:String>
+  <sys:String x:Key="Orders.Market" xml:space="preserve">Market</sys:String>
+  <sys:String x:Key="Orders.NoPolicy" xml:space="preserve">No policy file. The guard is fail-closed: every order is refused until one exists.</sys:String>
+  <sys:String x:Key="Orders.Policy" xml:space="preserve">Order policy</sys:String>
+  <sys:String x:Key="Orders.Preview" xml:space="preserve">Check against the policy</sys:String>
+  <sys:String x:Key="Orders.Price" xml:space="preserve">Limit price</sys:String>
+  <sys:String x:Key="Orders.Quantity" xml:space="preserve">Quantity</sys:String>
+  <sys:String x:Key="Orders.Sell" xml:space="preserve">Sell</sys:String>
+  <sys:String x:Key="Orders.Send" xml:space="preserve">Send order</sys:String>
+  <sys:String x:Key="Orders.Side" xml:space="preserve">Side</sys:String>
   <sys:String x:Key="Orders.Title" xml:space="preserve">Order management</sys:String>
+  <sys:String x:Key="Orders.Type" xml:space="preserve">Type</sys:String>
+  <sys:String x:Key="Orders.UnknownSend" xml:space="preserve">The order may or may not have arrived. Check NinjaTrader before sending it again.</sys:String>
+  <sys:String x:Key="Orders.Verdict" xml:space="preserve">Verdict</sys:String>
   <sys:String x:Key="Qril.NotPaired" xml:space="preserve">Not paired</sys:String>
   <sys:String x:Key="Qril.Optional" xml:space="preserve">Optional and off by default. Nothing is sent from this window.</sys:String>
   <sys:String x:Key="Qril.Paired" xml:space="preserve">Paired</sys:String>

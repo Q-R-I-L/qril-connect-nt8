@@ -400,8 +400,8 @@
     "de": "Kein Live-Marktdatenstrom. Nur Momentaufnahmen."
   },
   "Limits.NoOrderRouting": {
-    "en": "No order routing.",
-    "de": "Kein Order-Routing."
+    "en": "No order routing without a policy: the guard is fail-closed, dry run by default, and SIM-only unless the policy says otherwise.",
+    "de": "Kein Order-Routing ohne Policy: die Wache ist fail-closed, standardmässig Dry-Run und nur SIM, solange die Policy nichts anderes sagt."
   },
   "Limits.NoNcd": {
     "en": "No .ncd reader.",
@@ -638,5 +638,73 @@
   "Dashboard.NoActivity": {
     "en": "No job yet. An export you start appears here with its state.",
     "de": "Noch kein Job. Ein gestarteter Export erscheint hier mit seinem Zustand."
+  },
+  "Orders.Policy": {
+    "en": "Order policy",
+    "de": "Order-Policy"
+  },
+  "Orders.Verdict": {
+    "en": "Verdict",
+    "de": "Urteil"
+  },
+  "Orders.Account": {
+    "en": "Account",
+    "de": "Konto"
+  },
+  "Orders.Instrument": {
+    "en": "Instrument",
+    "de": "Instrument"
+  },
+  "Orders.Side": {
+    "en": "Side",
+    "de": "Seite"
+  },
+  "Orders.Quantity": {
+    "en": "Quantity",
+    "de": "Menge"
+  },
+  "Orders.Type": {
+    "en": "Type",
+    "de": "Typ"
+  },
+  "Orders.Price": {
+    "en": "Limit price",
+    "de": "Limitpreis"
+  },
+  "Orders.Preview": {
+    "en": "Check against the policy",
+    "de": "Gegen die Policy prüfen"
+  },
+  "Orders.Send": {
+    "en": "Send order",
+    "de": "Order senden"
+  },
+  "Orders.Buy": {
+    "en": "Buy",
+    "de": "Kaufen"
+  },
+  "Orders.Sell": {
+    "en": "Sell",
+    "de": "Verkaufen"
+  },
+  "Orders.Market": {
+    "en": "Market",
+    "de": "Market"
+  },
+  "Orders.Limit": {
+    "en": "Limit",
+    "de": "Limit"
+  },
+  "Orders.Decision": {
+    "en": "Decision",
+    "de": "Entscheidung"
+  },
+  "Orders.NoPolicy": {
+    "en": "No policy file. The guard is fail-closed: every order is refused until one exists.",
+    "de": "Keine Policy-Datei. Die Wache ist fail-closed: jede Order wird abgelehnt, bis eine existiert."
+  },
+  "Orders.UnknownSend": {
+    "en": "The order may or may not have arrived. Check NinjaTrader before sending it again.",
+    "de": "Die Order kann angekommen sein oder nicht. Vor dem erneuten Senden in NinjaTrader prüfen."
   }
 }

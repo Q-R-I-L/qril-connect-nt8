@@ -92,6 +92,7 @@ def test_openapi_spec_matches_the_served_paths():
         "/v1/jobs",
         "/v1/jobs/{job_id}/cancel",
         "/v1/jobs/{job_id}/resume",
+        "/v1/orders",
     }, f"the specification declares a write path nobody reviewed: {writes}"
 
 

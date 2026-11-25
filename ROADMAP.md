@@ -214,9 +214,12 @@ order itself forbids any schedule promise before UI-00.
       shows a job that runs. Open: the WPF export studio (form + job actions) and the native NT8
       reference comparison of UI-03.
 - [ ] **UI-04 — Trade sync read-only**
-- [ ] **UI-05 — Risk-gated orders**: blocked until the P0/P1 gates are closed and the order
-      gateway branch (`wp/wp-19-order-gateway-rest`) is merged with approval — order execution
-      needs a release decision, not a work package.
+- [~] **UI-05 — Risk-gated orders**: the agent side is in — the policy file (`qrconnect guard`),
+      a guard that judges every order before it becomes a frame (`enabled`, `dry_run`, `sim_only`,
+      account allowlist, quantity, notional, rate, client-order-id), `/v1/policy` for the verdict and
+      `POST /v1/orders` for preview/submit, plus the WPF ticket whose Send button exists only when
+      the agent says ARMED. Open: the add-on's `order.submit` handler (C#, net48 — build only on the
+      Windows host), a SIM matrix, flatten under the guard, and the release decision that arms it.
 - [ ] **UI-06 — QRIL & SI-LE**, [ ] **UI-07 — QA & handover**
 
 ## Later — and only with a separate security review

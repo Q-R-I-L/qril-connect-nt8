@@ -146,7 +146,7 @@ def test_write_methods_are_not_served_outside_the_queue(served):
     the same reasoning as the 401 before routing.
     """
     base, token, _file = served
-    for path in ("/v1/datasets", "/v1/health", "/v1/orders"):
+    for path in ("/v1/datasets", "/v1/health", "/v1/accounts"):
         request = urllib.request.Request(base + path, data=b"{}", method="POST")
         request.add_header("Authorization", f"Bearer {token}")
         with pytest.raises(urllib.error.HTTPError) as error:

@@ -85,6 +85,38 @@ public sealed record ExportRequest(
     IReadOnlyList<string> Formats,
     bool Resume);
 
+/// <summary>The order policy as the agent reads it, with the verdict it implies.</summary>
+public sealed record PolicyView(
+    string Path,
+    bool Exists,
+    bool Enabled,
+    bool DryRun,
+    bool SimOnly,
+    IReadOnlyList<string> Accounts,
+    IReadOnlyList<string> Problems,
+    string Verdict);
+
+/// <summary>One order as the ticket submits it. Nothing here is defaulted by the window.</summary>
+public sealed record OrderTicket(
+    string Account,
+    string Instrument,
+    string Side,
+    decimal Quantity,
+    string OrderType,
+    decimal? LimitPrice,
+    string? ClientOrderId);
+
+/// <summary>
+/// What the guard answered. <see cref="Code"/> is the machine word, <see cref="Reasons"/> are the
+/// agent's own sentences, and <see cref="ResultDetail"/> is the pipe's answer when there was a send.
+/// </summary>
+public sealed record OrderDecision(
+    bool Allowed,
+    bool WouldSend,
+    string Code,
+    IReadOnlyList<string> Reasons,
+    string? ResultDetail);
+
 public sealed record QualitySummary(
     string? Status,
     int? CellsTotal,
@@ -350,6 +382,166 @@ public sealed class AgentClient : IDisposable
         using JsonDocument document = await PostJsonAsync(
             $"/v1/jobs/{Uri.EscapeDataString(jobId)}/resume", null, cancellation).ConfigureAwait(false);
         return ReadJob(document.RootElement);
+    }
+
+    /// <summary>The order policy, its problems, and the verdict the guard derives from it.</summary>
+    public async Task<PolicyView> GetPolicyAsync(CancellationToken cancellation = default)
+    {
+        using JsonDocument document = await GetJsonAsync("/v1/policy", cancellation).ConfigureAwait(false);
+        JsonElement root = document.RootElement;
+        JsonElement policy = root.TryGetProperty("policy", out JsonElement found)
+                             && found.ValueKind == JsonValueKind.Object
+            ? found
+            : default;
+
+        var accounts = new List<string>();
+        if (policy.ValueKind == JsonValueKind.Object
+            && policy.TryGetProperty("allowed_accounts", out JsonElement list)
+            && list.ValueKind == JsonValueKind.Array)
+        {
+            foreach (JsonElement entry in list.EnumerateArray())
+            {
+                if (entry.ValueKind == JsonValueKind.String)
+                {
+                    accounts.Add(entry.GetString() ?? string.Empty);
+                }
+            }
+        }
+
+        var problems = new List<string>();
+        if (root.TryGetProperty("problems", out JsonElement reported) && reported.ValueKind == JsonValueKind.Array)
+        {
+            foreach (JsonElement entry in reported.EnumerateArray())
+            {
+                if (entry.ValueKind == JsonValueKind.String)
+                {
+                    problems.Add(entry.GetString() ?? string.Empty);
+                }
+            }
+        }
+
+        return new PolicyView(
+            Path: Text(root, "path") ?? "?",
+            Exists: string.Equals(Text(root, "exists"), "true", StringComparison.Ordinal),
+            Enabled: string.Equals(Text(policy, "enabled"), "true", StringComparison.Ordinal),
+            DryRun: !string.Equals(Text(policy, "dry_run"), "false", StringComparison.Ordinal),
+            SimOnly: !string.Equals(Text(policy, "sim_only"), "false", StringComparison.Ordinal),
+            Accounts: accounts,
+            Problems: problems,
+            Verdict: Text(root, "verdict") ?? "UNKNOWN");
+    }
+
+    /// <summary>
+    /// Ask the guard about one order. 409 and 502 are answers, not transport failures: the first
+    /// says why the order was refused, the second says whether it arrived is unknown.
+    /// </summary>
+    public async Task<OrderDecision> PostOrderAsync(
+        OrderTicket ticket,
+        bool submit,
+        CancellationToken cancellation = default)
+    {
+        var body = new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["mode"] = submit ? "submit" : "preview",
+            ["account"] = ticket.Account,
+            ["instrument"] = ticket.Instrument,
+            ["side"] = ticket.Side,
+            ["quantity"] = ticket.Quantity,
+            ["order_type"] = ticket.OrderType,
+        };
+        if (ticket.LimitPrice is decimal price)
+        {
+            body["limit_price"] = price;
+        }
+        if (!string.IsNullOrWhiteSpace(ticket.ClientOrderId))
+        {
+            body["client_order_id"] = ticket.ClientOrderId;
+        }
+
+        string json = JsonSerializer.Serialize(body);
+        using var content = new StringContent(json, System.Text.Encoding.UTF8, "application/json");
+
+        HttpResponseMessage response;
+        try
+        {
+            response = await _http.PostAsync("/v1/orders", content, cancellation).ConfigureAwait(false);
+        }
+        catch (TaskCanceledException error) when (!cancellation.IsCancellationRequested)
+        {
+            throw new AgentException(AgentFailure.Unreachable, "the agent did not answer in 8 s", error);
+        }
+        catch (HttpRequestException error)
+        {
+            throw new AgentException(AgentFailure.Unreachable, $"nothing is listening on {BaseAddress}", error);
+        }
+
+        using (response)
+        {
+            string text = await response.Content.ReadAsStringAsync(cancellation).ConfigureAwait(false);
+            if (response.StatusCode == HttpStatusCode.Unauthorized)
+            {
+                throw new AgentException(AgentFailure.Refused, "401 — the token was refused");
+            }
+
+            JsonDocument parsed;
+            try
+            {
+                parsed = JsonDocument.Parse(string.IsNullOrWhiteSpace(text) ? "{}" : text);
+            }
+            catch (JsonException error)
+            {
+                throw new AgentException(AgentFailure.BadAnswer, "/v1/orders answered with invalid JSON", error);
+            }
+
+            using (parsed)
+            {
+                JsonElement root = parsed.RootElement;
+                JsonElement decision = root.TryGetProperty("decision", out JsonElement inner)
+                                       && inner.ValueKind == JsonValueKind.Object
+                    ? inner
+                    : default;
+
+                var reasons = new List<string>();
+                if (decision.ValueKind == JsonValueKind.Object
+                    && decision.TryGetProperty("reasons", out JsonElement list)
+                    && list.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (JsonElement entry in list.EnumerateArray())
+                    {
+                        if (entry.ValueKind == JsonValueKind.String)
+                        {
+                            reasons.Add(entry.GetString() ?? string.Empty);
+                        }
+                    }
+                }
+
+                // A 400 carries `error` + `reasons` at the top level instead of a decision.
+                if (reasons.Count == 0 && root.TryGetProperty("reasons", out JsonElement top) && top.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (JsonElement entry in top.EnumerateArray())
+                    {
+                        if (entry.ValueKind == JsonValueKind.String)
+                        {
+                            reasons.Add(entry.GetString() ?? string.Empty);
+                        }
+                    }
+                }
+
+                string code = Text(decision, "code") ?? Text(root, "error") ?? $"HTTP {(int)response.StatusCode}";
+                string? detail = null;
+                if (root.TryGetProperty("result", out JsonElement result) && result.ValueKind == JsonValueKind.Object)
+                {
+                    detail = Text(result, "detail");
+                }
+
+                return new OrderDecision(
+                    Allowed: string.Equals(Text(decision, "allowed"), "true", StringComparison.Ordinal),
+                    WouldSend: string.Equals(Text(decision, "would_send"), "true", StringComparison.Ordinal),
+                    Code: code,
+                    Reasons: reasons,
+                    ResultDetail: detail);
+            }
+        }
     }
 
     private static JobRow ReadJob(JsonElement root)

@@ -40,7 +40,8 @@ Last reviewed: 2026-11-23, for `0.1.0.dev0`.
 - **One write path, and it is the export queue.** `POST /v1/jobs` creates an export, and
   `POST /v1/jobs/{id}/cancel|resume` stops and re-queues one; the server runs the queue itself, so a
   job created in the window actually starts. Everything else is read-only: no setting can be changed
-  over the API, and **no order can be placed there at all**. The browser control centre at `/ui`
+  over the API, and **the browser control centre has no order form at all** — the order ticket belongs to the window
+  that holds the token, and it is gated by the policy file (see the two write paths above). The browser control centre at `/ui`
   carries all twelve areas of §10.2 in their read-only form (overview, connections, datasets,
   integrity, quotes, trades & executions, contracts & rollover, orders & risk, API, QRIL, jobs,
   diagnostics, settings, limits) and has no form that writes — the write path belongs to the client

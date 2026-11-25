@@ -1,21 +1,25 @@
-"""Local API: read paths over exported datasets, and exactly one write path — the export queue.
+"""Local API: read paths over datasets, one write path for the export queue, and one guarded path
+for orders.
 
-Three properties are enforced here, not promised:
+Four properties are enforced here, not promised:
 
 1. **Loopback only.** `make_server` refuses any host that is not a loopback address, so a user
-   cannot expose their data (or, later, an order endpoint) to the network by copying a command from
-   a README.
+   cannot expose their datasets, their queue or their order ticket to the network by copying a
+   command from a README.
 2. **A bearer token is required for every request.** Loopback is not authentication: on a shared
    machine, any local process can reach a loopback port. The token is created on first start with
    mode 0600 outside the dataset directory, so a dataset can be copied or shared without carrying
    a credential with it. There is no unauthenticated endpoint, not even `/v1/health` — one rule is
    easier to keep true than a list of exceptions.
-3. **The one write path needs the header, not the cookie.** `POST /v1/jobs` accepts
-   `Authorization: Bearer …` and refuses the browse cookie, because a browser attaches that cookie
-   by itself while it cannot set a header cross-origin without a preflight. That is what keeps a
-   page the user happens to have open from queueing work on their machine.
-
-Nothing in this API can place, change or cancel an order.
+3. **A write needs the header, not the cookie.** The browser cookie is issued so a page can be
+   rendered, and a browser attaches it by itself; it cannot attach an Authorization header
+   cross-origin without a preflight. Keying writes on the header is what keeps a page the user
+   happens to have open from queueing work — or an order — on their machine.
+4. **Orders are judged before they are sent, and the judge is the policy file.** `POST /v1/orders`
+   runs the same rules the add-on runs (enabled, dry run, account allowlist, simulation only,
+   quantity, notional, rate, client-order-id) and answers with a code and its reasons. A policy
+   that is disabled, missing or malformed refuses every order; a dry-run policy judges and sends
+   nothing. Nothing here invents a price to make a notional limit pass.
 """
 
 from __future__ import annotations
@@ -30,11 +34,14 @@ import secrets
 import socket
 import threading
 import time
+import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 from . import config as config_module
+from . import orders as orders_module
+from . import policy as policy_module
 from . import resources as resources_module
 from .connection import inspect as inspect_addon
 from .continuous import roll_plan
@@ -69,6 +76,7 @@ API_MAP: list[tuple[str, str]] = [
     ("/v1/jobs", "the queue, with state and error per job"),
     ("/v1/jobs/{job_id}", "one job record"),
     ("/v1/sources?dir=", "CSV files an export can start from; names and sizes, nothing read"),
+    ("/v1/policy", "the order policy the guard reads, its problems and its verdict"),
     ("/v1/events", "server-sent job changes (not a file watcher)"),
 ]
 
@@ -83,6 +91,10 @@ WRITE_MAP: list[tuple[str, str]] = [
     ("POST /v1/jobs/{job_id}/cancel", "stop a queued job, or a running one after its partition"),
     ("POST /v1/jobs/{job_id}/resume", "re-queue an unfinished job, skipping matching partitions"),
     ("GET  /v1/sources?dir=", "the CSV files an export can start from"),
+    (
+        "POST /v1/orders",
+        "judge an order against the policy; 'submit' sends it only when the policy is armed",
+    ),
 ]
 
 #: A script that posts a job body is capped here, not by the socket. A job request is a handful
@@ -472,6 +484,87 @@ def make_handler(
                 self._send({"error": "job rejected", "detail": str(exc)}, 409)
                 return
             self._send({"job": describe(job)})
+
+        def _policy(self) -> None:
+            """The policy as the agent reads it — with the verdict, never only the values."""
+            policy, problems, path = orders_module.policy_state()
+            self._send(
+                {
+                    "path": path,
+                    "exists": pathlib.Path(path).exists(),
+                    "policy": policy,
+                    "problems": problems,
+                    "verdict": policy_module.verdict(policy, problems),
+                }
+            )
+
+        def _post_order(self) -> None:
+            """Judge one order; send it only when the policy says so.
+
+            The status code carries the outcome, because a caller that reads only the code must not
+            mistake a refusal for an acceptance:
+
+            * `200` — dry run: the order is valid and nothing was sent (`DRY_RUN`).
+            * `409` — refused by the guard; `code` and `reasons` say why.
+            * `202` — accepted and written to the pipe; the add-on's answer is in `answer`.
+            * `502` — the pipe failed, so whether the order arrived is **unknown**.
+            """
+            payload = self._read_json()
+            if payload is None:
+                return
+            mode = str(payload.get("mode") or "preview").strip().lower()
+            if mode not in ("preview", "submit"):
+                self._send({"error": "mode must be 'preview' or 'submit'"}, 400)
+                return
+            try:
+                request = orders_module.parse(payload)
+            except orders_module.OrderRejected as exc:
+                self._send({"error": exc.code, "reasons": list(exc.reasons)}, 400)
+                return
+
+            policy, problems, _path = orders_module.policy_state()
+            registry = orders_module.Registry()
+            try:
+                seen = tuple(registry.read()["ids"])
+                recent = registry.recent_sends()
+            except orders_module.OrderRejected as exc:
+                self._send({"error": exc.code, "reasons": list(exc.reasons)}, 409)
+                return
+
+            decision = orders_module.judge(
+                request,
+                policy,
+                problems,
+                seen_ids=seen,
+                recent_sends=recent,
+                price=request.limit_price,
+            )
+            body: dict[str, Any] = {"decision": decision.as_dict()}
+
+            if not decision.would_send or mode == "preview":
+                if decision.code in orders_module.REFUSED_CODES:
+                    self._send(body, 409)
+                else:
+                    self._send(body)
+                return
+
+            # Recorded BEFORE the frame leaves: a crash between the two may burn an id, which is
+            # the safe direction. Recording afterwards would allow the same click twice.
+            try:
+                registry.record(request.client_order_id or f"qrc-{uuid.uuid4().hex[:12]}")
+            except orders_module.OrderRejected as exc:
+                self._send({"error": exc.code, "reasons": list(exc.reasons)}, 409)
+                return
+
+            result = orders_module.submit(
+                request, decision, open_pipe, pipe_name=self._pipe, timeout=5.0
+            )
+            body["result"] = result
+            if result.get("code") == orders_module.ALLOWED:
+                self._send(body, 202)
+                return
+            # 502, not 409: a refusal is an answer, and this is the absence of one.
+            self._send(body, 502)
 
         def _sources(self, parsed: Any) -> None:
             """The CSV files an export can start from — names, sizes, times, nothing read.
@@ -918,6 +1011,9 @@ def make_handler(
             if path == "/v1/sources":
                 self._sources(parsed)
                 return
+            if path == "/v1/policy":
+                self._policy()
+                return
             if path.startswith("/v1/jobs/"):
                 job_id = path.split("/", 3)[3]
                 # The id is a filename component here; anything with a separator or a dot is not
@@ -962,6 +1058,9 @@ def make_handler(
             if path.startswith("/v1/jobs/"):
                 job_id, _, action = path[len("/v1/jobs/") :].partition("/")
                 self._post_job_action(job_id, action)
+                return
+            if path == "/v1/orders":
+                self._post_order()
                 return
             self._send({"error": "not found"}, 404)
 

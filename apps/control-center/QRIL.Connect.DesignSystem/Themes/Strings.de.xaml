@@ -118,7 +118,7 @@
   <sys:String x:Key="Integrity.Unvalidated" xml:space="preserve">Nie geprüft — Qualitätsprüfung auf dem Agenten starten.</sys:String>
   <sys:String x:Key="Limits.NoLiveStream" xml:space="preserve">Kein Live-Marktdatenstrom. Nur Momentaufnahmen.</sys:String>
   <sys:String x:Key="Limits.NoNcd" xml:space="preserve">Kein .ncd-Leser.</sys:String>
-  <sys:String x:Key="Limits.NoOrderRouting" xml:space="preserve">Kein Order-Routing.</sys:String>
+  <sys:String x:Key="Limits.NoOrderRouting" xml:space="preserve">Kein Order-Routing ohne Policy: die Wache ist fail-closed, standardmässig Dry-Run und nur SIM, solange die Policy nichts anderes sagt.</sys:String>
   <sys:String x:Key="Limits.NoTelemetry" xml:space="preserve">Keine Telemetrie, kein eigener Netzaufruf.</sys:String>
   <sys:String x:Key="Limits.Title" xml:space="preserve">Was dieser Stand nicht kann</sys:String>
   <sys:String x:Key="Nav.Dashboard" xml:space="preserve">Übersicht</sys:String>
@@ -132,9 +132,26 @@
   <sys:String x:Key="Nav.Quotes" xml:space="preserve">Kursmonitor</sys:String>
   <sys:String x:Key="Nav.Settings" xml:space="preserve">Einstellungen</sys:String>
   <sys:String x:Key="Nav.TradeSync" xml:space="preserve">Trade- &amp; Execution-Sync</sys:String>
+  <sys:String x:Key="Orders.Account" xml:space="preserve">Konto</sys:String>
   <sys:String x:Key="Orders.Blocked" xml:space="preserve">Ordereingabe ist in diesem Build gesperrt</sys:String>
   <sys:String x:Key="Orders.BlockedReason" xml:space="preserve">Die P0-Gates (lokale Risikolimits, Account-Allowlist, Kill-Switch, Client-Order-ID) sind nicht freigegeben. Die Schaltflächen fehlen statt ausgegraut zu sein, weil ein ausgegrauter Knopf zum Workaround einlädt.</sys:String>
+  <sys:String x:Key="Orders.Buy" xml:space="preserve">Kaufen</sys:String>
+  <sys:String x:Key="Orders.Decision" xml:space="preserve">Entscheidung</sys:String>
+  <sys:String x:Key="Orders.Instrument" xml:space="preserve">Instrument</sys:String>
+  <sys:String x:Key="Orders.Limit" xml:space="preserve">Limit</sys:String>
+  <sys:String x:Key="Orders.Market" xml:space="preserve">Market</sys:String>
+  <sys:String x:Key="Orders.NoPolicy" xml:space="preserve">Keine Policy-Datei. Die Wache ist fail-closed: jede Order wird abgelehnt, bis eine existiert.</sys:String>
+  <sys:String x:Key="Orders.Policy" xml:space="preserve">Order-Policy</sys:String>
+  <sys:String x:Key="Orders.Preview" xml:space="preserve">Gegen die Policy prüfen</sys:String>
+  <sys:String x:Key="Orders.Price" xml:space="preserve">Limitpreis</sys:String>
+  <sys:String x:Key="Orders.Quantity" xml:space="preserve">Menge</sys:String>
+  <sys:String x:Key="Orders.Sell" xml:space="preserve">Verkaufen</sys:String>
+  <sys:String x:Key="Orders.Send" xml:space="preserve">Order senden</sys:String>
+  <sys:String x:Key="Orders.Side" xml:space="preserve">Seite</sys:String>
   <sys:String x:Key="Orders.Title" xml:space="preserve">Orderverwaltung</sys:String>
+  <sys:String x:Key="Orders.Type" xml:space="preserve">Typ</sys:String>
+  <sys:String x:Key="Orders.UnknownSend" xml:space="preserve">Die Order kann angekommen sein oder nicht. Vor dem erneuten Senden in NinjaTrader prüfen.</sys:String>
+  <sys:String x:Key="Orders.Verdict" xml:space="preserve">Urteil</sys:String>
   <sys:String x:Key="Qril.NotPaired" xml:space="preserve">Nicht gekoppelt</sys:String>
   <sys:String x:Key="Qril.Optional" xml:space="preserve">Optional und standardmäßig aus. Aus diesem Fenster wird nichts gesendet.</sys:String>
   <sys:String x:Key="Qril.Paired" xml:space="preserve">Gekoppelt</sys:String>

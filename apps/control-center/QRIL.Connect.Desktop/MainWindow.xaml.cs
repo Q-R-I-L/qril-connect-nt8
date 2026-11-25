@@ -170,7 +170,7 @@ public partial class MainWindow : Window
         NavArea.Developer => new DeveloperView(RequireClient),
         NavArea.Health => new FactsView(RequireClient, "Health.Title", _language),
         NavArea.Settings => new FactsView(RequireClient, "Settings.Title", _language),
-        NavArea.Orders => new NoticeView("Nav.Orders", "Orders.Title", "Orders.BlockedReason", "Orders.Blocked"),
+        NavArea.Orders => new OrdersView(RequireClient),
         NavArea.Quotes => new NoticeView("Nav.Quotes", "Quotes.Title", "Quotes.NoStream", "Trade.NoLiveState"),
         NavArea.TradeSync => new NoticeView("Nav.TradeSync", "Trade.Title", "Trade.NoLiveState", "Trade.NoLiveState"),
         NavArea.Qril => new NoticeView("Nav.Qril", "Qril.Title", "Qril.Optional", "Qril.NotPaired"),

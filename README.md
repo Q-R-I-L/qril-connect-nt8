@@ -201,9 +201,15 @@ be walked back to the executions that produced it.
 - A missing commission stays `null`, `net_pnl` stays `null` and the dataset is `UNKNOWN` — an unknown
   fee is not zero.
 
-There is no order endpoint anywhere in this package. The only write path is the export queue
-(`POST /v1/jobs`), which needs the bearer token in a header: the browse cookie is refused, so a
-page cannot queue work on this machine.
+There are two write paths, and both need the bearer token in a header — the browse cookie is
+refused, so a page cannot queue work or an order on this machine:
+
+- `POST /v1/jobs` queues an export.
+- `POST /v1/orders` judges an order against the policy file and only sends it when that policy is
+  armed. The guard is fail-closed: no policy file, a malformed one, or `enabled: false` refuses every
+  order; `dry_run` judges and sends nothing; `sim_only` refuses accounts that do not prove they are
+  a simulation. A market order under a notional limit is refused, because its price is unknown —
+  nothing here invents one.
 
 ### Snapshots are what the broker said, not what could be computed
 

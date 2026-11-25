@@ -131,6 +131,63 @@
           }
         },
         "additionalProperties": false
+      },
+      "OrderRequest": {
+        "type": "object",
+        "required": [
+          "account",
+          "instrument",
+          "side",
+          "quantity"
+        ],
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "preview",
+              "submit"
+            ],
+            "default": "preview",
+            "description": "'preview' judges and stops; 'submit' sends, and only when the policy is armed"
+          },
+          "account": {
+            "type": "string"
+          },
+          "instrument": {
+            "type": "string"
+          },
+          "contract": {
+            "type": "string"
+          },
+          "side": {
+            "type": "string",
+            "enum": [
+              "BUY",
+              "SELL"
+            ]
+          },
+          "quantity": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "order_type": {
+            "type": "string",
+            "enum": [
+              "MARKET",
+              "LIMIT"
+            ],
+            "default": "MARKET"
+          },
+          "limit_price": {
+            "type": "number",
+            "description": "required for LIMIT; a MARKET order with a notional limit is refused, because its price is unknown"
+          },
+          "client_order_id": {
+            "type": "string",
+            "description": "used once; a repeat is refused"
+          }
+        },
+        "additionalProperties": false
       }
     }
   },
@@ -763,6 +820,91 @@
           },
           "404": {
             "description": "no such directory"
+          }
+        }
+      }
+    },
+    "/v1/policy": {
+      "get": {
+        "operationId": "getOrderPolicy",
+        "summary": "The order policy the guard reads, its problems, and the verdict it implies",
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "path",
+                    "policy",
+                    "problems",
+                    "verdict"
+                  ],
+                  "properties": {
+                    "path": {
+                      "type": "string"
+                    },
+                    "exists": {
+                      "type": "boolean"
+                    },
+                    "policy": {
+                      "type": "object"
+                    },
+                    "problems": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "verdict": {
+                      "type": "string",
+                      "description": "orders DISABLED / DRY-RUN / ARMED / REFUSED, with the reason"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/v1/orders": {
+      "post": {
+        "operationId": "judgeOrder",
+        "summary": "Judge one order against the policy; send it only when the policy says so",
+        "description": "Refusals are answers with a code and reasons. A send that cannot reach the add-on is reported as unknown, never as success.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "judged and allowed without sending (dry run), or previewed"
+          },
+          "202": {
+            "description": "written to the add-on's pipe and acknowledged"
+          },
+          "400": {
+            "description": "the request is not a complete order; `reasons` lists what is missing"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "409": {
+            "description": "refused by the guard; `decision.code` and `decision.reasons` say why"
+          },
+          "502": {
+            "description": "the pipe failed \u2014 whether the order arrived is unknown; do not resubmit blindly"
           }
         }
       }
