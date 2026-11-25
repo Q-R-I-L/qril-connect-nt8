@@ -1,5 +1,7 @@
 # QRIL Connect for NinjaTrader 8
 
+Product page: https://qril.io/connect/ (every claim on it names its test)
+
 > Open-source bridge between NinjaTrader 8 and external research tooling. The released
 > component is a Python data core: it turns futures history into partitioned Parquet plus a
 > quality report whose verdicts are PASS, FAIL or UNKNOWN — with evidence for every finding.

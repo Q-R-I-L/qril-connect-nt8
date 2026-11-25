@@ -21,6 +21,9 @@ status    UNKNOWN                      # exit code 3 — not PASS, and the reaso
 control centre are built and tested; the NinjaTrader add-on is built and its live run is open.
 Nothing here is announced or supported yet.
 
+**Product page: <https://qril.io/connect/>** — what it does, the screenshots, the limitations, and
+every capability with the test that proves it.
+
 | Where to start | |
 |---|---|
 | **I want to try it** | [`docs/QUICKSTART.md`](docs/QUICKSTART.md) — install, demo, export, queue, control centre; every command was run from the built wheel |

@@ -138,7 +138,7 @@ def _page(*, title: str, body: str, active: str) -> str:
 </head><body>
 <header>
   <h1>QRIL Connect</h1>
-  <nav>{nav("index.html", "Overview")}{nav("features.html", "Features")}{nav("download.html", "Download")}{nav("limitations.html", "Limitations")}{nav("roadmap.html", "Roadmap")}</nav>
+  <nav>{nav("index.html", "Overview")}{nav("features.html", "Features")}{nav("download.html", "Installation")}{nav("limitations.html", "Limitations")}{nav("roadmap.html", "Roadmap")}</nav>
 </header>
 <main>
 {body}
@@ -154,11 +154,12 @@ def _badge(status: str) -> str:
 
 
 def _index(claims: list[dict[str, Any]]) -> str:
-    """Die Einstiegsseite: Problem, Versprechen, zwei Wege weiter, drei Belege.
+    """Die öffentliche Produktseite: Problem, Versprechen, Belege, ein Weg zum Ausprobieren.
 
-    Kein Bild und keine Zahl, die nicht aus `claims.json` stammt: die Seite darf laut CSP nichts
-    nachladen (`img-src 'none'`), und eine Produktseite, die einen Screenshot zeigt, den es noch
-    nicht gibt, wäre genau die Behauptung, die dieses Projekt nicht macht.
+    Keine Zahl ohne Quelle, kein Bild, das es nicht gibt. Die Screenshots zeigen die
+    Browser-Oberfläche des Agenten — das gestaltete Windows-Fenster ist noch nicht
+    fotografiert, und ein Konzeptbild dafür einzusetzen wäre genau die Behauptung, die
+    dieses Projekt nicht macht.
     """
     shipped = sum(1 for claim in claims if claim.get("status") == "shipped")
     return f"""
@@ -168,24 +169,35 @@ def _index(claims: list[dict[str, Any]]) -> str:
 Parquet, a SHA-256 manifest and a report that names every day you cannot trust — and says
 <code>UNKNOWN</code> instead of <code>PASS</code> when it cannot know. Locally, without an account
 and without a network call.</p>
-<p><span class="ok">{_e(__version__)}</span> · {shipped} verified capabilit{"y" if shipped == 1 else "ies"} ·
-Apache-2.0 · <span class="muted">no telemetry, no cloud, no order routing outside a policy file</span></p>
+<p><span class="ok">{_e(__version__)}</span> · pre-release, not supported yet · {shipped} verified
+capabilit{"y" if shipped == 1 else "ies"} · Apache-2.0 · <span class="muted">no telemetry, no cloud,
+no order routing outside a policy file</span></p>
 <div class="cta">
-  <a class="btn" href="download.html">Get the tool</a>
-  <a class="btn quiet" href="features.html">Features &amp; evidence</a>
+  <a class="btn" href="features.html">What it proves</a>
+  <a class="btn quiet" href="#run">How to run it</a>
 </div>
 </div>
+<h2>Who this is for</h2>
+<ul class="problems">
+<li><strong>Researchers</strong> who need NT8 futures history as partitioned Parquet with a checksum, not a
+single 4 GB CSV.</li>
+<li><strong>Desks and small funds</strong> that have to answer „is this dataset complete?“ with evidence,
+usually right before a backtest result is believed.</li>
+<li><strong>Tooling authors</strong> who want a documented local API over NT8 data instead of scraping files.</li>
+</ul>
 <h2>Why not just export a CSV</h2>
 <ul class="problems">
 <li><strong>Two exports are byte-identical.</strong> A manifest checksum is therefore a check, not a decoration.</li>
-<li><strong><code>UNKNOWN</code> is a result.</strong> Without a session calendar, completeness is not knowable — so it is
-reported as unknown, with the exit code to match. Guessing <code>PASS</code> is how a bad dataset reaches a backtest.</li>
+<li><strong><code>UNKNOWN</code> is a result.</strong> Without a session calendar, completeness is not knowable — so it
+is reported as unknown, with the exit code to match. Guessing <code>PASS</code> is how a bad dataset reaches a backtest.</li>
 <li><strong>Nothing is invented.</strong> A missing commission stays <code>null</code>, a missing bid stays absent, a
 missing day is listed with its evidence. No plausible default anywhere.</li>
 </ul>
 <h2>The tool</h2>
-<p class="muted">Screenshots of the running control centre, not of a mock-up: the same pages the
-agent serves on loopback, with the demo datasets (one PASS, one FAIL, one UNKNOWN by design).</p>
+<p class="muted">Screenshots of the running agent, not of a mock-up: the pages it serves on
+loopback, taken against the synthetic demo datasets (one PASS, two FAIL — the defects are generated
+on purpose). No customer data is shown, and the designed Windows window, which builds today, is not
+photographed yet.</p>
 <figure>
   <img src="shots/overview.png" alt="QRIL Connect control centre: overview with dataset quality verdicts" width="960">
   <figcaption class="note">Overview — every number is read from the agent in that request.</figcaption>
@@ -198,14 +210,26 @@ agent serves on loopback, with the demo datasets (one PASS, one FAIL, one UNKNOW
   <img src="shots/orders.png" alt="Orders and risk: the page states that order entry is blocked" width="960">
   <figcaption class="note">Orders &amp; risk — no ticket without an armed policy file.</figcaption>
 </figure>
-<h2>Three commands</h2>
-<pre>qrconnect export --csv MNQ_12-26.csv --out mnq/ --tz America/New_York
-qrconnect validate mnq/ --calendar cme-equity-index-rth-2026
-qrconnect executions --csv fills.csv --out journal/ --tz America/New_York</pre>
+<h2 id="run">Run it</h2>
+<p>Python 3.10+, <code>pyarrow</code>, and a CSV you exported from NinjaTrader. No account, no
+service, no port opened. The <a href="download.html">installation</a> page describes the release
+bundle; it also says, in one sentence, that no release is published yet.</p>
+<pre>pip install pyarrow
+qrconnect demo --out demo                       # three datasets, three deliberate defects
+qrconnect validate demo/with_calendar           # FAIL: duplicate, missing day, DST shift
+qrconnect validate demo/clean                   # PASS
+qrconnect export --csv MNQ_12-26.csv --out mnq/ --tz America/New_York</pre>
+<p class="muted">Every command above is run by the test suite; the demo's three defects are asserted
+to be found and nothing else.</p>
 <h2>What it does not do</h2>
-<p>The <a href="limitations.html">limitations</a> page lists every deliberate omission — no live
-stream, no order entry outside a policy file, no .ncd reader. That list is a release gate, not an
-apology, and the <a href="roadmap.html">roadmap</a> says what is next.</p>
+<p>No live market-data stream. No order entry outside a policy file that is fail-closed, dry run by
+default and SIM-only unless you say otherwise. No <code>.ncd</code> reader. The
+<a href="limitations.html">limitations</a> page lists every deliberate omission — that list is a
+release gate, not an apology — and the <a href="roadmap.html">roadmap</a> says what comes next.</p>
+<div class="cta">
+  <a class="btn" href="features.html">All {shipped} verified capabilities</a>
+  <a class="btn quiet" href="roadmap.html">Roadmap</a>
+</div>
 """
 
 
