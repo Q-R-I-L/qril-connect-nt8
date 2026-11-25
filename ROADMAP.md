@@ -208,7 +208,12 @@ order itself forbids any schedule promise before UI-00.
       state mechanism for Loading/Offline/Permission Denied/Error/Unknown; six views read the
       agent, five name the missing endpoint. Builds with 0 warnings/0 errors on this host. Open:
       Windows run, DPI matrix, screen reader, installer/uninstaller and signing.
-- [ ] **UI-03 — Historical & Integrity**, [ ] **UI-04 — Trade sync read-only**
+- [~] **UI-03 — Historical & Integrity**: the agent side is done — `POST /v1/jobs` queues a real
+      export (validated before it is stored), `…/cancel|resume` stop and re-queue it, `/v1/sources`
+      lists the CSVs a picker can offer, and the server drains the queue in-process so the window
+      shows a job that runs. Open: the WPF export studio (form + job actions) and the native NT8
+      reference comparison of UI-03.
+- [ ] **UI-04 — Trade sync read-only**
 - [ ] **UI-05 — Risk-gated orders**: blocked until the P0/P1 gates are closed and the order
       gateway branch (`wp/wp-19-order-gateway-rest`) is merged with approval — order execution
       needs a release decision, not a work package.

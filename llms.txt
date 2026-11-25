@@ -28,7 +28,7 @@ Status: pre-release (`0.1.0.dev0`). The NinjaTrader 8 add-on is not part of this
 - `qrconnect manifest dataset` — recompute every SHA-256 recorded in the manifest
 - `qrconnect agent [--root DIR]` — the launcher form of `serve`: roots from the configuration, one
   single-use pairing URL opened in the browser, the server stopped on exit
-- `qrconnect serve dataset-root` — read-only loopback API (`/v1/health`, `/v1/datasets`, `/v1/quality/{name}`)
+- `qrconnect serve dataset-root` — loopback API (`/v1/health`, `/v1/datasets`, `/v1/quality/{name}`, `/v1/jobs`); runs the export queue, and `POST /v1/jobs` is its only write
 - `qrconnect mcp dataset-root` — read-only MCP server over stdio (four tools)
 - `qrconnect doctor` — what this installation can and cannot do
 - `qrconnect logs [--tail N] [--level L] [--event NAME]` — the event log, redacted on write and bounded on disk

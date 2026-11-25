@@ -37,13 +37,16 @@ Last reviewed: 2026-11-23, for `0.1.0.dev0`.
   protocol, capabilities — and nothing about what is *installed*: no scan for NT8 installations, no
   account overview, no heartbeat history. Those need the Windows host and a GUI, and an add-on that
   is not running cannot be asked anything at all.
-- **A read-only GUI, nothing more.** CLI, read-only API, MCP, and a control centre at `/ui` with all
-  twelve areas of §10.2 in their read-only form: overview, connections, datasets, integrity, quotes,
-  trades & executions, contracts & rollover, orders & risk, API, QRIL, jobs, diagnostics, settings,
-  limits. What is missing is every **write** action — no button starts an export, changes a
-  setting or places an order — and a chart/graph view, which needs a plotting dependency this
-  release does not carry. Pages that would show something without a source (an order book, a
-  heartbeat history, a latency chart) say so instead of drawing an empty frame.
+- **One write path, and it is the export queue.** `POST /v1/jobs` creates an export, and
+  `POST /v1/jobs/{id}/cancel|resume` stops and re-queues one; the server runs the queue itself, so a
+  job created in the window actually starts. Everything else is read-only: no setting can be changed
+  over the API, and **no order can be placed there at all**. The browser control centre at `/ui`
+  carries all twelve areas of §10.2 in their read-only form (overview, connections, datasets,
+  integrity, quotes, trades & executions, contracts & rollover, orders & risk, API, QRIL, jobs,
+  diagnostics, settings, limits) and has no form that writes — the write path belongs to the client
+  that holds the token. Missing besides that: a chart/graph view, which needs a plotting dependency
+  this release does not carry, and every page that would show something without a source (an order
+  book, a heartbeat history, a latency chart) says so instead of drawing an empty frame.
 - **The Windows half of the bundle is unproven.** `install.ps1`/`uninstall.ps1` are written and
   checksummed, but no Windows host ran them here. The `net48` add-on does build on the reference
   host (0 errors, NT8 8.1.8.4) — that is a compile proof, not an install proof: nothing has copied

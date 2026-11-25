@@ -755,9 +755,33 @@ from the command line and the environment; the add-on's own switch is
     return _page("Settings", body, active="Settings")
 
 
-def api_page(endpoints: list[tuple[str, str]], version: str) -> str:
+def api_page(
+    endpoints: list[tuple[str, str]],
+    version: str,
+    writes: list[tuple[str, str]] | None = None,
+) -> str:
     rows = "".join(
         f'<tr><td class="mono">{_e(path)}</td><td>{_e(text)}</td></tr>' for path, text in endpoints
+    )
+    write_rows = "".join(
+        f'<tr><td class="mono">{_e(path)}</td><td>{_e(text)}</td></tr>'
+        for path, text in (writes or [])
+    )
+    write_block = (
+        f"""
+<div class="panel">
+<h3>Write paths</h3>
+<table>
+<tr><th>path</th><th>what it does</th></tr>
+{write_rows}
+</table>
+<div class="note">A write needs the bearer token in the <code>Authorization</code> header — the
+browser cookie is refused here on purpose, so a page that happens to be open cannot queue work on
+this machine. Creating a job is the only write this API has: nothing here can place, change or
+cancel an order.</div>
+</div>"""
+        if write_rows
+        else ""
     )
     body = f"""
 <h2>API &amp; developer</h2>
@@ -772,7 +796,7 @@ this page is a map, not a second contract.</div>
 <div class="note">qril-connect {_e(version)}. The Python SDK is the reference implementation: the
 CLI and the API are built from the same functions, so a number here is a number the API can
 prove.</div>
-</div>
+</div>{write_block}
 """
     return _page("API & developer", body, active="API & developer")
 

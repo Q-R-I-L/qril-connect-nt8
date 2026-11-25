@@ -61,7 +61,7 @@ finds exactly those three and no others.
 | `qrconnect jobs list \| show ID \| run [--max N] \| resume ID \| cancel ID \| recover` | the queue: survives the process, resumes by checksum, stops between partitions |
 | `qrconnect manifest DIR` | recompute every SHA-256 recorded in the manifest |
 | `qrconnect agent [--root DIR] [--port N] [--no-browser]` | the same server as `serve`, but started the way a shortcut starts it: roots from the configuration (`dataset_root`, else `<state>/datasets`), one single-use pairing URL opened in the browser, and the server stopped when it exits |
-| `qrconnect serve DIR [--state JOBS]` | read-only API on loopback, **bearer token required**, `/v1/health`, `/v1/datasets`, `/v1/quality/{name}`, `/v1/jobs`, `/v1/datasets/{name}/manifest`, `/v1/datasets/{name}/ticks` (paged by `after`), `/v1/events` (server-sent events for job changes), OpenAPI 3.1; prints a single-use link to the local control centre (`/ui`) |
+| `qrconnect serve DIR [--state JOBS]` | local API on loopback, **bearer token required**, `/v1/health`, `/v1/datasets`, `/v1/quality/{name}`, `/v1/jobs`, `/v1/jobs/{id}/cancel|resume`, `/v1/sources`, `/v1/datasets/{name}/manifest`, `/v1/datasets/{name}/ticks` (paged by `after`), `/v1/events` (server-sent events for job changes), OpenAPI 3.1. Runs the export queue in-process (`--no-worker` switches that off); prints a single-use link to the local control centre (`/ui`) |
 | `qrconnect mock` | the same API over synthetic data, for client development (token included) |
 | `qrconnect mcp DIR` | read-only MCP server over stdio — four tools, no path arguments, no writes |
 | `qrconnect doctor` | what this installation can and cannot do |
@@ -175,7 +175,7 @@ explicit IANA zone.
   configuration, prints one single-use pairing URL, opens it, and stops the server on exit. The
   launcher (`apps/control-center/launcher.sh` / `launcher.cmd`) and the frozen
   `qril-connect-agent` executable (`apps/local-agent/`) are both this one command.
-- `qrconnect serve <root>` — read-only HTTP with an OpenAPI 3.1 description. It binds to loopback
+- `qrconnect serve <root>` — local HTTP with an OpenAPI 3.1 description. It binds to loopback
   **and** requires a bearer token: on a shared machine any local process can reach a loopback port,
   so the bind address alone is not access control. The token is created on first start, mode 600, in
   your user state directory (`~/.local/state/qril-connect/api-token`, override with
@@ -201,7 +201,9 @@ be walked back to the executions that produced it.
 - A missing commission stays `null`, `net_pnl` stays `null` and the dataset is `UNKNOWN` — an unknown
   fee is not zero.
 
-There is no write endpoint and no order endpoint anywhere in this package.
+There is no order endpoint anywhere in this package. The only write path is the export queue
+(`POST /v1/jobs`), which needs the bearer token in a header: the browse cookie is refused, so a
+page cannot queue work on this machine.
 
 ### Snapshots are what the broker said, not what could be computed
 

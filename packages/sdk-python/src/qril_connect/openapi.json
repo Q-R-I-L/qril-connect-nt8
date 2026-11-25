@@ -3,7 +3,7 @@
   "info": {
     "title": "QRIL Connect local API",
     "version": "0.1.0",
-    "description": "Read-only, loopback-only API over exported datasets. Every request needs a bearer token: loopback is not authentication, because any local process can reach a loopback port. The token is created on first start with mode 600 outside the dataset directory. No write endpoints exist in this version, by design: a research data tool must never be able to place an order."
+    "description": "Local API over exported datasets, on loopback only, with one write path: the export queue. Every request needs a bearer token in the Authorization header \u2014 loopback is not authentication, because any local process can reach a loopback port, and the token is created on first start with mode 600 outside the dataset directory. Writes accept only the header, never the browser cookie, so a page the user happens to have open cannot queue work here. Nothing in this API can place, change or cancel an order."
   },
   "servers": [
     {
@@ -39,6 +39,99 @@
           }
         }
       }
+    },
+    "schemas": {
+      "JobRequest": {
+        "type": "object",
+        "required": [
+          "csv"
+        ],
+        "description": "One export. Validated before the job is stored: a source that cannot be read, a finished dataset, a second writer or a full disk is a rejection, not a queue entry.",
+        "properties": {
+          "csv": {
+            "type": "string",
+            "description": "absolute path of the source file, on the machine running the agent"
+          },
+          "dataset": {
+            "type": "string",
+            "description": "name below the served root; alternative to 'out', refused together with it"
+          },
+          "out": {
+            "type": "string",
+            "description": "absolute output directory; a dataset directory has one writer"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "bars",
+              "ticks"
+            ],
+            "default": "bars"
+          },
+          "tz": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "zone of a local timestamp; absent and no utc column is a rejection, never a guess"
+          },
+          "timeframe": {
+            "type": "string",
+            "default": "1m"
+          },
+          "semantics": {
+            "type": "string",
+            "enum": [
+              "close",
+              "open"
+            ],
+            "default": "close"
+          },
+          "formats": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "parquet",
+                "csv"
+              ]
+            },
+            "default": [
+              "parquet"
+            ]
+          },
+          "calendar": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "trading-hours template file, optional"
+          },
+          "start": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "end": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "resume": {
+            "type": "boolean",
+            "default": false
+          },
+          "dataset_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      }
     }
   },
   "paths": {
@@ -56,7 +149,8 @@
                   "required": [
                     "status",
                     "tool",
-                    "version"
+                    "version",
+                    "worker"
                   ],
                   "properties": {
                     "status": {
@@ -67,6 +161,14 @@
                     },
                     "version": {
                       "type": "string"
+                    },
+                    "worker": {
+                      "type": "boolean",
+                      "description": "whether a queued export will actually start in this process"
+                    },
+                    "writes": {
+                      "type": "string",
+                      "description": "the write path this build offers; 'jobs' means create/cancel/resume an export and nothing else"
                     }
                   }
                 }
@@ -272,6 +374,53 @@
             "$ref": "#/components/responses/Unauthorized"
           }
         }
+      },
+      "post": {
+        "operationId": "createJob",
+        "summary": "Queue an export; nothing is written outside the state directory until a worker runs",
+        "description": "Requires the bearer token in the header; the browse cookie is refused. A queued job is picked up by the server's worker, so a client shows progress rather than a promise.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JobRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "queued",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "job"
+                  ],
+                  "properties": {
+                    "job": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "body is not a JSON object, is oversized, or lacks a required field"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "409": {
+            "description": "job rejected: the source, the target or the space says no; the detail names which"
+          },
+          "413": {
+            "description": "body larger than 64 KiB"
+          }
+        }
       }
     },
     "/v1/jobs/{job_id}": {
@@ -448,6 +597,172 @@
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/v1/jobs/{job_id}/cancel": {
+      "post": {
+        "operationId": "cancelJob",
+        "summary": "Stop a queued job now, or a running one after its current partition",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "the job record as stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "job"
+                  ],
+                  "properties": {
+                    "job": {
+                      "type": "object",
+                      "description": "record: state, progress, request, error, history"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "no such job"
+          },
+          "409": {
+            "description": "the job exists but its state refuses the action (complete, one writer, no space)"
+          }
+        }
+      }
+    },
+    "/v1/jobs/{job_id}/resume": {
+      "post": {
+        "operationId": "resumeJob",
+        "summary": "Re-queue an unfinished job; partitions whose checksum matches are skipped",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "the job record as stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "job"
+                  ],
+                  "properties": {
+                    "job": {
+                      "type": "object",
+                      "description": "record: state, progress, request, error, history"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "no such job"
+          },
+          "409": {
+            "description": "the job exists but its state refuses the action (complete, one writer, no space)"
+          }
+        }
+      }
+    },
+    "/v1/sources": {
+      "get": {
+        "operationId": "listSources",
+        "summary": "CSV files an export can start from \u2014 names, sizes and times; no file is opened",
+        "parameters": [
+          {
+            "name": "dir",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "absolute directory; default: the served root"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dir",
+                    "count",
+                    "sources"
+                  ],
+                  "properties": {
+                    "dir": {
+                      "type": "string"
+                    },
+                    "count": {
+                      "type": "integer"
+                    },
+                    "truncated": {
+                      "type": "boolean"
+                    },
+                    "sources": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "path": {
+                            "type": "string"
+                          },
+                          "size_bytes": {
+                            "type": "integer"
+                          },
+                          "modified_utc_us": {
+                            "type": "integer"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "dir is not absolute"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "no such directory"
           }
         }
       }

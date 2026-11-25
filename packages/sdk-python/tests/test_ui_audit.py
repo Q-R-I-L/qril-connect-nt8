@@ -22,7 +22,7 @@ import urllib.request
 
 import pytest
 
-from qril_connect.api import API_MAP, serve_in_background
+from qril_connect.api import API_MAP, WRITE_MAP, serve_in_background
 from qril_connect.control_center import ui
 
 REPO = pathlib.Path(__file__).resolve().parents[3]
@@ -40,9 +40,27 @@ def _spec_paths() -> set[str]:
     return set(json.loads(SPEC.read_text(encoding="utf-8"))["paths"])
 
 
+def _spec_methods() -> dict[str, set[str]]:
+    """path → the HTTP methods the specification declares for it."""
+    paths = json.loads(SPEC.read_text(encoding="utf-8"))["paths"]
+    return {path: {name for name in methods if name in ("get", "post", "put", "patch", "delete")} for path, methods in paths.items()}
+
+
 def _get(base: str, path: str, token: str) -> tuple[int, dict]:
     request = urllib.request.Request(base + path)
     request.add_header("Authorization", f"Bearer {token}")
+    try:
+        with urllib.request.urlopen(request, timeout=10) as response:
+            return response.status, json.loads(response.read() or b"{}")
+    except urllib.error.HTTPError as error:
+        return error.code, json.loads(error.read() or b"{}")
+
+
+def _post(base: str, path: str, token: str, body: dict | None = None) -> tuple[int, dict]:
+    data = json.dumps(body if body is not None else {}).encode()
+    request = urllib.request.Request(base + path, data=data, method="POST")
+    request.add_header("Authorization", f"Bearer {token}")
+    request.add_header("Content-Type", "application/json")
     try:
         with urllib.request.urlopen(request, timeout=10) as response:
             return response.status, json.loads(response.read() or b"{}")
@@ -64,7 +82,13 @@ def served(exported, tmp_path: pathlib.Path):
 
 
 def test_the_api_map_names_exactly_the_documented_paths():
-    documented = {_template(path) for path in _spec_paths()}
+    """Every *read* path the spec declares appears in the map, and nothing else does.
+
+    The POST-only paths (`/v1/jobs/{id}/cancel|resume`) are not reads and live in `WRITE_MAP`;
+    they are checked by the test below, against the same specification.
+    """
+    methods = _spec_methods()
+    documented = {_template(path) for path, names in methods.items() if "get" in names}
     mapped = {_template(path) for path, _why in API_MAP}
     # `/v1/openapi.json` serves the specification itself and is deliberately not advertised as
     # part of the data API; everything else has to appear in both places.
@@ -92,17 +116,40 @@ def test_every_advertised_path_is_actually_answered(served):
         assert payload.get("error") != "not found", f"{path} is advertised but not routed"
 
 
-def test_the_api_is_still_read_only(served):
+def test_the_write_map_names_only_paths_the_spec_declares():
+    """The write paths are a different promise, not a second contract.
+
+    A GUI built from this page sends exactly these; a path that is advertised here and missing in
+    `openapi.json` is a caller that gets a 404 it cannot explain.
+    """
+    documented = _spec_paths()
+    methods = _spec_methods()
+    for entry in WRITE_MAP:
+        method, path = entry[0].split()[:2]
+        bare = path.split("?")[0]
+        assert bare in documented, (method, bare)
+        assert method.lower() in methods[bare], (method, bare, methods[bare])
+
+
+def test_the_api_has_exactly_one_write_path_and_it_is_the_queue(served):
+    """`POST` exists for the export queue and for nothing else.
+
+    This replaces the earlier "the API is read-only" guard, and keeps its purpose: the moment a
+    second write path appears — an order endpoint above all — this file has to be edited on
+    purpose, by someone who read the comment.
+    """
     base, token = served
-    for method in ("POST", "PUT", "PATCH", "DELETE"):
+    for path in ("/v1/orders", "/v1/accounts", "/v1/flatten", "/v1/datasets"):
+        status, _payload = _post(base, path, token, body={})
+        assert status == 404, path
+    # PUT/PATCH/DELETE are not implemented at all: 501 from the base handler, nothing written.
+    for method in ("PUT", "PATCH", "DELETE"):
         request = urllib.request.Request(base + "/v1/jobs", method=method)
         request.add_header("Authorization", f"Bearer {token}")
         try:
             with urllib.request.urlopen(request, timeout=10) as response:  # pragma: no cover
                 pytest.fail(f"{method} /v1/jobs answered {response.status}")
         except urllib.error.HTTPError as error:
-            # 405 from `do_POST` (the handler's own refusal), 501 from the base handler for the
-            # methods the server does not implement at all. Both mean: nothing was written.
             assert error.code in (405, 501), (method, error.code)
 
 

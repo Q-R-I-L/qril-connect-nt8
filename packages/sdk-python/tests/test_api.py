@@ -139,14 +139,20 @@ def test_openapi_is_served_versioned_and_declares_the_token(served):
     assert {"bearerAuth": []} in payload["security"]
 
 
-def test_write_methods_are_not_served(served):
+def test_write_methods_are_not_served_outside_the_queue(served):
+    """`POST /v1/jobs` is the only write path; every other path refuses a POST.
+
+    404 rather than 405 because an unlisted write target must not confirm that the path exists —
+    the same reasoning as the 401 before routing.
+    """
     base, token, _file = served
-    request = urllib.request.Request(base + "/v1/datasets", data=b"{}", method="POST")
-    request.add_header("Authorization", f"Bearer {token}")
-    with pytest.raises(urllib.error.HTTPError) as error:
-        urllib.request.urlopen(request, timeout=10)
-    assert error.value.code == 405
-    assert "read-only" in json.loads(error.value.read())["error"]
+    for path in ("/v1/datasets", "/v1/health", "/v1/orders"):
+        request = urllib.request.Request(base + path, data=b"{}", method="POST")
+        request.add_header("Authorization", f"Bearer {token}")
+        with pytest.raises(urllib.error.HTTPError) as error:
+            urllib.request.urlopen(request, timeout=10)
+        assert error.value.code == 404, path
+        assert json.loads(error.value.read())["error"] == "not found"
 
 
 def test_write_methods_are_refused_before_authentication(served):

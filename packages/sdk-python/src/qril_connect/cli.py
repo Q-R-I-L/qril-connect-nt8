@@ -909,6 +909,7 @@ def cmd_serve(args: argparse.Namespace) -> int:
         jobs_root = state_root / "jobs"
     port = args.port if args.port is not None else int(values["api_port"])
     pipe = getattr(args, "pipe", None) or str(values["addon_pipe"])
+    wants_worker = bool(getattr(args, "worker", True))
     server, thread = serve_in_background(
         pathlib.Path(args.root),
         args.host,
@@ -917,14 +918,21 @@ def cmd_serve(args: argparse.Namespace) -> int:
         jobs_root,
         pipe,
         state_root=state_root,
+        worker=wants_worker,
     )
     print(
-        f"qril-connect API on {address_of(server)}  (read-only, loopback, bearer token required)",
+        f"qril-connect API on {address_of(server)}  (loopback, bearer token required; "
+        f"queue worker {'running' if wants_worker else 'off'})",
         flush=True,
     )
     print(
         "endpoints: /v1/health  /v1/datasets  /v1/datasets/<name>/manifest  /v1/quality/<name>"
-        "  /v1/jobs  /v1/jobs/<id>  /v1/openapi.json",
+        "  /v1/jobs  /v1/jobs/<id>  /v1/sources  /v1/openapi.json",
+        flush=True,
+    )
+    print(
+        "writes: POST /v1/jobs (create an export), POST /v1/jobs/<id>/cancel|resume"
+        "  — nothing here can place an order",
         flush=True,
     )
     pair_url = server.pair_url
@@ -1354,19 +1362,27 @@ def build_parser() -> argparse.ArgumentParser:
     p_rb.add_argument("--commit", help="commit hash to record in the manifest, when known")
     p_rb.set_defaults(func=cmd_release_bundle)
 
-    p_serve = sub.add_parser("serve", help="read-only local API (loopback only, bearer token)")
+    p_serve = sub.add_parser(
+        "serve", help="local API and control centre (loopback only, bearer token); runs the queue"
+    )
     p_serve.add_argument("root", help="directory containing datasets")
     p_serve.add_argument("--host", default="127.0.0.1")
     p_serve.add_argument("--port", type=int, default=None, help="default: api_port from the configuration, else 8765")
     p_serve.add_argument("--token-file", default=None, help="where the API token lives (default: user state dir)")
     p_serve.add_argument("--state", default=None, help="job state directory to expose (default: user state dir)")
     p_serve.add_argument(
+        "--no-worker",
+        dest="worker",
+        action="store_false",
+        help="queue jobs without running them (the CLI's 'qrconnect jobs run' does that instead)",
+    )
+    p_serve.add_argument(
         "--pipe",
         default=None,
         help="add-on pipe the control centre asks for connection state and price snapshots "
         "(default: addon_pipe from the configuration, else qril-connect)",
     )
-    p_serve.set_defaults(func=cmd_serve)
+    p_serve.set_defaults(func=cmd_serve, worker=True)
 
     p_agent = sub.add_parser(
         "agent",

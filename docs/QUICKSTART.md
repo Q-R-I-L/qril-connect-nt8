@@ -140,7 +140,9 @@ redirects to `/ui`. The API itself needs the bearer token on every path:
 curl -H "Authorization: Bearer $(cat ~/.local/state/qril-connect/api-token)" http://127.0.0.1:8765/v1/datasets
 ```
 
-The server binds to loopback only and refuses any other host. There are no write endpoints.
+The server binds to loopback only and refuses any other host. Its only write endpoint is
+`POST /v1/jobs`, which queues an export; it takes the bearer token in the header and not the
+browse cookie. Nothing here can place an order.
 
 ## 7. Agents
 

@@ -81,9 +81,18 @@ def test_openapi_spec_matches_the_served_paths():
         ).read_text(encoding="utf-8")
     )
     assert spec["openapi"].startswith("3.1")
-    assert {"/v1/health", "/v1/datasets"} <= set(spec["paths"])
-    for path, methods in spec["paths"].items():
-        assert set(methods) <= {"get"}, f"{path} declares a non-read method in a read-only API"
+    assert {"/v1/health", "/v1/datasets", "/v1/jobs", "/v1/sources"} <= set(spec["paths"])
+    # Reads everywhere, and exactly one path that writes: the export queue.
+    writes = {
+        path
+        for path, methods in spec["paths"].items()
+        if {"post", "put", "patch", "delete"} & set(methods)
+    }
+    assert writes == {
+        "/v1/jobs",
+        "/v1/jobs/{job_id}/cancel",
+        "/v1/jobs/{job_id}/resume",
+    }, f"the specification declares a write path nobody reviewed: {writes}"
 
 
 def test_the_release_process_only_names_commands_that_exist():
