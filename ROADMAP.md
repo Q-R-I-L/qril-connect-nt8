@@ -186,10 +186,55 @@ tool says which part of the data it could not judge; and no README claim lacks a
       asserting that the spilled and in-memory paths write identical bytes. The cost is temporary
       disk (the size of the source) and ~26 % more time at 1M rows; both are in `BENCHMARK.md`
 
+## Windows Control Center — the GUI order of 2026-11-24
+
+Source: `QRIL-Connect-NT8-Hermes-Enterprise-Auftrag-Windows-GUI-2026-11-24.docx` (native Windows
+WPF app plus an NT8 mini panel). Sequence and gates come from `docs/ui/UI-00-AUDIT-IA.md`; the
+order itself forbids any schedule promise before UI-00.
+
+- [x] **UI-00 — Audit and IA**: screen inventory against the endpoints that actually answer
+      (status `served`/`partial`/`blocked` per area), the nine-state model, the runtime decision
+      measured (WPF `net8.0-windows` compiles on the Linux host with `EnableWindowsTargeting`,
+      0 errors; running and the `net48` add-on build stay Windows-only), and the security-gate
+      matrix. It also found that four areas — Connections, Quotes, Diagnostics, QRIL pairing —
+      have no `/v1` endpoint at all, and that `API_MAP` advertised a quality path the server
+      does not answer.
+- [x] **UI-01 — Design system**: `design/tokens/qril-connect.tokens.json` +
+      `design/i18n/strings.json` are the only source; `design/tools/gen_theme.py` generates the five
+      WPF dictionaries and `--check` fails on drift. `QRIL.Connect.DesignSystem` builds with 0 errors
+      (XAML markup-compile included), 34 tests enforce both palettes above 4.5:1/3:1, complete `en`/`de`
+      parity and no raw hex in a view. Visual acceptance against Design 01–03 needs the Windows host.
+- [~] **UI-02 — Native shell**: WPF app with all eleven areas, connection bar, status bar and one
+      state mechanism for Loading/Offline/Permission Denied/Error/Unknown; six views read the
+      agent, five name the missing endpoint. Builds with 0 warnings/0 errors on this host. Open:
+      Windows run, DPI matrix, screen reader, installer/uninstaller and signing.
+- [~] **UI-03 — Historical & Integrity**: the agent side is done — `POST /v1/jobs` queues a real
+      export (validated before it is stored), `…/cancel|resume` stop and re-queue it, `/v1/sources`
+      lists the CSVs a picker can offer, and the server drains the queue in-process so the window
+      shows a job that runs. Open: the WPF export studio (form + job actions) and the native NT8
+      reference comparison of UI-03.
+- [ ] **UI-04 — Trade sync read-only**
+- [~] **UI-05 — Risk-gated orders**: the agent side is in — the policy file (`qrconnect guard`),
+      a guard that judges every order before it becomes a frame (`enabled`, `dry_run`, `sim_only`,
+      account allowlist, quantity, notional, rate, client-order-id), `/v1/policy` for the verdict and
+      `POST /v1/orders` for preview/submit, plus the WPF ticket whose Send button exists only when
+      the agent says ARMED. The add-on answers `order.submit` on the same pipe (`OrderPipe.cs`,
+      feature `orders`, `order.ack`/`order.rejected`) and the C# self-test drives it end to end.
+      Open: the live run against NT8 (net48 build + SIM matrix, Windows host only), flatten under
+      the guard, and the release decision that arms it.
+- [ ] **UI-06 — QRIL & SI-LE**, [ ] **UI-07 — QA & handover**
+
 ## Later — and only with a separate security review
 
-- [ ] Order gateway, SIM only: account allowlist, quantity and notional limits,
-      kill switch, dry run, audit trail, reconciliation (WP-15)
+- [~] Order gateway, SIM only: account allowlist, quantity and notional limits, kill switch,
+      dry run, audit trail (WP-15) — **the gate, its policy file and the dry run are in**, on
+      `wp/wp-19-order-gateway-rest` and awaiting approval (Rule 6): `qrconnect guard show|write`
+      writes the one file the guard reads, an unknown key or a wrong type disables orders instead
+      of limiting them, `dry_run` stays on unless switched off in writing, a policy reload keeps
+      the identifier ledger and the kill switch, and the flatten plan (audit S8) goes through the
+      same guard — a position above the limit is refused, never split. Open: the SIM order matrix
+      of §17.3, cancel/modify under the guard, reconciliation after an unclear status, and the
+      `net48` build of the add-on wiring
 - [~] Optional QRIL pairing (WP-16), **local half shipped**: off by default, a scoped and expiring
       record, revocation that works offline, and a staging directory for a DataVault import
       (`qrconnect qril-prepare`). Open: the exchange itself — endpoint contract, revoke route and

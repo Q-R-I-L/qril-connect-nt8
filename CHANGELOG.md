@@ -6,6 +6,89 @@ entries under *Unreleased* are on `main` but not published.
 
 ## [Unreleased]
 
+### Added — UI-02: the native shell, and the nine states in one place
+
+- **`apps/control-center/QRIL.Connect.Desktop`** — the WPF shell: connection bar (what this window
+  is talking to), navigation rail with all eleven areas, work area, status bar (where the numbers
+  came from). `app.manifest` declares Per-Monitor-V2 DPI, because 150 % on a second monitor is
+  where a system-DPI-aware window goes blurry.
+- **Six views with a source, five with a reason.** Dashboard, Historical, Integrity and Developer
+  read the agent; Health and Settings show label/value rows each with its origin; the rest render a
+  `NoticeView` that names what is missing instead of an empty table. A disabled button is an
+  invitation to ask why; an empty grid reads as "no data". Neither is honest here.
+- **Every number comes from the request that drew it.** No percentage, no ETA, no latency, no
+  "Risk Limits Active": the mock-ups show all of them and the order forbids presenting them as
+  facts (§3, §5, §8). A dataset that was never validated keeps its own column value, and the tiles
+  show `—` rather than `0` when there is nothing to count.
+- **`AgentClient` computes nothing.** Loopback HTTP plus bearer token only: no dataset file, no
+  `qrconnect` subprocess, no add-on pipe. A non-loopback address is refused, the token goes into
+  the `Authorization` header and nowhere else — the UI shows the token *file*, never the token.
+- **`scripts/check-control-center.sh`** builds both projects and checks the generated dictionaries
+  in one command: this is the evidence path on a host without a desktop session. `build.ps1`
+  publishes on Windows and verifies the artefact exists rather than trusting the exit code.
+- Measured here: both projects build with **0 warnings, 0 errors** (XAML markup-compile included)
+  on Linux/.NET 8.0.426; three new tests keep the rail, the pages and the string keys in step.
+  Running the window, DPI, screen reader and installer remain Windows work and are listed as open
+  in `docs/ui/UI-02-NATIVE-SHELL.md` §5 — compiling is not starting.
+
+### Added — UI-01: one token file, generated dictionaries, and a computed contrast floor
+
+
+- **`design/tokens/qril-connect.tokens.json`** + **`design/i18n/strings.json`** are the only place a
+  colour, a size or a sentence is written. `design/tools/gen_theme.py` writes five WPF dictionaries
+  (`Tokens.Dark`, `Tokens.Light`, `Tokens.Common`, `Strings.en`, `Strings.de`) into
+  `apps/control-center/QRIL.Connect.DesignSystem/Themes/`; `--check` fails on drift, so „generated"
+  cannot decay into „generated once".
+- **`QRIL.Connect.DesignSystem`** — WPF class library (`net8.0-windows`, `EnableWindowsTargeting`):
+  0 errors, 0 warnings, XAML markup-compile included. `Themes/Controls.xaml` is hand-written and uses
+  token keys only: text styles, `Card`/`Panel`/`Divider`/`Header.Bar`/`Status.Bar`, status pills
+  (`Pill.Ok/Warn/Bad/Unknown/Offline/Info`), `Button.Primary/Secondary/Danger` with a token focus ring,
+  `Nav.Item` (RadioButton, selection from `state.nav.selected.*`), `Input.Text` and `Grid.Base` for
+  `DataGrid`. `ThemeResources.Apply(theme, language)` swaps palette and string pack at runtime.
+- **The contrast test changed the palette before it shipped**, which is what it is for: `border.strong`
+  was `#334155` — 1,69:1 on the card, invisible as a control boundary — now `#556A82` (3,15:1); and
+  `unknown.onTint` did not exist in either palette, so an „Unknown" pill would have borrowed its
+  neighbour's text colour. The design's `#2F80ED` also fails AA with white text (3,87:1), so the fill
+  is `#1F6FEB` (4,63:1) and links use `#58A6FF` (6,94:1).
+- 34 new tests (`tests/test_design_system.py`): both palettes complete and identically named, every
+  declared pair above its floor (4.5:1 text, 3:1 boundary) in **both** themes, every status family with
+  tint + text colour + glyph + word, both languages complete with no German left in the English
+  default, no raw hex outside the generated dictionaries, every `StaticResource` resolving, and the
+  committed XAML byte-identical to the generator output.
+
+### Added — UI-00: the audit and the screen inventory the Windows shell is built on
+
+- **`docs/ui/UI-00-AUDIT-IA.md`** — the deliverable the Windows-GUI order asks for **before** any
+  implementation (§1: „Bevorzugter Technologiestack … als Architekturvorschlag vor Implementierung
+  zu validieren"). It contains: the runtime decision measured rather than assumed, the screen
+  inventory (ten §10.2 areas plus Limits, each with the path that actually answers it, its status
+  and its gap), the nine-state model (Loading/Empty/Success/Warning/Error/Offline/Stale/Permission
+  Denied/Unknown) with the trigger each state has in this codebase, the deviations from the three
+  design mock-ups that the order itself demands (no „Datenqualität 100 %", no „Risk Limits Active"
+  as evidence, no active New Order/Flatten, no live-feed claim), and the security-gate matrix for
+  the order path.
+- **WPF compiles on the development host** — measured with .NET SDK 8.0.426 and
+  `EnableWindowsTargeting=true`: a `net8.0-windows`/`UseWPF` probe builds in 19.6 s with 0 errors.
+  That is the evidence path for UI-01/UI-02 (XAML markup-compile included) without touching the
+  trading host; running the app, DPI scaling, screen reader and the `net48` add-on build remain
+  Windows-only and are reported as „not measured here", never as done.
+- **Four screens have no endpoint** — the audit names them with the function that already exists
+  behind the CLI (`connection.inspect`, `quotes`, `diagnostics`, `integrations.qril`) so the
+  follow-up work is „expose what is there", not a second implementation. Recorded, not silently
+  worked around: a client that reads files or shells out to the CLI would be a second truth.
+- `tests/test_ui_audit.py` (8 tests) keeps the document from rotting: every page in `ui.NAV` must
+  appear in the inventory, every `/v1` path it cites must exist (except in the two sections that
+  name the known gaps on purpose), all nine states must be named, and the order area must stay
+  documented as blocked.
+
+### Fixed — the API map advertised a path the server does not answer
+
+- **`API_MAP`** (`api.py`) named `/v1/datasets/{name}/quality` and `/v1/jobs/{id}`; the handler
+  answers `/v1/quality/{name}` and `/v1/jobs/{job_id}`. The map is what `/ui/api` — the Developer
+  Center — prints as *the* endpoint list, so anyone following it called a 404 and blamed the agent.
+  The comment above it claimed „a test keeps the two from drifting apart"; no such test existed.
+  Now the map matches `openapi.json` in both directions and a test fails when either side drifts.
+
 ### Added — the installer-free path and the launcher (§11, §10 launcher)
 
 - **`qrconnect agent`** (`qril_connect/agent.py`) — the same server as `serve`, started the way a
@@ -102,6 +185,44 @@ entries under *Unreleased* are on `main` but not published.
 - 8 new tests (555 at this ref), including byte-equality between both paths, exact round-trip of
   awkward prices (`0.1 + 0.2`, `-0.0`, `1e-9`), duplicate preservation, and the stale-directory
   cleanup.
+### Added — OB-07 rest: the order policy, a dry run, and a flatten that the guard also guards
+
+- **The policy file is now a thing** (`packages/data-contracts/policies/order-policy.example.json`,
+  `qrconnect guard show|write`, `/ui/orders`): a declared key set (`schema`, `enabled`, `dry_run`,
+  `sim_only`, `allowed_accounts`, `max_quantity`, `max_notional`, `max_orders_per_minute`),
+  type- and range-checked, unknown keys refused. It lives with the agent, not the add-on — the
+  add-on only reads it, so arming the order path is one deliberate act in one place, with a path,
+  a checksum and a diff. `write` changes only the values you name and puts the file at mode 0600.
+  The example file is the **shared fixture**: the Python writer produces those exact bytes and the
+  .NET self-test parses them, so the two languages cannot drift apart.
+- **Fail-closed, twice**: no file, an unreadable file, an unknown key, a wrong type or
+  `enabled` without an account all resolve to `OrderGuardPolicy.FailClosed()` — orders disabled
+  *and* no account to send to. `enabled` without `allowed_accounts` is reported as a
+  configuration error instead of a guard that quietly refuses everything.
+- **`dry_run` is a second lock, on by default** (`GuardCode.DryRun`): the guard judges and the log
+  records what *would* have been sent, but `Allowed` stays false, so no host can send. The dry run
+  registers no `client_order_id` and consumes no rate-limit slot — it did not send, so it must not
+  block the real order that follows. `OrderDecision.WouldSend` names the distinction instead of
+  blurring it.
+- **A policy reload keeps the guard**: `OrderGuard.UpdatePolicy` swaps the limits into the *same*
+  instance, so the identifier ledger and the kill switch survive. `OrderPolicyWatcher` re-reads the
+  file only when it changed (one `stat` per order, not per tick), and a deleted file counts as a
+  change. A reload never lifts a halt — only `Resume()` does.
+- **`OrderGateway`**: check, then send through a delegate, and be honest about the gap between the
+  two. A host that refuses an order (or throws) answers `GuardCode.HostRefused`, the audit trail
+  gets the line, and nothing is reported as sent. A gateway with no sender does not pretend.
+- **Local flatten (audit S8)**: `PlanFlatten` cancels the working orders first, then closes each
+  position with one market order in the opposite direction — each of them through the guard.
+  Identifier from the content (`flatten-<account>-<instrument>-<qty>-<n>`), not from the clock, so
+  a second click on an unchanged position is a duplicate instead of a second close. A position
+  above `max_quantity` is **refused and named**, never silently split. The plan uses
+  `OrderGuard.Preview` (judges, books nothing); execution goes through `Submit`, so a plan is not
+  a permission.
+- `/ui/orders` now shows the policy the guard would apply and the verdict (`orders DISABLED` /
+  `DRY-RUN` / `ARMED` / `REFUSED`) instead of "nothing on this page" — state, still no button.
+- **This branch is not merged** (Rule 6: order execution needs approval): 31 new Python tests
+  (578 in the suite) and 79 new self-test checks (**255** green on Linux), plus the
+  `net48` build of the add-on wiring, which is unverified here and stays on the open list.
 
 ### Added — OB-09 rest: examples that run, and a client that pages
 

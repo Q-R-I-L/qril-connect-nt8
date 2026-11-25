@@ -1,17 +1,25 @@
-"""Read-only local API.
+"""Local API: read paths over datasets, one write path for the export queue, and one guarded path
+for orders.
 
-Two properties are enforced here, not promised:
+Four properties are enforced here, not promised:
 
 1. **Loopback only.** `make_server` refuses any host that is not a loopback address, so a user
-   cannot expose their data (or, later, an order endpoint) to the network by copying a command from
-   a README.
+   cannot expose their datasets, their queue or their order ticket to the network by copying a
+   command from a README.
 2. **A bearer token is required for every request.** Loopback is not authentication: on a shared
    machine, any local process can reach a loopback port. The token is created on first start with
    mode 0600 outside the dataset directory, so a dataset can be copied or shared without carrying
    a credential with it. There is no unauthenticated endpoint, not even `/v1/health` — one rule is
    easier to keep true than a list of exceptions.
-
-No write endpoints exist in this version.
+3. **A write needs the header, not the cookie.** The browser cookie is issued so a page can be
+   rendered, and a browser attaches it by itself; it cannot attach an Authorization header
+   cross-origin without a preflight. Keying writes on the header is what keeps a page the user
+   happens to have open from queueing work — or an order — on their machine.
+4. **Orders are judged before they are sent, and the judge is the policy file.** `POST /v1/orders`
+   runs the same rules the add-on runs (enabled, dry run, account allowlist, simulation only,
+   quantity, notional, rate, client-order-id) and answers with a code and its reasons. A policy
+   that is disabled, missing or malformed refuses every order; a dry-run policy judges and sends
+   nothing. Nothing here invents a price to make a notional limit pass.
 """
 
 from __future__ import annotations
@@ -26,11 +34,14 @@ import secrets
 import socket
 import threading
 import time
+import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 from . import config as config_module
+from . import orders as orders_module
+from . import policy as policy_module
 from . import resources as resources_module
 from .connection import inspect as inspect_addon
 from .continuous import roll_plan
@@ -39,7 +50,7 @@ from .diagnostics import doctor_lines
 from .exporters.tick import read_ticks_page
 from .history import HistoryError, open_pipe
 from .integrations.qril import status as qril_status
-from .jobs import JobNotFound, JobStore, describe
+from .jobs import JobNotFound, JobRejected, JobRequest, JobStore, describe
 from .logs import parse_level as parse_log_level
 from .logs import read_events as read_log
 from .model import TOOL_VERSION
@@ -53,17 +64,46 @@ LOOPBACK_ONLY_MESSAGE = (
 )
 
 #: The map the control centre prints. It is a list of paths, not a second specification —
-#: `/openapi.json` is the contract, and a test keeps the two from drifting apart.
+#: `/openapi.json` is the contract, and `tests/test_ui_audit.py` keeps the two from drifting
+#: apart. It did drift once: this map named `/v1/datasets/{name}/quality` while the server
+#: answered `/v1/quality/{name}`, so the Developer Center showed a path that 404s.
 API_MAP: list[tuple[str, str]] = [
     ("/v1/health", "version and liveness; authenticated like every other path"),
     ("/v1/datasets", "every dataset in the root with its manifest summary"),
     ("/v1/datasets/{name}/manifest", "the manifest as written, checksums included"),
-    ("/v1/datasets/{name}/quality", "the last validation report, if one was written"),
+    ("/v1/quality/{name}", "the last validation report, if one was written"),
     ("/v1/datasets/{name}/ticks?limit=&after=&contract=", "paged tick rows, one day in memory at a time"),
     ("/v1/jobs", "the queue, with state and error per job"),
-    ("/v1/jobs/{id}", "one job record"),
+    ("/v1/jobs/{job_id}", "one job record"),
+    ("/v1/sources?dir=", "CSV files an export can start from; names and sizes, nothing read"),
+    ("/v1/policy", "the order policy the guard reads, its problems and its verdict"),
     ("/v1/events", "server-sent job changes (not a file watcher)"),
 ]
+
+#: The write paths. Separate from `API_MAP` because they are a different promise — one creates
+#: work, and only one of them exists at all. Advertised on the same page, checked against the same
+#: spec.
+WRITE_MAP: list[tuple[str, str]] = [
+    (
+        "POST /v1/jobs",
+        "queue an export; validated against the source before anything is stored",
+    ),
+    ("POST /v1/jobs/{job_id}/cancel", "stop a queued job, or a running one after its partition"),
+    ("POST /v1/jobs/{job_id}/resume", "re-queue an unfinished job, skipping matching partitions"),
+    ("GET  /v1/sources?dir=", "the CSV files an export can start from"),
+    (
+        "POST /v1/orders",
+        "judge an order against the policy; 'submit' sends it only when the policy is armed",
+    ),
+]
+
+#: A script that posts a job body is capped here, not by the socket. A job request is a handful
+#: of keys; anything larger is a caller that misunderstood the endpoint.
+MAX_JOB_BODY_BYTES = 64 * 1024
+
+#: How many entries a source listing returns. A directory with more CSVs than this is a warehouse,
+#: and a dropdown that never ends is not a picker.
+MAX_SOURCE_ENTRIES = 500
 
 TOKEN_ENV = "QRCONNECT_TOKEN"
 TOKEN_BYTES = 32
@@ -326,6 +366,248 @@ def make_handler(
                     # that pages on `count` alone silently repeats rows on ties.
                     "next_after": rows[-1]["utc_us"] if rows else after,
                     "ticks": rows,
+                }
+            )
+
+        # -- the write path ------------------------------------------------------------------
+
+        def _write_authorized(self) -> bool:
+            """A write needs the token in the header; the browse cookie does not count.
+
+            The cookie exists so a browser can render pages, and a browser sends it by itself on
+            every request to this origin. A header is not sent by itself, and setting one
+            cross-origin needs a preflight this server never grants — so keying writes on the
+            header is what keeps a page the user happens to have open from queueing their work.
+            """
+            scheme, _, value = self.headers.get("Authorization", "").partition(" ")
+            if scheme.lower() != "bearer" or not value.strip():
+                return False
+            return hmac.compare_digest(value.strip().encode(), expected)
+
+        def _read_json(self) -> dict[str, Any] | None:
+            """Read one JSON object, bounded. Returns None after it has already answered."""
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                self._send({"error": "invalid Content-Length header"}, 400)
+                return None
+            if length <= 0:
+                self._send(
+                    {"error": "empty body", "detail": "send a JSON object, see /openapi.json"},
+                    400,
+                )
+                return None
+            if length > MAX_JOB_BODY_BYTES:
+                self._send(
+                    {
+                        "error": "body too large",
+                        "detail": f"at most {MAX_JOB_BODY_BYTES} bytes; a job request is a few keys",
+                    },
+                    413,
+                )
+                return None
+            try:
+                payload = json.loads(self.rfile.read(length).decode("utf-8"))
+            except (UnicodeDecodeError, ValueError) as exc:
+                self._send({"error": "body is not JSON", "detail": str(exc)}, 400)
+                return None
+            if not isinstance(payload, dict):
+                self._send({"error": "body must be a JSON object"}, 400)
+                return None
+            return payload
+
+        def _post_job(self) -> None:
+            payload = self._read_json()
+            if payload is None:
+                return
+            dataset = payload.pop("dataset", None)
+            if dataset is not None:
+                # `dataset` is the friendly form for a caller that does not know where the served
+                # root is: a name below the root, which is where every other path already looks.
+                if "out" in payload:
+                    self._send({"error": "give either 'dataset' or 'out', not both"}, 400)
+                    return
+                name = str(dataset).strip()
+                if not name or "/" in name or "\\" in name or name.startswith(".") or name == "..":
+                    self._send(
+                        {"error": "invalid dataset name", "detail": "a name below the served root, no separators"},
+                        400,
+                    )
+                    return
+                payload["out"] = str(root / name)
+            try:
+                request = JobRequest.from_dict(payload)
+            except KeyError as exc:
+                self._send(
+                    {
+                        "error": f"missing field {exc.args[0]!r}",
+                        "detail": "'csv' is the source file; give 'dataset' (a name under the root) or 'out'",
+                    },
+                    400,
+                )
+                return
+            except (TypeError, ValueError) as exc:
+                self._send({"error": "invalid job request", "detail": str(exc)}, 400)
+                return
+            try:
+                job = JobStore(job_state).submit(request)
+            except JobRejected as exc:
+                # Rejected means "not queued", and the sentence says why. 409: the request was
+                # understood and the state says no (finished dataset, second writer, no space).
+                self._send({"error": "job rejected", "detail": str(exc)}, 409)
+                return
+            except OSError as exc:
+                self._send({"error": "job could not be stored", "detail": str(exc)}, 500)
+                return
+            self._send({"job": describe(job)}, 201)
+
+        def _post_job_action(self, job_id: str, action: str) -> None:
+            if not job_id or "/" in job_id or "\\" in job_id or job_id.startswith("."):
+                self._send({"error": "invalid job id"}, 400)
+                return
+            if action not in ("cancel", "resume"):
+                self._send(
+                    {
+                        "error": "not found",
+                        "detail": "the only job actions are 'cancel' and 'resume'",
+                    },
+                    404,
+                )
+                return
+            store = JobStore(job_state)
+            try:
+                job = store.cancel(job_id) if action == "cancel" else store.resume(job_id)
+            except JobNotFound:
+                self._send({"error": "no such job"}, 404)
+                return
+            except JobRejected as exc:
+                self._send({"error": "job rejected", "detail": str(exc)}, 409)
+                return
+            self._send({"job": describe(job)})
+
+        def _policy(self) -> None:
+            """The policy as the agent reads it — with the verdict, never only the values."""
+            policy, problems, path = orders_module.policy_state()
+            self._send(
+                {
+                    "path": path,
+                    "exists": pathlib.Path(path).exists(),
+                    "policy": policy,
+                    "problems": problems,
+                    "verdict": policy_module.verdict(policy, problems),
+                }
+            )
+
+        def _post_order(self) -> None:
+            """Judge one order; send it only when the policy says so.
+
+            The status code carries the outcome, because a caller that reads only the code must not
+            mistake a refusal for an acceptance:
+
+            * `200` — dry run: the order is valid and nothing was sent (`DRY_RUN`).
+            * `409` — refused by the guard; `code` and `reasons` say why.
+            * `202` — accepted and written to the pipe; the add-on's answer is in `answer`.
+            * `502` — the pipe failed, so whether the order arrived is **unknown**.
+            """
+            payload = self._read_json()
+            if payload is None:
+                return
+            mode = str(payload.get("mode") or "preview").strip().lower()
+            if mode not in ("preview", "submit"):
+                self._send({"error": "mode must be 'preview' or 'submit'"}, 400)
+                return
+            try:
+                request = orders_module.parse(payload)
+            except orders_module.OrderRejected as exc:
+                self._send({"error": exc.code, "reasons": list(exc.reasons)}, 400)
+                return
+
+            policy, problems, _path = orders_module.policy_state()
+            registry = orders_module.Registry()
+            try:
+                seen = tuple(registry.read()["ids"])
+                recent = registry.recent_sends()
+            except orders_module.OrderRejected as exc:
+                self._send({"error": exc.code, "reasons": list(exc.reasons)}, 409)
+                return
+
+            decision = orders_module.judge(
+                request,
+                policy,
+                problems,
+                seen_ids=seen,
+                recent_sends=recent,
+                price=request.limit_price,
+            )
+            body: dict[str, Any] = {"decision": decision.as_dict()}
+
+            if not decision.would_send or mode == "preview":
+                if decision.code in orders_module.REFUSED_CODES:
+                    self._send(body, 409)
+                else:
+                    self._send(body)
+                return
+
+            # Recorded BEFORE the frame leaves: a crash between the two may burn an id, which is
+            # the safe direction. Recording afterwards would allow the same click twice.
+            try:
+                registry.record(request.client_order_id or f"qrc-{uuid.uuid4().hex[:12]}")
+            except orders_module.OrderRejected as exc:
+                self._send({"error": exc.code, "reasons": list(exc.reasons)}, 409)
+                return
+
+            result = orders_module.submit(
+                request, decision, open_pipe, pipe_name=self._pipe, timeout=5.0
+            )
+            body["result"] = result
+            if result.get("code") == orders_module.ALLOWED:
+                self._send(body, 202)
+                return
+            # 502, not 409: a refusal is an answer, and this is the absence of one.
+            self._send(body, 502)
+
+        def _sources(self, parsed: Any) -> None:
+            """The CSV files an export can start from — names, sizes, times, nothing read.
+
+            The window runs where the agent runs, so the file picker belongs to the agent: a path
+            typed into a Windows dialog is a path on the machine that holds the data. Sizes come
+            from the directory entry; no file is opened, no header is parsed.
+            """
+            query = parse_qs(parsed.query)
+            raw = (query.get("dir") or [""])[0]
+            directory = pathlib.Path(raw).expanduser() if raw else root
+            if not directory.is_absolute():
+                self._send({"error": "dir must be an absolute path"}, 400)
+                return
+            if not directory.is_dir():
+                self._send({"error": "no such directory", "detail": str(directory)}, 404)
+                return
+            entries: list[dict[str, Any]] = []
+            try:
+                for path in directory.iterdir():
+                    if len(entries) >= MAX_SOURCE_ENTRIES:
+                        break
+                    if path.suffix.lower() not in (".csv", ".txt") or not path.is_file():
+                        continue
+                    stat = path.stat()
+                    entries.append(
+                        {
+                            "name": path.name,
+                            "path": str(path),
+                            "size_bytes": stat.st_size,
+                            "modified_utc_us": int(stat.st_mtime * 1_000_000),
+                        }
+                    )
+            except OSError as exc:
+                self._send({"error": "directory could not be listed", "detail": str(exc)}, 500)
+                return
+            entries.sort(key=lambda item: item["modified_utc_us"], reverse=True)
+            self._send(
+                {
+                    "dir": str(directory),
+                    "count": len(entries),
+                    "truncated": len(entries) >= MAX_SOURCE_ENTRIES,
+                    "sources": entries,
                 }
             )
 
@@ -628,7 +910,7 @@ def make_handler(
                 self._send_html(ui.orders_page(TOOL_VERSION))
                 return
             if path == "/ui/api":
-                self._send_html(ui.api_page(API_MAP, TOOL_VERSION))
+                self._send_html(ui.api_page(API_MAP, TOOL_VERSION, writes=WRITE_MAP))
                 return
             if path == "/ui/qril":
                 self._send_html(ui.qril_page(qril_status()))
@@ -687,7 +969,18 @@ def make_handler(
                 self._send_html(ui.settings_page(facts, TOOL_VERSION))
                 return
             if path == "/v1/health":
-                self._send({"status": "ok", "tool": "qril-connect", "version": TOOL_VERSION})
+                worker = getattr(self.server, "job_worker", None)
+                self._send(
+                    {
+                        "status": "ok",
+                        "tool": "qril-connect",
+                        "version": TOOL_VERSION,
+                        # Whether a queued export will actually start. A client that shows a
+                        # "Start" button needs to know that before it promises progress.
+                        "worker": bool(worker and worker.is_alive()),
+                        "writes": "jobs",
+                    }
+                )
                 return
             if path == "/v1/datasets":
                 self._send({"datasets": datasets(root)})
@@ -714,6 +1007,12 @@ def make_handler(
                 self._send(
                     {"state": str(store.root), "jobs": [describe(job) for job in store.jobs()]}
                 )
+                return
+            if path == "/v1/sources":
+                self._sources(parsed)
+                return
+            if path == "/v1/policy":
+                self._policy()
                 return
             if path.startswith("/v1/jobs/"):
                 job_id = path.split("/", 3)[3]
@@ -748,18 +1047,65 @@ def make_handler(
             self._send({"error": "not found"}, 404)
 
         def do_POST(self) -> None:
-            if not self._authorized():
+            if not self._write_authorized():
                 self._deny()
                 return
-            self._send(
-                {
-                    "error": "this API is read-only",
-                    "detail": "no write endpoints exist in this version",
-                },
-                405,
-            )
+            parsed = urlparse(self.path)
+            path = parsed.path.rstrip("/") or "/"
+            if path == "/v1/jobs":
+                self._post_job()
+                return
+            if path.startswith("/v1/jobs/"):
+                job_id, _, action = path[len("/v1/jobs/") :].partition("/")
+                self._post_job_action(job_id, action)
+                return
+            if path == "/v1/orders":
+                self._post_order()
+                return
+            self._send({"error": "not found"}, 404)
 
     return Handler
+
+
+class JobWorker(threading.Thread):
+    """One worker over the queue the CLI uses, so a job created in the window actually runs.
+
+    A queue that is only drained by a command line is a queue the GUI cannot offer: the window
+    creates a job, the record says QUEUED forever, and the screen honestly reports "queued" while
+    nothing happens. The per-job file lock — not the number of servers — is what keeps two workers
+    from writing the same dataset.
+
+    Failures do not stop the loop: a broken dataset, a full disk or a bad calendar file belongs to
+    the job record (the store writes it there), and the next job still gets its turn.
+    """
+
+    def __init__(self, store: JobStore, *, poll_seconds: float = 0.4) -> None:
+        super().__init__(name="qril-connect-job-worker", daemon=True)
+        self.store = store
+        self.poll_seconds = poll_seconds
+        self._stop = threading.Event()
+        #: Last unexpected error, for `/v1/health`. A count of jobs lives in the records.
+        self.last_error: str | None = None
+
+    def stop(self) -> None:
+        self._stop.set()
+
+    def run_once(self) -> dict[str, Any] | None:
+        """Drain one queued job. Returns its record, or None when the queue was empty."""
+        try:
+            return self.store.run_next()
+        except (JobRejected, JobNotFound):
+            # Both are recorded by the store or mean the record vanished; neither is the worker's
+            # failure to report, and neither should spin the loop.
+            return None
+        except Exception as exc:  # a worker that dies on one dataset serves none
+            self.last_error = f"{type(exc).__name__}: {exc}"
+            return None
+
+    def run(self) -> None:  # pragma: no cover - the loop is exercised through run_once
+        while not self._stop.is_set():
+            if self.run_once() is None:
+                self._stop.wait(self.poll_seconds)
 
 
 class APIServer(ThreadingHTTPServer):
@@ -776,6 +1122,9 @@ class APIServer(ThreadingHTTPServer):
     #: Named pipe of the add-on. Declared, not attached: an attribute only set at runtime is one a
     #: refactor can drop without any test noticing.
     pipe_name: str = "qril-connect"
+    #: The queue drainer, or None when this server was started with `worker=False`. Declared for
+    #: the same reason: `/v1/health` answers whether a queued job will start.
+    job_worker: Any = None
     ui_sessions: dict[str, float]
     pair_code: str | None
     pair_expires: float
@@ -831,6 +1180,7 @@ def make_server(
     jobs_root: pathlib.Path | None = None,
     pipe: str = "qril-connect",
     state_root: pathlib.Path | None = None,
+    worker: bool = False,
 ) -> APIServer:
     if not _is_loopback(host):
         raise SystemExit(LOOPBACK_ONLY_MESSAGE.format(host=host))
@@ -851,6 +1201,12 @@ def make_server(
     #: Nur ein Name: die Flächen fragen diesen Rohrnamen, wenn sie einen Snapshot oder den
     #: Verbindungsstatus brauchen. Ein zweiter Ort für dieselbe Zeichenkette wäre ein Fehler.
     server.pipe_name = pipe
+    if worker:
+        # One drainer per server process, and off unless asked for: `serve` and `agent` ask, a test
+        # server does not — a queue that starts running in every fixture is a test that races.
+        drainer = JobWorker(JobStore(server.jobs_root))
+        drainer.start()
+        server.job_worker = drainer
     return server
 
 
@@ -862,8 +1218,11 @@ def serve_in_background(
     jobs_root: pathlib.Path | None = None,
     pipe: str = "qril-connect",
     state_root: pathlib.Path | None = None,
+    worker: bool = False,
 ) -> tuple[APIServer, threading.Thread]:
-    server = make_server(dataset_root, host, port, token_file, jobs_root, pipe, state_root)
+    server = make_server(
+        dataset_root, host, port, token_file, jobs_root, pipe, state_root, worker
+    )
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     return server, thread

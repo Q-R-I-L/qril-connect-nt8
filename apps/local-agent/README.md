@@ -1,7 +1,7 @@
 # Local agent
 
 The process that does the work: takes a job, pulls history from the add-on, converts, validates,
-writes Parquet and a manifest, serves a read-only API.
+writes Parquet and a manifest, serves a local API whose one write path is the export queue.
 
 **It is not a second implementation.** The agent *is* the Python package in
 `packages/sdk-python` (`pip install qril-connect`, CLI `qrconnect`), started with `qrconnect serve`
@@ -64,7 +64,7 @@ have not run on a licensed Windows host yet — a Linux build proves the recipe,
 
 ## Status
 
-0.1 ships the agent's data core, the CLI and the read-only control centre. `qrconnect agent` plus
+0.1 ships the agent's data core, the CLI and the control centre. `qrconnect agent` plus
 the spec make the installer-free path; the add-on side of the pipe needs a Windows host. Until that
 run exists, `qrconnect export` reads a canonical CSV and `qrconnect validate` / `verify` work on any
 dataset on disk.

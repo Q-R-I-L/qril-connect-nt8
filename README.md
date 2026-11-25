@@ -1,12 +1,63 @@
 # QRIL Connect for NinjaTrader 8
 
-Open-source bridge between NinjaTrader 8 and external research tooling.
+**Export NT8 history without losing a week to a broken dataset.**
 
-**Status: pre-release (`0.1.0.dev0`). Not announced, not supported, not ready for users.**
-The Python data core works and is tested; the NinjaTrader add-on is not part of this release.
+NinjaTrader hands you a CSV and no verdict. QRIL Connect hands you a partitioned Parquet/CSV
+dataset, a SHA-256 manifest and a report that names every day you cannot trust — and says
+`UNKNOWN` instead of `PASS` when it cannot know. Free, open source, and it runs next to NT8 without
+touching your live feed or your orders.
 
-`docs/QUICKSTART.md` takes an empty machine to a validated dataset in ten minutes (install, demo,
-export, queue, local control centre), and every command in it was run from the built wheel.
+```console
+$ qrconnect export --csv "MNQ 12-26.csv" --out data/MNQ --tz America/New_York
+$ qrconnect validate data/MNQ --calendar packages/data-contracts/calendars/cme-equity-index-rth-2026.json
+status    PASS
+cells     240 total, 240 pass, 0 fail, 0 unknown
+
+$ qrconnect validate data/MNQ          # no calendar: completeness is not knowable
+status    UNKNOWN                      # exit code 3 — not PASS, and the reason is on the page
+```
+
+**Status: pre-release (`0.1.0.dev0`).** The data core, the CLI, the local API and the Windows
+control centre are built and tested; the NinjaTrader add-on is built and its live run is open.
+Nothing here is announced or supported yet.
+
+| Where to start | |
+|---|---|
+| **I want to try it** | [`docs/QUICKSTART.md`](docs/QUICKSTART.md) — install, demo, export, queue, control centre; every command was run from the built wheel |
+| **I want to see the claims** | the product site is generated from `website/claims.json`: a claim without a test or a command that proves it does not build |
+| **I want to know what is missing** | [`KNOWN_LIMITATIONS.md`](KNOWN_LIMITATIONS.md) — written before the questions, not after |
+| **I want to build on it** | `POST /v1/jobs` (export queue), `GET /v1/datasets/{name}/ticks` (paged ticks), `/v1/events` (SSE), OpenAPI 3.1, Python + TypeScript clients |
+
+### Who this is for
+
+- **Quant researchers** who need NT8 futures history as partitioned Parquet with a checksum, not a
+  single 4 GB CSV.
+- **Prop desks and small funds** that have to answer "is this dataset complete?" with evidence
+  rather than a feeling — usually right before a backtest result is believed.
+- **Tooling authors** who want a documented local API over NT8 data instead of scraping files.
+
+### Who this is not for
+
+- **Live charting.** There is no market-data stream in this product, and the quote monitor says
+  `STALE` rather than pretending otherwise.
+- **Order routing as a feature.** Orders exist only behind a policy file that is fail-closed, dry run
+  by default and SIM-only unless the policy says otherwise; the add-on's submit path is not released.
+- **Anyone who wants `.ncd` support.** The format is not specified and the rights are unclear, so it
+  is deliberately out of scope. `KNOWN_LIMITATIONS.md` says why.
+
+### What makes it different
+
+Four decisions, each with a test:
+
+1. **Determinism is a test, not a promise.** Two exports of the same source are byte-identical
+   (`test_integrity.py::test_two_exports_are_byte_identical`), which is what makes a manifest
+   checksum mean anything.
+2. **`UNKNOWN` is a result.** Without a session calendar, completeness is not knowable — the verdict
+   is `UNKNOWN` and the exit code says so. Guessing `PASS` is how a bad dataset reaches a backtest.
+3. **No invented value.** A missing commission stays `null`, a missing bid stays absent, a missing
+   day is listed with its evidence. No plausible default anywhere.
+4. **The demo is a test.** The sample dataset carries three deliberate defects, and a test asserts
+   the validator finds exactly those three.
 
 ## The problem this solves
 
@@ -61,13 +112,14 @@ finds exactly those three and no others.
 | `qrconnect jobs list \| show ID \| run [--max N] \| resume ID \| cancel ID \| recover` | the queue: survives the process, resumes by checksum, stops between partitions |
 | `qrconnect manifest DIR` | recompute every SHA-256 recorded in the manifest |
 | `qrconnect agent [--root DIR] [--port N] [--no-browser]` | the same server as `serve`, but started the way a shortcut starts it: roots from the configuration (`dataset_root`, else `<state>/datasets`), one single-use pairing URL opened in the browser, and the server stopped when it exits |
-| `qrconnect serve DIR [--state JOBS]` | read-only API on loopback, **bearer token required**, `/v1/health`, `/v1/datasets`, `/v1/quality/{name}`, `/v1/jobs`, `/v1/datasets/{name}/manifest`, `/v1/datasets/{name}/ticks` (paged by `after`), `/v1/events` (server-sent events for job changes), OpenAPI 3.1; prints a single-use link to the local control centre (`/ui`) |
+| `qrconnect serve DIR [--state JOBS]` | local API on loopback, **bearer token required**, `/v1/health`, `/v1/datasets`, `/v1/quality/{name}`, `/v1/jobs`, `/v1/jobs/{id}/cancel|resume`, `/v1/sources`, `/v1/datasets/{name}/manifest`, `/v1/datasets/{name}/ticks` (paged by `after`), `/v1/events` (server-sent events for job changes), OpenAPI 3.1. Runs the export queue in-process (`--no-worker` switches that off); prints a single-use link to the local control centre (`/ui`) |
 | `qrconnect mock` | the same API over synthetic data, for client development (token included) |
 | `qrconnect mcp DIR` | read-only MCP server over stdio — four tools, no path arguments, no writes |
 | `qrconnect doctor` | what this installation can and cannot do |
 | `qrconnect logs [--tail N] [--level L] [--event NAME] [--json]` | the event log: redacted when the line is written, rotated by size, a damaged line counted not fatal |
 | `qrconnect resources [--root DIR] [--state DIR] [--json]` | measured consumption: memory now and peak, CPU, threads, handles, a bounded disk walk, export counts |
 | `qrconnect config [--config FILE] [--json]` | validate the configuration file and print every effective value with its source; exit `1` on a problem |
+| `qrconnect guard show \| write [--policy FILE] [--account ID] [--enable] [--no-dry-run]` | the order policy: print the guard's verdict and limits, or write the one file that arms the order path (fail-closed, dry run by default, mode 0600) |
 | `qrconnect support-bundle --out FILE [--root DIR] [--state DIR]` | one ZIP for a bug report: doctor output, dataset/job metadata, **redacted** paths and token, no data rows |
 | `qrconnect release-bundle --out DIR [--wheel W] [--commit SHA]` | the download: wheel, per-user install/uninstall scripts, NinjaScript sources, `SHA256SUMS`, manifest — reproducible |
 | `qrconnect pair status \| adopt --endpoint https://api.qril.io --account ID --token-file FILE \| revoke` | the optional QRIL connection for registered qril.io members: off by default, scoped, expiring, revocable offline; the exchange itself is not implemented |
@@ -175,7 +227,7 @@ explicit IANA zone.
   configuration, prints one single-use pairing URL, opens it, and stops the server on exit. The
   launcher (`apps/control-center/launcher.sh` / `launcher.cmd`) and the frozen
   `qril-connect-agent` executable (`apps/local-agent/`) are both this one command.
-- `qrconnect serve <root>` — read-only HTTP with an OpenAPI 3.1 description. It binds to loopback
+- `qrconnect serve <root>` — local HTTP with an OpenAPI 3.1 description. It binds to loopback
   **and** requires a bearer token: on a shared machine any local process can reach a loopback port,
   so the bind address alone is not access control. The token is created on first start, mode 600, in
   your user state directory (`~/.local/state/qril-connect/api-token`, override with
@@ -201,7 +253,15 @@ be walked back to the executions that produced it.
 - A missing commission stays `null`, `net_pnl` stays `null` and the dataset is `UNKNOWN` — an unknown
   fee is not zero.
 
-There is no write endpoint and no order endpoint anywhere in this package.
+There are two write paths, and both need the bearer token in a header — the browse cookie is
+refused, so a page cannot queue work or an order on this machine:
+
+- `POST /v1/jobs` queues an export.
+- `POST /v1/orders` judges an order against the policy file and only sends it when that policy is
+  armed. The guard is fail-closed: no policy file, a malformed one, or `enabled: false` refuses every
+  order; `dry_run` judges and sends nothing; `sim_only` refuses accounts that do not prove they are
+  a simulation. A market order under a notional limit is refused, because its price is unknown —
+  nothing here invents one.
 
 ### Snapshots are what the broker said, not what could be computed
 

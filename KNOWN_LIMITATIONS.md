@@ -16,7 +16,21 @@ Last reviewed: 2026-11-23, for `0.1.0.dev0`.
   installed. The add-on source is in the tree (`apps/nt8-addon/`) and builds for `net48` against
   8.1.8.4, but nothing here is a released artefact and no installer places it inside NT8.
 - **No order entry, no broker login, no account handling.** Not before 0.3, SIM-only, behind a
-  separate security review. There is no order code path in this package at all.
+  separate security review. There is exactly one order *endpoint* and it is guarded: `POST
+  /v1/orders` judges the order against the policy file, answers with a code and its reasons, and
+  sends nothing unless the policy is armed. `qrconnect guard show|write` is the only writer of that
+  file, and both the agent and `OrderGuard`/`OrderGateway` (`packages/core`) read it fail-closed: no
+  file means orders disabled, `dry_run` stays on unless switched off in writing, a policy that
+  cannot be parsed disables everything rather than most things. The add-on answers `order.submit`
+  on the same pipe and advertises the capability as `orders` in its greeting — an add-on that does
+  not offer it gets no order frame at all, so "not supported" never looks like "sent and lost".
+  **Open, and deliberately so:** the live run against NinjaTrader (the `net48` build and a SIM
+  order matrix of §17.3 exist only as a build proof), cancel/modify under the guard from this
+  direction, and reconciliation after an unclear order status.
+- **The flatten plan is not wired to a trigger.** `OrderGateway.PlanFlatten` turns positions and
+  working orders into cancels plus closing market orders, and every closing order goes through the
+  same guard — but nothing in this tree calls it from NT8 (no menu item, no pipe command), and the
+  cancels are counted, not sent. A manual flatten in NinjaTrader itself is untouched.
 - **The packaged executable has not run on Windows.** `qrconnect agent` and the PyInstaller recipe
   (`apps/local-agent/`) are built and exercised on Linux; the Windows `.exe`, its code signing and
   the shortcut that a real installation needs are produced by the Windows CI job and have not been
@@ -37,13 +51,17 @@ Last reviewed: 2026-11-23, for `0.1.0.dev0`.
   protocol, capabilities — and nothing about what is *installed*: no scan for NT8 installations, no
   account overview, no heartbeat history. Those need the Windows host and a GUI, and an add-on that
   is not running cannot be asked anything at all.
-- **A read-only GUI, nothing more.** CLI, read-only API, MCP, and a control centre at `/ui` with all
-  twelve areas of §10.2 in their read-only form: overview, connections, datasets, integrity, quotes,
-  trades & executions, contracts & rollover, orders & risk, API, QRIL, jobs, diagnostics, settings,
-  limits. What is missing is every **write** action — no button starts an export, changes a
-  setting or places an order — and a chart/graph view, which needs a plotting dependency this
-  release does not carry. Pages that would show something without a source (an order book, a
-  heartbeat history, a latency chart) say so instead of drawing an empty frame.
+- **One write path, and it is the export queue.** `POST /v1/jobs` creates an export, and
+  `POST /v1/jobs/{id}/cancel|resume` stops and re-queues one; the server runs the queue itself, so a
+  job created in the window actually starts. Everything else is read-only: no setting can be changed
+  over the API, and **the browser control centre has no order form at all** — the order ticket belongs to the window
+  that holds the token, and it is gated by the policy file (see the two write paths above). The browser control centre at `/ui`
+  carries all twelve areas of §10.2 in their read-only form (overview, connections, datasets,
+  integrity, quotes, trades & executions, contracts & rollover, orders & risk, API, QRIL, jobs,
+  diagnostics, settings, limits) and has no form that writes — the write path belongs to the client
+  that holds the token. Missing besides that: a chart/graph view, which needs a plotting dependency
+  this release does not carry, and every page that would show something without a source (an order
+  book, a heartbeat history, a latency chart) says so instead of drawing an empty frame.
 - **The Windows half of the bundle is unproven.** `install.ps1`/`uninstall.ps1` are written and
   checksummed, but no Windows host ran them here. The `net48` add-on does build on the reference
   host (0 errors, NT8 8.1.8.4) — that is a compile proof, not an install proof: nothing has copied

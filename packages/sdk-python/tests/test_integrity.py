@@ -127,7 +127,8 @@ def test_api_serves_health_and_datasets(tmp_path):
         thread.join(timeout=5)
 
 
-def test_api_has_no_write_endpoints(tmp_path):
+def test_api_has_exactly_one_write_endpoint(tmp_path):
+    """The queue is the only thing a POST may create; this is the audit's version of that rule."""
     server = make_server(tmp_path, host="127.0.0.1", port=0, token_file=tmp_path.parent / "api-token-integrity2")
     host, port = server.server_address[:2]
     import threading
@@ -143,7 +144,7 @@ def test_api_has_no_write_endpoints(tmp_path):
         )
         with pytest.raises(urllib.error.HTTPError) as exc:
             urllib.request.urlopen(request)
-        assert exc.value.code == 405
+        assert exc.value.code == 404
     finally:
         server.shutdown()
         thread.join(timeout=5)

@@ -83,7 +83,7 @@ namespace QrilConnector.Nt8
                 //: Ein Rohr, zwei Fähigkeiten: Historie (WP-04) und Preis-Snapshot (OB-06).
                 var server = new AddonServer(
                     new Nt8HistorySource(QrilLog.Write), addonVersion, ntVersion, QrilLog.Write,
-                    new Nt8QuoteSource(QrilLog.Write));
+                    new Nt8QuoteSource(QrilLog.Write), OrderSink());
                 _historyPipe = new HistoryPipeHost(server, HistoryWire.PipeName, QrilLog.Write);
                 _historyPipe.Start();
             }
@@ -93,6 +93,24 @@ namespace QrilConnector.Nt8
                 QrilLog.Write("history: pipe not started: " + ex.GetType().Name + ": " + ex.Message);
                 _historyPipe = null;
             }
+        }
+
+        /// <summary>
+        /// Der Order-Sink haengt am LAUFENDEN Adapter — nur der kennt die Wache mit der Policy.
+        ///
+        /// Ohne Adapter (Start fehlgeschlagen, oder der Rohrdienst startet vor ihm) wird kein Sink
+        /// angeboten: der Gruss sagt dann "keine Orders", und der Agent antwortet
+        /// `NO_ORDER_SERVICE`, statt eine Order zu schicken, die niemand prueft.
+        /// </summary>
+        private IOrderSink OrderSink()
+        {
+            Nt8HostAdapter host = _runtime == null ? null : _runtime.Host;
+            if (host == null)
+            {
+                QrilLog.Write("orders: kein Adapter — der Rohrdienst bietet order.submit nicht an");
+                return null;
+            }
+            return new HostOrderSink(host);
         }
 
         private void StopHistoryPipe()
@@ -147,6 +165,15 @@ namespace QrilConnector.Nt8
         private readonly Action<string> _log;
         private ConnectorClient _client;
         private Nt8HostAdapter _host;
+
+        /// <summary>
+        /// Der Adapter fuer den Rohrdienst (Order-Sink). Absichtlich `internal`: die Wache mit der
+        /// Policy lebt hier, und ein zweiter Adapter wuerde die Konto-Events doppelt binden.
+        /// </summary>
+        internal Nt8HostAdapter Host
+        {
+            get { return _host; }
+        }
         //: Ticks, die aelter als diese Grenze sind, gelten als Nachlieferung.
         //: Konfigurierbar (connector.json: max_tick_lag_seconds), weil der Wert eine
         //: Eigenschaft der PLATTFORM ist, nicht des Connectors: gemessen 22.10. lag

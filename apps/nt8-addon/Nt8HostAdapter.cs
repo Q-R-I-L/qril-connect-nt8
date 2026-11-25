@@ -67,6 +67,39 @@ namespace QrilConnector.Nt8
 
         /// <summary>Konfiguration der Orderwache (Allowlist, Limits, Freigabe).</summary>
         public OrderGuard Wache => _wache;
+
+        //: Woher die Wache ihre Grenzen nimmt: aus der Policy-Datei des AGENTEN.
+        //: Das Add-on liest sie nur — geschrieben wird sie von `qrconnect guard write`.
+        //: Damit gibt es genau eine Stelle, an der Orderversand freigegeben wird, und
+        //: sie ist eine Datei mit Pfad, Prüfsumme und Diff.
+        private readonly OrderPolicyWatcher _policyWatcher = new OrderPolicyWatcher();
+        private OrderPolicyLoad _policy = OrderPolicyLoad.Missing(OrderPolicyFile.DefaultPath());
+
+        /// <summary>Zuletzt gelesene Policy (Zustand, Pfad, Fehler) — für Diagnose und UI.</summary>
+        public OrderPolicyLoad Policy => _policy;
+
+        /// <summary>Die Policy-Datei neu lesen und in die bestehende Wache übernehmen.</summary>
+        public OrderPolicyLoad ReloadPolicy()
+        {
+            PolicyAnwenden(OrderPolicyFile.Load(_policyWatcher.Path));
+            return _policy;
+        }
+
+        private void PolicyAnwenden(OrderPolicyLoad geladen)
+        {
+            if (geladen == null) return;
+            _policy = geladen;
+            //: fail-closed: eine kaputte Datei schaltet ab, sie lässt nicht „fast alles" durch.
+            _wache.UpdatePolicy(geladen.Ok ? geladen.Policy : OrderGuardPolicy.FailClosed());
+            string zeile = "Orderwache: policy " + geladen.Status + " (" + geladen.Path + ")";
+            if (geladen.Ok)
+                zeile += " enabled=" + (geladen.Policy.Enabled ? "ja" : "nein") +
+                         " dry_run=" + (geladen.Policy.DryRun ? "ja" : "nein") +
+                         " konten=" + geladen.Policy.AllowedAccounts.Count;
+            else if (geladen.Errors.Count > 0)
+                zeile += " — " + string.Join("; ", geladen.Errors);
+            _log(zeile);
+        }
         private readonly object _sync = new object();
 
         private bool _statusGebunden;
@@ -116,6 +149,9 @@ namespace QrilConnector.Nt8
         public Nt8HostAdapter(Action<string> log)
         {
             _log = log ?? (_ => { });
+            //: Beim Start einmal lesen: eine vorhandene Policy gilt sofort, eine fehlende
+            //: oder kaputte lässt alles aus (fail-closed).
+            PolicyAnwenden(_policyWatcher.Poll());
         }
 
         public string Platform => "ninjatrader";
@@ -1350,6 +1386,10 @@ namespace QrilConnector.Nt8
             error = string.Empty;
             try
             {
+                //: Geänderte Policy greift ohne NT8-Neustart (der riss die Datenstrecke ab).
+                //: Ein `stat` je Order, nicht je Tick.
+                PolicyAnwenden(_policyWatcher.Poll());
+
                 string kontoName = Str(intent, "account_id");
                 string instName = StripVenue(Str(intent, "instrument_id"));
                 Account konto = null;

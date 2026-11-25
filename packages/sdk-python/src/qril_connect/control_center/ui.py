@@ -18,7 +18,10 @@ What the pages refused to do, deliberately:
 from __future__ import annotations
 
 import html
+import pathlib
 from typing import Any
+
+from .. import policy as policy_module
 
 STYLE = """
 :root { color-scheme: dark light; --bg:#0d1117; --panel:#161b22; --line:#30363d; --fg:#e6edf3;
@@ -755,9 +758,33 @@ from the command line and the environment; the add-on's own switch is
     return _page("Settings", body, active="Settings")
 
 
-def api_page(endpoints: list[tuple[str, str]], version: str) -> str:
+def api_page(
+    endpoints: list[tuple[str, str]],
+    version: str,
+    writes: list[tuple[str, str]] | None = None,
+) -> str:
     rows = "".join(
         f'<tr><td class="mono">{_e(path)}</td><td>{_e(text)}</td></tr>' for path, text in endpoints
+    )
+    write_rows = "".join(
+        f'<tr><td class="mono">{_e(path)}</td><td>{_e(text)}</td></tr>'
+        for path, text in (writes or [])
+    )
+    write_block = (
+        f"""
+<div class="panel">
+<h3>Write paths</h3>
+<table>
+<tr><th>path</th><th>what it does</th></tr>
+{write_rows}
+</table>
+<div class="note">A write needs the bearer token in the <code>Authorization</code> header — the
+browser cookie is refused here on purpose, so a page that happens to be open cannot queue work on
+this machine. Creating a job is the only write this API has: nothing here can place, change or
+cancel an order.</div>
+</div>"""
+        if write_rows
+        else ""
     )
     body = f"""
 <h2>API &amp; developer</h2>
@@ -772,21 +799,64 @@ this page is a map, not a second contract.</div>
 <div class="note">qril-connect {_e(version)}. The Python SDK is the reference implementation: the
 CLI and the API are built from the same functions, so a number here is a number the API can
 prove.</div>
-</div>
+</div>{write_block}
 """
     return _page("API & developer", body, active="API & developer")
 
 
-def orders_page(version: str) -> str:
+def orders_page(version: str, policy: dict[str, Any] | None = None) -> str:
+    """Orders & risk: the policy that would decide, and the reason nothing can be sent yet.
+
+    The page shows *state*, never a disabled button: the guard's verdict plus its limits. It
+    reads the policy file; it cannot write it — arming the order path is `qrconnect guard write`
+    and a deliberate act, not a click in a read-only control centre.
+    """
+    if policy is None:
+        try:
+            values, problems, consulted = policy_module.read(None)
+            present = pathlib.Path(consulted).exists()
+        except policy_module.PolicyError as exc:
+            values, problems, consulted, present = {}, [str(exc)], str(policy_module.default_policy_path()), True
+        policy = {"values": values, "problems": problems, "path": consulted, "exists": present}
+
+    values = policy["values"]
+    problems = policy["problems"]
+    verdict = policy_module.verdict(values, problems)
+
+    def shown(value: Any) -> str:
+        if isinstance(value, list):
+            return ", ".join(str(item) for item in value) if value else "—"
+        if isinstance(value, bool):
+            return "true" if value else "false"
+        return "—" if value is None else str(value)
+
+    rows = "".join(
+        f'<tr><th>{_e(key)}</th><td class="mono">{_e(shown(values[key]))}</td></tr>'
+        for key in policy_module.KEYS
+        if key in values
+    )
+    path_note = "" if policy["exists"] else " (not present)"
+    path_line = f'<tr><th>policy file</th><td class="mono">{_e(policy["path"])}{path_note}</td></tr>'
+    problems_html = (
+        "<ul>" + "".join(f"<li>{_e(problem)}</li>" for problem in problems) + "</ul>"
+        if problems
+        else '<div class="note">No problems: the file is understood and every value is in range.</div>'
+    )
+
     body = f"""
 <h2>Orders &amp; risk</h2>
 <div class="panel">
-<p>Nothing on this page, on purpose.</p>
+<p><strong>{_e(verdict)}</strong></p>
+<table>
+{path_line}
+{rows}
+</table>
+{problems_html}
 <div class="note">Order routing is not in this release. The gate exists in the code and is
 fail-closed and SIM-only, and no released build exposes an order endpoint — master plan §17.3
 requires a passed SIM order matrix and a separate security review before one may be written to.
 Until then this area shows state instead of a disabled button, because a disabled button is an
-invitation to ask why.</div>
+invitation to ask why. This page reads the policy; it never writes it.</div>
 <div class="note">qril-connect {_e(version)}.</div>
 </div>
 """

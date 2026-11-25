@@ -28,12 +28,13 @@ Status: pre-release (`0.1.0.dev0`). The NinjaTrader 8 add-on is not part of this
 - `qrconnect manifest dataset` — recompute every SHA-256 recorded in the manifest
 - `qrconnect agent [--root DIR]` — the launcher form of `serve`: roots from the configuration, one
   single-use pairing URL opened in the browser, the server stopped on exit
-- `qrconnect serve dataset-root` — read-only loopback API (`/v1/health`, `/v1/datasets`, `/v1/quality/{name}`)
+- `qrconnect serve dataset-root` — loopback API (`/v1/health`, `/v1/datasets`, `/v1/quality/{name}`, `/v1/jobs`); runs the export queue, and `POST /v1/jobs` is its only write
 - `qrconnect mcp dataset-root` — read-only MCP server over stdio (four tools)
 - `qrconnect doctor` — what this installation can and cannot do
 - `qrconnect logs [--tail N] [--level L] [--event NAME]` — the event log, redacted on write and bounded on disk
 - `qrconnect resources [--root DIR]` — measured memory, CPU, threads, handles, disk usage and export counts (a missing value is `null`, never zero)
 - `qrconnect config [--config FILE]` — validate `config.json`: declared keys only, type/range checked, unknown keys are errors
+- `qrconnect guard show|write [--policy FILE]` — the order policy: the guard's verdict and limits, and the one file that arms it (fail-closed; `dry_run` stays on unless switched off; `write` starts from the current file and changes only the values you name)
 - `qrconnect support-bundle --out report.zip [--root DIR] [--state DIR]` — a reproducible ZIP for bug reports: metadata only, tokens and paths redacted, refuses to write if the scan finds the token
 - `qrconnect types [--check]` — generate the Python and TypeScript bindings from the JSON Schemas; `--check` exits `1` when a binding is stale
 

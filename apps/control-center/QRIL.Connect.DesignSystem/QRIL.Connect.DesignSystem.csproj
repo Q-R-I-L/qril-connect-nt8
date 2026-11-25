@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The design system as a WPF class library: token dictionaries, string dictionaries and the
+    component styles. It carries no logic beyond `ThemeResources`, which swaps the two dictionaries
+    at runtime — an app that reinvents its palette is the failure this project exists to prevent.
+
+    `EnableWindowsTargeting` is what makes this buildable on the Linux development host (XAML
+    markup-compile included). Running it still needs Windows; see docs/ui/UI-00-AUDIT-IA.md §2.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>QRIL.Connect.DesignSystem</RootNamespace>
+    <AssemblyName>QRIL.Connect.DesignSystem</AssemblyName>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+</Project>

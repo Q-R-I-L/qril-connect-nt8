@@ -1,11 +1,17 @@
 # apps/control-center
 
-**What lives here:** the launcher — two wrappers and this file. The pages are not here.
+**What lives here:** three things, and they are not alternatives to each other.
 
-**The command it wraps is `qrconnect agent`** (`qril_connect/agent.py`). It resolves the effective
-configuration the way every other command does, binds the loopback port, mints one single-use
-pairing URL (`/ui/pair?code=…`, 120 s, one use), opens it in the default browser, and stops the
-server it started when the window closes.
+| Path | What it is | Runs on |
+|---|---|---|
+| `launcher.sh` / `launcher.cmd` | the installer-free path — wraps `qrconnect agent` and nothing else | macOS, Linux, Windows |
+| `QRIL.Connect.DesignSystem/` | tokens, generated XAML dictionaries, component styles (`docs/ui/UI-01-DESIGN-SYSTEM.md`) | compiled anywhere, rendered on Windows |
+| `QRIL.Connect.Desktop/` | the native Windows control centre (WPF, `net8.0-windows`) | Windows |
+
+**The command the launcher wraps is `qrconnect agent`** (`qril_connect/agent.py`). It resolves the
+effective configuration the way every other command does, binds the loopback port, mints one
+single-use pairing URL (`/ui/pair?code=…`, 120 s, one use), opens it in the default browser, and
+stops the server it started when the window closes.
 
 | File | Platform | What it does |
 |---|---|---|
@@ -20,11 +26,29 @@ either wrapper grows a command of its own.
 With the packaged build, point the shortcut at `qril-connect-agent.exe` (see `apps/local-agent/`)
 instead of these wrappers; a wheel installation uses them.
 
-**What does *not* live here:** the pages. They are `qril_connect/control_center` — server-rendered
-Python, in the same distribution as the API they read from. That is deliberate: a control centre
-implemented a second time in another language would eventually disagree with the API about a
-number, and "the page says 1,283 partitions, the API says 1,284" is the kind of disagreement that
-makes an operator stop trusting both.
+## Two clients, one source of truth
 
-There is no telemetry, no auto-update and no second HTTP client here. The launcher is the smallest
-thing that can be double-clicked.
+The pages in `qril_connect/control_center` are server-rendered Python: no installation, reachable
+from any browser on the machine. The Windows app is the *same data* through the *same* loopback
+API with the same bearer token — so the failure this file used to warn about ("the page says 1,283
+partitions, the API says 1,284") cannot happen in either direction. The Windows app computes
+nothing: it does not read dataset files, does not shell out to `qrconnect`, and does not open the
+add-on pipe. What it owns is presentation and the nine states in `docs/ui/UI-00-AUDIT-IA.md` §5.1.
+
+## Building the Windows app
+
+```bash
+# compile-check on any host, Linux included — XAML markup-compile runs too
+scripts/check-control-center.sh
+
+# publish on Windows (the only platform that can produce and run the binary)
+pwsh apps/control-center/build.ps1 -Runtime win-x64
+```
+
+The app reads the agent's address and token the way the agent prints them: `QRCONNECT_URL`
+(default `http://127.0.0.1:8765`), `QRCONNECT_TOKEN` or `QRCONNECT_TOKEN_FILE` (default
+`%USERPROFILE%\.local\state\qril-connect\api-token`). A non-loopback address is refused — the
+token must not travel over a network.
+
+`--theme Dark|Light` and `--lang en|de` are the only switches. There is no telemetry, no
+auto-update and no second HTTP client.
