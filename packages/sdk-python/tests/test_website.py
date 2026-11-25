@@ -10,6 +10,7 @@ from __future__ import annotations
 import html
 import json
 import pathlib
+import re
 
 import pytest
 
@@ -48,8 +49,14 @@ def test_the_repository_claims_all_resolve():
 
 def test_building_writes_five_self_contained_pages(tmp_path):
     summary = website.build(tmp_path / "site", root=REPO)
-    assert summary["written"] and len(summary["written"]) == 5
-    for entry in summary["written"]:
+    pages = [entry for entry in summary["written"] if entry["path"].endswith(".html")]
+    images = [entry for entry in summary["written"] if entry["path"].startswith("shots/")]
+    assert len(pages) == 5
+    # Die Bilder kommen aus dem Baum, sonst zeigt die Seite auf Dateien, die es im Repo nicht gibt.
+    assert images, "keine Screenshots mitkopiert"
+    for entry in images:
+        assert (tmp_path / "site" / entry["path"]).is_file()
+    for entry in pages:
         page = (tmp_path / "site" / entry["path"]).read_text(encoding="utf-8")
         assert "<script" not in page
         # Bilder sind erlaubt, solange sie aus dem eigenen Verzeichnis kommen: ein Screenshot der
@@ -59,6 +66,10 @@ def test_building_writes_five_self_contained_pages(tmp_path):
         assert "url(" not in page
         # The only external reference is the source link in the footer.
         assert page.count("https://") == 1 and website.REPO_URL in page
+        # Jedes gezeigte Bild liegt auch im Baum: kein Verweis auf ein Asset, das nur im
+        # Deployment existiert.
+        for ref in re.findall(r'src="(shots/[^"]+)"', page):
+            assert (tmp_path / "site" / ref).is_file(), ref
 
 
 def test_the_lead_form_posts_to_this_origin_and_needs_no_script(tmp_path):

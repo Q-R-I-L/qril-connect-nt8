@@ -194,10 +194,10 @@ is reported as unknown, with the exit code to match. Guessing <code>PASS</code> 
 missing day is listed with its evidence. No plausible default anywhere.</li>
 </ul>
 <h2>The tool</h2>
-<p class="muted">Screenshots of the running agent, not of a mock-up: the pages it serves on
-loopback, taken against the synthetic demo datasets (one PASS, two FAIL — the defects are generated
-on purpose). No customer data is shown, and the designed Windows window, which builds today, is not
-photographed yet.</p>
+<p class="muted">Screenshots of what actually runs, not of a mock-up. The first three are the
+pages the agent serves on loopback, taken against synthetic demo datasets (the defects are generated
+on purpose); the last is the Windows window, connected to that agent over a loopback tunnel, showing
+a trade-sync dataset it read from a manifest. No customer data is shown.</p>
 <figure>
   <img src="shots/overview.png" alt="QRIL Connect control centre: overview with dataset quality verdicts" width="960">
   <figcaption class="note">Overview — every number is read from the agent in that request.</figcaption>
@@ -209,6 +209,13 @@ photographed yet.</p>
 <figure>
   <img src="shots/orders.png" alt="Orders and risk: the page states that order entry is blocked" width="960">
   <figcaption class="note">Orders &amp; risk — no ticket without an armed policy file.</figcaption>
+</figure>
+<figure>
+  <img src="shots/window.png" alt="The Windows window: trade and execution sync, with the datasets and their manifest counts" width="960">
+  <figcaption class="note">The Windows window (WPF, .NET 8) on a 1024×768 desktop: Trade &amp;
+  execution sync reads <code>/v1/executions</code> and names every dataset, its trees, its files and
+  the rows its manifest states. The build compiles here; running it needs Windows, and this is that
+  run.</figcaption>
 </figure>
 <h2 id="run">Run it</h2>
 <p>Python 3.10+, <code>pyarrow</code>, and a CSV you exported from NinjaTrader. No account, no
@@ -355,6 +362,23 @@ def build(
         payload = pages[name].encode("utf-8")
         (out / name).write_bytes(payload)
         written.append({"path": name, "bytes": len(payload), "sha256": hashlib.sha256(payload).hexdigest()})
+
+    # Die Bilder liegen im Baum (`website/shots/`), nicht nur im Deployment: eine Seite, die auf
+    # Dateien zeigt, die es im Repo nicht gibt, ist keine reproduzierbare Seite.
+    shots = root / "website" / "shots"
+    if shots.is_dir():
+        target = out / "shots"
+        target.mkdir(parents=True, exist_ok=True)
+        for image in sorted(shots.glob("*.png")):
+            payload = image.read_bytes()
+            (target / image.name).write_bytes(payload)
+            written.append(
+                {
+                    "path": f"shots/{image.name}",
+                    "bytes": len(payload),
+                    "sha256": hashlib.sha256(payload).hexdigest(),
+                }
+            )
     return {
         "out": str(out.resolve()),
         "claims": len(claims),
