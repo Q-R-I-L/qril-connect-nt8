@@ -6,6 +6,16 @@ entries under *Unreleased* are on `main` but not published.
 
 ## [Unreleased]
 
+### Fixed — the net48 build, and labels that showed their resource key
+
+- **The S9 wiring did not compile.** `ConnectOnStartupAllowed()` sat in `QrilConnectorAddOn` while
+  the call site is in `QrilRuntime` (CS0103) — a one-line placement error that only the net48 build
+  on the Windows host can find, and it found it. The helper now lives next to its caller; the build
+  is 0 errors, both DLLs produced.
+- **Facts pages showed resource keys instead of sentences** (`Connection.Agent`, `Trade.Files`).
+  `FactRow` carries a key so a loader never has to know a language; the views now translate once,
+  with the key as fallback. Found by looking at the running window, not by a test.
+
 ### Changed — the add-on no longer arms a connection behind the operator's back (S9)
 
 - **`ConnectOnStartup` is opt-in.** The add-on used to set NinjaTrader's `ConnectOnStartup` to

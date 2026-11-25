@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Controls;
@@ -34,6 +35,12 @@ public partial class FactsView : UserControl, IPage
         Footer.Text = (string)FindResource(footerKey);
     }
 
+    /// <summary>Der Satz zu einem Key; fehlt er, bleibt der Key sichtbar (kein leerer Platz).</summary>
+    private string Translate(string key)
+    {
+        return TryFindResource(key) as string ?? key;
+    }
+
     public async Task RefreshAsync(CancellationToken cancellation = default)
     {
         AgentClient agent = _client();
@@ -57,6 +64,12 @@ public partial class FactsView : UserControl, IPage
             facts.AddRange(await _source(agent, cancellation).ConfigureAwait(true));
         }
 
-        FactList.ItemsSource = facts;
+        // Die Zeilen tragen Ressourcen-Keys, nicht Sätze: `FactRow` ist ein Datenvertrag zwischen
+        // Loader und Ansicht, und ein Loader soll keine Übersetzung kennen müssen. Übersetzt wird
+        // hier, einmal, mit dem Key als Rückfall — eine fehlende Übersetzung zeigt dann den Key
+        // statt einer leeren Zeile.
+        FactList.ItemsSource = facts
+            .Select(row => row with { Label = Translate(row.Label) })
+            .ToList();
     }
 }

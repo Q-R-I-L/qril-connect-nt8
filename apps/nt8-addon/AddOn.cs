@@ -125,16 +125,6 @@ namespace QrilConnector.Nt8
             return AddonSwitches.HistoryPipeEnabled(ConfigText());
         }
 
-        /// <summary>
-        /// Darf das Add-on `ConnectOnStartup` setzen? **Standard AUS** (Audit-Befund S9): der
-        /// Schalter verändert dauerhaft eine Einstellung des Handelsrechners, also nur auf
-        /// ausdrückliches `"connect_on_startup": 1` in `C:\qril\connect.json`.
-        /// </summary>
-        private static bool ConnectOnStartupAllowed()
-        {
-            return AddonSwitches.ConnectOnStartupAllowed(ConfigText());
-        }
-
         private static string? ConfigText()
         {
             const string path = @"C:\qril\connect.json";
@@ -257,6 +247,26 @@ namespace QrilConnector.Nt8
             int ix = (int)Math.Floor(0.95 * (kopie.Length - 1));
             if (ix < 0) ix = 0;
             return (kopie[ix], kopie[kopie.Length - 1]);
+        }
+
+        /// <summary>
+        /// Darf das Add-on `ConnectOnStartup` setzen? **Standard AUS** (Audit-Befund S9): der
+        /// Schalter verändert dauerhaft eine Einstellung des Handelsrechners, also nur auf
+        /// ausdrückliches `"connect_on_startup": 1` in `C:\qril\connect.json`.
+        /// </summary>
+        private static bool ConnectOnStartupAllowed()
+        {
+            const string path = @"C:\qril\connect.json";
+            string text = null;
+            try
+            {
+                if (File.Exists(path)) text = File.ReadAllText(path);
+            }
+            catch
+            {
+                // Nicht lesbar = keine Schalter = sichere Vorgabe (aus).
+            }
+            return AddonSwitches.ConnectOnStartupAllowed(text);
         }
 
         /// <summary>

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -86,7 +87,9 @@ public partial class QuotesView : UserControl, IPage
                 facts.Add(new FactRow("Column.Verdict", snapshot.Verdict, snapshot.Reason));
             }
 
-            FactList.ItemsSource = facts;
+            FactList.ItemsSource = facts
+                .Select(row => row with { Label = Translate(row.Label) })
+                .ToList();
             QuoteError.Visibility = snapshot.Error is null ? Visibility.Collapsed : Visibility.Visible;
             QuoteError.Text = snapshot.Error ?? string.Empty;
         }
@@ -101,6 +104,12 @@ public partial class QuotesView : UserControl, IPage
         {
             ReadButton.IsEnabled = true;
         }
+    }
+
+    /// <summary>Der Satz zu einem Key; fehlt er, bleibt der Key sichtbar.</summary>
+    private string Translate(string key)
+    {
+        return TryFindResource(key) as string ?? key;
     }
 
     private void ShowVerdict(string verdict, string text)
