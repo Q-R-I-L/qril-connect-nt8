@@ -51,7 +51,16 @@ def test_refuses_a_non_loopback_bind(tmp_path):
 
 def test_every_path_needs_a_token(served):
     base, _token, _file = served
-    for path in ("/v1/health", "/v1/datasets", "/v1/quality/dataset", "/v1/openapi.json"):
+    for path in (
+        "/v1/health",
+        "/v1/datasets",
+        "/v1/quality/dataset",
+        "/v1/openapi.json",
+        "/v1/connections",
+        "/v1/quotes?instrument=MNQ&contract=MNQ%2012-26",
+        "/v1/diagnostics",
+        "/v1/integrations/qril",
+    ):
         status, payload = _get(base, path)
         assert status == 401, path
         assert payload["error"] == "unauthorized"
@@ -413,3 +422,56 @@ def test_the_pairing_window_can_be_widened_but_not_to_forever(monkeypatch):
     assert pair_ttl() == PAIR_TTL_MAX
     monkeypatch.setenv("QRCONNECT_PAIR_TTL", "keine Zahl")
     assert pair_ttl() == PAIR_TTL_SECONDS
+
+
+def test_connections_reports_a_missing_add_on_instead_of_an_error(served):
+    """No pipe is a state, not a 500: the window must be able to say what is missing."""
+    base, token, _file = served
+    status, payload = _get(base, "/v1/connections?required=history", token=token)
+    assert status == 200
+    assert payload["status"] != "OK"
+    assert payload["reason"]
+    assert payload["pipe"]
+    assert payload["addon"] is None
+    # Without a greeting there is no capability list to hold anything against; the request is echoed.
+    assert payload["required"] == ["history"]
+    # The agent's own half is always stated, so a client can compare protocol versions.
+    assert payload["agent"]["version"]
+
+
+def test_a_quote_without_a_pipe_is_unknown_not_zero(served):
+    base, token, _file = served
+    status, payload = _get(base, "/v1/quotes?instrument=MNQ&contract=MNQ%2012-26", token=token)
+    assert status == 503
+    assert payload["verdict"] == "UNKNOWN"
+    assert payload["quote"] is None
+
+
+def test_a_quote_needs_an_instrument_and_a_contract(served):
+    base, token, _file = served
+    assert _get(base, "/v1/quotes", token=token)[0] == 400
+    status, payload = _get(base, "/v1/quotes?instrument=MNQ&contract=MNQ&max_age=nope", token=token)
+    assert status == 400
+    assert "positive number of seconds" in payload["error"]
+
+
+def test_diagnostics_is_metadata_only_and_hides_the_token(served):
+    base, token, token_file = served
+    status, payload = _get(base, "/v1/diagnostics", token=token)
+    assert status == 200
+    assert payload["version"]
+    assert payload["doctor"]  # the lines the doctor prints, not a summary of them
+    assert isinstance(payload["resources"], dict)
+    assert isinstance(payload["config"], dict)
+    # The credential is a path here, never a value — this is the whole point of the endpoint.
+    body = json.dumps(payload)
+    assert token not in body
+    assert str(token_file) in body or "api-token" in body
+
+
+def test_the_qril_endpoint_reports_no_pairing_without_sending_anything(served):
+    base, token, _file = served
+    status, payload = _get(base, "/v1/integrations/qril", token=token)
+    assert status == 200
+    assert payload["paired"] is False
+    assert "not implemented" in payload["transport"]

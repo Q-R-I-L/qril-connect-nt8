@@ -301,23 +301,42 @@ this page does not re-hash files on every request.</div>
     return _page(name, body, active="Historical data")
 
 
+def _partition_cell(job: dict[str, Any]) -> str:
+    """`2 / 3`, or the bare count when the agent did not state a total.
+
+    A percentage without an exact denominator would be invented; the agent knows the total after it
+    has read the source, so this page prints it as a count over a count.
+    """
+    done = job.get("partitions")
+    total = job.get("partitions_total")
+    if done is None:
+        return "—"
+    if isinstance(total, int) and total > 0:
+        return f"{done:,} / {total:,}"
+    return f"{done:,}"
+
+
 def jobs_page(jobs: list[dict[str, Any]], state_dir: str) -> str:
     rows = "".join(
         f"<tr><td class=\"mono\">{_e(job.get('job_id'))}</td><td>{_e(job.get('state'))}</td>"
         f"<td>{_e(job.get('kind'))}</td><td class=\"mono\">{_e(job.get('source'))}</td>"
+        f"<td class=\"num\">{_e(_partition_cell(job))}</td>"
         f"<td class=\"num\">{_e(job.get('rows') if job.get('rows') is not None else '—')}</td>"
         f"<td>{_e(job.get('error') or '')}</td></tr>"
         for job in jobs
-    ) or '<tr><td colspan="6" class="muted">the queue is empty</td></tr>'
+    ) or '<tr><td colspan="7" class="muted">the queue is empty</td></tr>'
     body = f"""
 <h2>Jobs</h2>
 <div class="panel">
 <table>
-<tr><th>job</th><th>state</th><th>kind</th><th>source</th><th class="num">rows</th><th>error</th></tr>
+<tr><th>job</th><th>state</th><th>kind</th><th>source</th><th class="num">partitions</th><th class="num">rows</th><th>error</th></tr>
 {rows}
 </table>
 <div class="note">State directory: <span class="mono">{_e(state_dir)}</span>. A job is queued
-before any work starts, and a cancelled or interrupted job never reads as complete.</div>
+before any work starts, and a cancelled or interrupted job never reads as complete. The partition
+column reads <span class="mono">written / total</span>; the total is exact, because the export counts
+the partitions it will write after reading the source — ticks do not state one, so they show a single
+number.</div>
 </div>
 """
     return _page("Jobs", body, active="Jobs")

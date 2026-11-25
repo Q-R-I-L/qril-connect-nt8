@@ -1,0 +1,79 @@
+<UserControl x:Class="QRIL.Connect.Desktop.Views.QuotesView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!--
+    One price per request, judged by the agent. There is no timer and no subscription here: the
+    master plan keeps a live stream out of this product (§24.4), because the add-on's path adds tens
+    of seconds and calling that live would be a false claim. What the page CAN do is ask, once, and
+    then say how old the answer is.
+  -->
+  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <StackPanel>
+      <TextBlock Text="{StaticResource Quotes.Title}" Style="{StaticResource Text.H1}" />
+      <TextBlock Text="{StaticResource Quotes.NoStream}" Style="{StaticResource Text.Muted}"
+                 TextWrapping="Wrap" Margin="0,4,0,0" />
+      <Border Style="{StaticResource Divider}" />
+
+      <Border Style="{StaticResource Card}">
+        <StackPanel>
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0" Margin="0,0,10,0">
+              <TextBlock Text="{StaticResource Common.Instrument}" Style="{StaticResource Text.Label}" />
+              <TextBox x:Name="InstrumentBox" Style="{StaticResource Input.Text}" MinWidth="120" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Margin="0,0,10,0">
+              <TextBlock Text="{StaticResource Common.Contract}" Style="{StaticResource Text.Label}" />
+              <TextBox x:Name="ContractBox" Style="{StaticResource Input.Text}" MinWidth="120" />
+            </StackPanel>
+            <StackPanel Grid.Column="2" Margin="0,0,10,0">
+              <TextBlock Text="{StaticResource Quotes.MaxAge}" Style="{StaticResource Text.Label}" />
+              <TextBox x:Name="MaxAgeBox" Style="{StaticResource Input.Text}" MinWidth="70" Text="60" />
+            </StackPanel>
+            <Button Grid.Column="3" x:Name="ReadButton" Style="{StaticResource Button.Primary}"
+                    Content="{StaticResource Quotes.Read}" Click="OnReadClicked"
+                    VerticalAlignment="Bottom" Margin="0,0,0,1" />
+          </Grid>
+
+          <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+            <TextBlock Text="{StaticResource Quotes.Snapshot}" Style="{StaticResource Text.Label}"
+                       VerticalAlignment="Center" Margin="0,0,10,0" />
+            <Border x:Name="VerdictPill" Style="{StaticResource Pill.Unknown}">
+              <TextBlock x:Name="VerdictText" Style="{StaticResource Pill.Text}"
+                         Foreground="{StaticResource Brush.fg.secondary}" />
+            </Border>
+          </StackPanel>
+
+          <TextBlock x:Name="QuoteError" Style="{StaticResource Text.Muted}" TextWrapping="Wrap"
+                     Margin="0,8,0,0" Visibility="Collapsed" />
+        </StackPanel>
+      </Border>
+
+      <Border Style="{StaticResource Card}" Margin="0,12,0,0">
+        <ItemsControl x:Name="FactList">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <Grid Margin="0,3,0,3">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="220" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0" Text="{Binding Label}" Style="{StaticResource Text.Label}"
+                           VerticalAlignment="Top" />
+                <StackPanel Grid.Column="1">
+                  <TextBlock Text="{Binding Value}" Style="{StaticResource Text.Mono}" TextWrapping="Wrap" />
+                  <TextBlock Text="{Binding Note}" Style="{StaticResource Text.Muted}" />
+                </StackPanel>
+              </Grid>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </Border>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

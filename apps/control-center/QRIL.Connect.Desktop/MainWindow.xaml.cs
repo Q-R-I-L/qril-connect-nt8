@@ -168,15 +168,60 @@ public partial class MainWindow : Window
         NavArea.Historical => new HistoricalView(RequireClient),
         NavArea.Integrity => new IntegrityView(RequireClient),
         NavArea.Developer => new DeveloperView(RequireClient),
-        NavArea.Health => new FactsView(RequireClient, "Health.Title", _language),
+        NavArea.Health => new FactsView(RequireClient, "Health.Title", _language, DiagnosticsRows),
         NavArea.Settings => new FactsView(RequireClient, "Settings.Title", _language),
         NavArea.Orders => new OrdersView(RequireClient),
-        NavArea.Quotes => new NoticeView("Nav.Quotes", "Quotes.Title", "Quotes.NoStream", "Trade.NoLiveState"),
+        NavArea.Quotes => new QuotesView(RequireClient),
         NavArea.TradeSync => new NoticeView("Nav.TradeSync", "Trade.Title", "Trade.NoLiveState", "Trade.NoLiveState"),
-        NavArea.Qril => new NoticeView("Nav.Qril", "Qril.Title", "Qril.Optional", "Qril.NotPaired"),
+        NavArea.Qril => new FactsView(RequireClient, "Qril.Title", _language, QrilRows),
         NavArea.Limits => new NoticeView("Nav.Limits", "Limits.Title", "Limits.NoOrderRouting", "Limits.NoNcd"),
         _ => new NoticeView("Nav.Dashboard", "Dashboard.Title", "Error.UnknownState", "State.Unknown"),
     };
+
+    /// <summary>
+    /// Health: the doctor's own sentences plus the config problems the agent found. Read from
+    /// <c>/v1/diagnostics</c> — the window adds no judgement of its own, so this page and
+    /// `qrconnect doctor` cannot disagree.
+    /// </summary>
+    private static async Task<IReadOnlyList<FactRow>> DiagnosticsRows(
+        AgentClient agent,
+        CancellationToken cancellation)
+    {
+        DiagnosticsReport report = await agent.GetDiagnosticsAsync(cancellation).ConfigureAwait(true);
+        var rows = new List<FactRow>
+        {
+            new("App.Version", report.Version, "/v1/diagnostics"),
+            new("Export.SourceDir", report.Root ?? "—", "the root this agent serves"),
+            new("Developer.Token", report.TokenFile ?? "—", "a path; the value is never sent"),
+        };
+        foreach (string line in report.Doctor)
+        {
+            rows.Add(new FactRow("Common.LastUpdated", line, "doctor"));
+        }
+
+        foreach (string problem in report.ConfigProblems)
+        {
+            rows.Add(new FactRow("Column.Error", problem, "config, from the agent"));
+        }
+
+        return rows;
+    }
+
+    /// <summary>QRIL: the pairing record as it sits on disk. Offline by design — nothing is sent.</summary>
+    private static async Task<IReadOnlyList<FactRow>> QrilRows(
+        AgentClient agent,
+        CancellationToken cancellation)
+    {
+        QrilPairing pairing = await agent.GetQrilAsync(cancellation).ConfigureAwait(true);
+        return new List<FactRow>
+        {
+            new("Column.Status", pairing.Paired ? "paired" : "not paired", "/v1/integrations/qril"),
+            new("Connection.Agent", pairing.Endpoint ?? "—", "the endpoint the record names"),
+            new("Orders.Account", pairing.AccountId ?? "—", "membership is verified by the platform, not here"),
+            new("Column.Verdict", pairing.Membership ?? "unverified", pairing.ExpiresAt ?? "no expiry recorded"),
+            new("Column.Error", pairing.Problem ?? "—", pairing.Transport),
+        };
+    }
 
     private async Task ReloadAsync()
     {

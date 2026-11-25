@@ -872,6 +872,275 @@
         }
       }
     },
+    "/v1/connections": {
+      "get": {
+        "operationId": "getConnections",
+        "summary": "What the add-on says about itself on the pipe, including what it cannot do",
+        "parameters": [
+          {
+            "name": "required",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "comma-separated capabilities that must be offered, e.g. history,quotes"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "status",
+                    "reason",
+                    "pipe"
+                  ],
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "description": "OK / NOT_CONNECTED / INCOMPATIBLE / UNKNOWN"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "pipe": {
+                      "type": "string"
+                    },
+                    "agent": {
+                      "type": "object"
+                    },
+                    "addon": {
+                      "type": [
+                        "object",
+                        "null"
+                      ]
+                    },
+                    "required": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "missing": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "unconfirmed": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/v1/quotes": {
+      "get": {
+        "operationId": "getQuote",
+        "summary": "One price snapshot with the freshness verdict the agent computed",
+        "parameters": [
+          {
+            "name": "instrument",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "contract",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "max_age",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "default": 60
+            },
+            "description": "seconds after which the price is STALE"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "quote",
+                    "verdict"
+                  ],
+                  "properties": {
+                    "quote": {
+                      "type": "object"
+                    },
+                    "verdict": {
+                      "type": "object",
+                      "description": "status FRESH/STALE/UNKNOWN plus the age it was judged by"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "instrument, contract or max age missing/invalid"
+          },
+          "503": {
+            "description": "no answer on the pipe; verdict UNKNOWN, quote null"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/v1/diagnostics": {
+      "get": {
+        "operationId": "getDiagnostics",
+        "summary": "Doctor lines, bounded resource figures, resolved config and recent events",
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "version",
+                    "doctor",
+                    "resources",
+                    "config"
+                  ],
+                  "properties": {
+                    "version": {
+                      "type": "string"
+                    },
+                    "root": {
+                      "type": "string"
+                    },
+                    "state_dir": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "doctor": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "resources": {
+                      "type": "object"
+                    },
+                    "config": {
+                      "type": "object"
+                    },
+                    "events": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/v1/integrations/qril": {
+      "get": {
+        "operationId": "getQrilPairing",
+        "summary": "The QRIL pairing record and its problems; offline, nothing is sent",
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "paired",
+                    "transport"
+                  ],
+                  "properties": {
+                    "paired": {
+                      "type": "boolean"
+                    },
+                    "state_dir": {
+                      "type": "string"
+                    },
+                    "path": {
+                      "type": "string"
+                    },
+                    "endpoint": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "account_id": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "membership": {
+                      "type": "string"
+                    },
+                    "expires_at": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "problem": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "transport": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
     "/v1/orders": {
       "post": {
         "operationId": "judgeOrder",

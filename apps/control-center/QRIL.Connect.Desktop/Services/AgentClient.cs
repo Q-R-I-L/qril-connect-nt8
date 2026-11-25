@@ -38,6 +38,45 @@ public sealed class AgentException : Exception
 
 public sealed record Health(string Tool, string Version, string Status, bool Worker);
 
+/// <summary>What the add-on says about itself on the pipe, including what it cannot do.</summary>
+public sealed record ConnectionReport(
+    string Status,
+    string Reason,
+    string Pipe,
+    IReadOnlyList<string> Missing,
+    string? AddonProduct,
+    string? AddonVersion,
+    IReadOnlyList<string> Features,
+    string? AddonUnknownFeatures);
+
+/// <summary>One price snapshot. `UNKNOWN` is a verdict, not an error — so it carries no price.</summary>
+public sealed record QuoteSnapshot(
+    string Verdict,
+    string? Reason,
+    double? Price,
+    double? AgeSeconds,
+    string? TakenLocal,
+    string? Error);
+
+/// <summary>The pairing record as the agent has it on disk. Nothing here needs a network.</summary>
+public sealed record QrilPairing(
+    bool Paired,
+    string Transport,
+    string? Endpoint,
+    string? AccountId,
+    string? Membership,
+    string? ExpiresAt,
+    string? Problem);
+
+/// <summary>The doctor's own lines, and the config problems it found.</summary>
+public sealed record DiagnosticsReport(
+    string Version,
+    string? Root,
+    string? TokenFile,
+    IReadOnlyList<string> Doctor,
+    IReadOnlyList<string> ConfigProblems);
+
+
 public sealed record DatasetRow(
     string Name,
     string DatasetId,
@@ -58,7 +97,8 @@ public sealed record JobRow(
     long? Rows,
     int? Partitions,
     string? Error,
-    long? CreatedUtcUs = null)
+    long? CreatedUtcUs = null,
+    int? PartitionsTotal = null)
 {
     /// <summary>
     /// When the agent created the job, in this machine's zone. `—` when the agent did not say:
@@ -284,12 +324,14 @@ public sealed class AgentClient : IDisposable
             // count was silently null.
             int? partitions = (int?)Number(entry, "partitions");
             long? written = Number(entry, "rows");
-            if ((partitions is null || written is null)
+            int? total = (int?)Number(entry, "partitions_total");
+            if ((partitions is null || written is null || total is null)
                 && entry.TryGetProperty("progress", out JsonElement progress)
                 && progress.ValueKind == JsonValueKind.Object)
             {
                 partitions ??= (int?)Number(progress, "partitions");
                 written ??= Number(progress, "rows");
+                total ??= (int?)Number(progress, "partitions_total");
             }
 
             rows.Add(new JobRow(
@@ -301,7 +343,8 @@ public sealed class AgentClient : IDisposable
                 Rows: written,
                 Partitions: partitions,
                 Error: Text(entry, "error"),
-                CreatedUtcUs: Number(entry, "created_utc_us")));
+                CreatedUtcUs: Number(entry, "created_utc_us"),
+                PartitionsTotal: total));
         }
 
         return rows;
@@ -644,6 +687,139 @@ public sealed class AgentClient : IDisposable
         return rows;
     }
 
+    /// <summary>
+    /// What the add-on says about itself. `required` names the capabilities this window needs; the
+    /// agent answers which of them are missing — the window never guesses from a version number.
+    /// </summary>
+    public async Task<ConnectionReport> GetConnectionsAsync(
+        IReadOnlyList<string>? required = null,
+        CancellationToken cancellation = default)
+    {
+        string path = "/v1/connections";
+        if (required is { Count: > 0 })
+        {
+            path += "?required=" + Uri.EscapeDataString(string.Join(",", required));
+        }
+
+        using JsonDocument document = await GetJsonAsync(path, cancellation).ConfigureAwait(false);
+        JsonElement root = document.RootElement;
+
+        string? product = null;
+        string? version = null;
+        string? unknown = null;
+        var features = new List<string>();
+        if (root.TryGetProperty("addon", out JsonElement addon) && addon.ValueKind == JsonValueKind.Object)
+        {
+            product = Text(addon, "product");
+            version = Text(addon, "version");
+            features.AddRange(Texts(addon, "features"));
+            IReadOnlyList<string> unconfirmed = Texts(addon, "unknown_features");
+            unknown = unconfirmed.Count == 0 ? null : string.Join(", ", unconfirmed);
+        }
+
+        return new ConnectionReport(
+            Status: Text(root, "status") ?? "UNKNOWN",
+            Reason: Text(root, "reason") ?? string.Empty,
+            Pipe: Text(root, "pipe") ?? string.Empty,
+            Missing: Texts(root, "missing"),
+            AddonProduct: product,
+            AddonVersion: version,
+            Features: features,
+            AddonUnknownFeatures: unknown);
+    }
+
+    /// <summary>
+    /// One price snapshot. A closed pipe answers 503 with `verdict: UNKNOWN` — that is an answer,
+    /// not a failure of this method, so it comes back as a snapshot with the agent's sentence.
+    /// </summary>
+    public async Task<QuoteSnapshot> GetQuoteAsync(
+        string instrument,
+        string contract,
+        double maxAgeSeconds,
+        CancellationToken cancellation = default)
+    {
+        string path = "/v1/quotes"
+            + "?instrument=" + Uri.EscapeDataString(instrument)
+            + "&contract=" + Uri.EscapeDataString(contract)
+            + "&max_age=" + maxAgeSeconds.ToString("0.###", CultureInfo.InvariantCulture);
+
+        (int status, JsonDocument? document) = await TryGetJsonAsync(path, cancellation).ConfigureAwait(false);
+        using (document)
+        {
+            JsonElement root = document is null ? default : document.RootElement;
+            if (status == 200 && root.ValueKind == JsonValueKind.Object)
+            {
+                JsonElement quote = root.TryGetProperty("quote", out JsonElement payload)
+                    && payload.ValueKind == JsonValueKind.Object
+                        ? payload
+                        : default;
+                JsonElement verdict = root.TryGetProperty("verdict", out JsonElement judged)
+                    && judged.ValueKind == JsonValueKind.Object
+                        ? judged
+                        : default;
+                long? taken = quote.ValueKind == JsonValueKind.Object ? Number(quote, "taken_utc_us") : null;
+                return new QuoteSnapshot(
+                    Verdict: Text(verdict, "status") ?? "UNKNOWN",
+                    Reason: Text(verdict, "reason"),
+                    Price: quote.ValueKind == JsonValueKind.Object ? (double?)Number(quote, "last") : null,
+                    AgeSeconds: verdict.ValueKind == JsonValueKind.Object
+                        ? (double?)Number(verdict, "age_seconds")
+                        : null,
+                    TakenLocal: taken is long micros
+                        ? DateTimeOffset.FromUnixTimeMilliseconds(micros / 1000).ToLocalTime()
+                            .ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.CurrentCulture)
+                        : null,
+                    Error: null);
+            }
+
+            string error = Text(root, "error") ?? $"{status} on {path}";
+            if (status == 503)
+            {
+                // No price is not a price of zero: the snapshot exists and stays empty.
+                return new QuoteSnapshot("UNKNOWN", null, null, null, null, error);
+            }
+
+            throw new AgentException(AgentFailure.Http, error);
+        }
+    }
+
+    /// <summary>The pairing record, read from the agent's state. Nothing is sent anywhere.</summary>
+    public async Task<QrilPairing> GetQrilAsync(CancellationToken cancellation = default)
+    {
+        using JsonDocument document = await GetJsonAsync("/v1/integrations/qril", cancellation)
+            .ConfigureAwait(false);
+        JsonElement root = document.RootElement;
+        return new QrilPairing(
+            Paired: root.TryGetProperty("paired", out JsonElement paired)
+                && paired.ValueKind == JsonValueKind.True,
+            Transport: Text(root, "transport") ?? "—",
+            Endpoint: Text(root, "endpoint"),
+            AccountId: Text(root, "account_id"),
+            Membership: Text(root, "membership"),
+            ExpiresAt: Text(root, "expires_at"),
+            Problem: Text(root, "problem"));
+    }
+
+    /// <summary>The doctor's lines — the same sentences `qrconnect doctor` prints.</summary>
+    public async Task<DiagnosticsReport> GetDiagnosticsAsync(CancellationToken cancellation = default)
+    {
+        using JsonDocument document = await GetJsonAsync("/v1/diagnostics", cancellation)
+            .ConfigureAwait(false);
+        JsonElement root = document.RootElement;
+        var problems = new List<string>();
+        if (root.TryGetProperty("config", out JsonElement config) && config.ValueKind == JsonValueKind.Object)
+        {
+            problems.AddRange(Texts(config, "problems"));
+        }
+
+        return new DiagnosticsReport(
+            Version: Text(root, "version") ?? "—",
+            Root: Text(root, "root"),
+            TokenFile: Text(root, "api_token"),
+            Doctor: Texts(root, "doctor"),
+            ConfigProblems: problems);
+    }
+
     private async Task<JsonDocument> GetJsonAsync(string path, CancellationToken cancellation)
     {
         HttpResponseMessage response;
@@ -687,6 +863,71 @@ public sealed class AgentClient : IDisposable
                 throw new AgentException(AgentFailure.BadAnswer, $"{path} answered with invalid JSON", error);
             }
         }
+    }
+
+    /// <summary>
+    /// A GET whose non-2xx answers are data, not exceptions. Used where the agent states a verdict
+    /// with a status code (503 = no price on the pipe) and the window must show that sentence.
+    /// Transport and 401 failures still throw: those the window has to render as states.
+    /// </summary>
+    private async Task<(int Status, JsonDocument? Document)> TryGetJsonAsync(
+        string path,
+        CancellationToken cancellation)
+    {
+        HttpResponseMessage response;
+        try
+        {
+            response = await _http.GetAsync(path, cancellation).ConfigureAwait(false);
+        }
+        catch (TaskCanceledException error) when (!cancellation.IsCancellationRequested)
+        {
+            throw new AgentException(AgentFailure.Unreachable, "the agent did not answer in 8 s", error);
+        }
+        catch (HttpRequestException error)
+        {
+            throw new AgentException(
+                AgentFailure.Unreachable,
+                $"nothing is listening on {BaseAddress}",
+                error);
+        }
+
+        using (response)
+        {
+            if (response.StatusCode == HttpStatusCode.Unauthorized)
+            {
+                throw new AgentException(AgentFailure.Refused, "401 — the token was refused");
+            }
+
+            string body = await response.Content.ReadAsStringAsync(cancellation).ConfigureAwait(false);
+            int status = (int)response.StatusCode;
+            try
+            {
+                return (status, JsonDocument.Parse(string.IsNullOrWhiteSpace(body) ? "{}" : body));
+            }
+            catch (JsonException error)
+            {
+                throw new AgentException(AgentFailure.BadAnswer, $"{path} answered with invalid JSON", error);
+            }
+        }
+    }
+
+    /// <summary>The strings of a JSON array; an absent or non-array value is an empty list, not null.</summary>
+    private static IReadOnlyList<string> Texts(JsonElement element, string name)
+    {
+        var values = new List<string>();
+        if (element.ValueKind != JsonValueKind.Object
+            || !element.TryGetProperty(name, out JsonElement value)
+            || value.ValueKind != JsonValueKind.Array)
+        {
+            return values;
+        }
+
+        foreach (JsonElement item in value.EnumerateArray())
+        {
+            values.Add(item.ToString());
+        }
+
+        return values;
     }
 
     private async Task<JsonDocument> PostJsonAsync(

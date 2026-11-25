@@ -77,6 +77,16 @@ API_MAP: list[tuple[str, str]] = [
     ("/v1/jobs/{job_id}", "one job record"),
     ("/v1/sources?dir=", "CSV files an export can start from; names and sizes, nothing read"),
     ("/v1/policy", "the order policy the guard reads, its problems and its verdict"),
+    (
+        "/v1/connections?required=",
+        "what the add-on says about itself on the pipe: status, protocol, features (2 s cap)",
+    ),
+    (
+        "/v1/quotes?instrument=&contract=&max_age=",
+        "one price snapshot with the freshness verdict the agent computed (no stream)",
+    ),
+    ("/v1/diagnostics", "doctor lines, bounded resource figures, resolved config, recent events"),
+    ("/v1/integrations/qril", "the pairing record and its problems; offline, nothing is sent"),
     ("/v1/events", "server-sent job changes (not a file watcher)"),
 ]
 
@@ -784,6 +794,66 @@ def make_handler(
                     quality = payload
             self._send_html(ui.dataset_detail(name=name, manifest=manifest, quality=quality))
 
+        def _quote(self, parsed: Any) -> None:
+            """One snapshot as JSON — the same read the page does, with the verdict as a value.
+
+            The exit codes of `qrconnect quotes` (0 FRESH / 2 STALE / 3 UNKNOWN) cannot travel in
+            JSON, so the verdict is a field. A closed pipe is 503 and `UNKNOWN`: "no price" is not
+            "price zero", and a client that renders 0 would trade on it.
+            """
+            query = parse_qs(parsed.query)
+            instrument = (query.get("instrument") or [""])[0].strip()
+            contract = (query.get("contract") or [""])[0].strip()
+            raw_age = (query.get("max_age") or ["60"])[0]
+            if not instrument or not contract:
+                self._send({"error": "instrument and contract are required"}, 400)
+                return
+            try:
+                max_age = float(raw_age)
+                if max_age <= 0:
+                    raise ValueError
+            except ValueError:
+                self._send(
+                    {"error": f"max age must be a positive number of seconds, got {raw_age!r}"},
+                    400,
+                )
+                return
+            try:
+                channel = open_pipe(self._pipe, timeout=2.0)
+                try:
+                    quote = read_snapshot(
+                        channel, QuoteRequest(instrument=instrument, contract=contract)
+                    )
+                finally:
+                    channel.close()
+            except HistoryError as exc:
+                self._send({"error": str(exc), "verdict": "UNKNOWN", "quote": None}, 503)
+                return
+            verdict = assess_quote(quote, max_age_seconds=max_age)
+            self._send({"quote": quote.as_dict(), "verdict": verdict.as_dict()})
+
+        def _diagnostics(self, root: pathlib.Path, tool_state: pathlib.Path | None) -> None:
+            """The facts behind `/ui/diagnostics`, as JSON.
+
+            Metadata only: no row is read, the disk walk is bounded to 1.5 s, and the token appears
+            as a path — never as a value. A key that has no source is absent, not zero.
+            """
+            self._send(
+                {
+                    "version": TOOL_VERSION,
+                    "root": str(root),
+                    "state_dir": str(tool_state) if tool_state is not None else None,
+                    # The credential stays a path: the same rule the settings page keeps.
+                    "api_token": str(getattr(self.server, "auth_token_file", None) or TOKEN_ENV),
+                    "doctor": doctor_lines(root),
+                    "resources": resources_module.snapshot(
+                        root, state_root=tool_state, deadline_seconds=1.5
+                    ),
+                    "config": config_module.resolve(),
+                    "events": read_log(tool_state, limit=25),
+                }
+            )
+
         def _ui_quotes(self, parsed: Any) -> None:
             """One snapshot on demand. A question, not a stream — and no page on a dead pipe."""
             query = parse_qs(parsed.query)
@@ -1029,6 +1099,23 @@ def make_handler(
                 return
             if path == "/v1/policy":
                 self._policy()
+                return
+            if path == "/v1/connections":
+                required = tuple(
+                    part
+                    for part in (parse_qs(parsed.query).get("required") or [""])[0].split(",")
+                    if part
+                )
+                self._send(inspect_addon(self._pipe, required=required, timeout=2.0).as_dict())
+                return
+            if path == "/v1/quotes":
+                self._quote(parsed)
+                return
+            if path == "/v1/diagnostics":
+                self._diagnostics(root, tool_state)
+                return
+            if path == "/v1/integrations/qril":
+                self._send(qril_status())
                 return
             if path.startswith("/v1/jobs/"):
                 job_id = path.split("/", 3)[3]

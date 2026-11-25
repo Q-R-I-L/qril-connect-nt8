@@ -9,10 +9,11 @@
     local timestamp, formats, resume. One primary button, and it queues a real job through
     POST /v1/jobs.
 
-    Right column: what this root holds and what the queue is doing. Nothing here is a percentage:
-    the agent reports partitions and rows written, so that is what the page says. Design 02 shows
-    "75 %", "6.8 M bars/s" and an ETA — none of those exist as measurements in this build, and a
-    bar that moves without data behind it is exactly the kind of decoration the order forbids (§4).
+    Right column: what this root holds and what the queue is doing. The agent reports partitions and
+    rows written; since it also states how many partitions the run will write, the page prints
+    "2 / 3 (67 %)" — a count over a count, never an estimate. What it still does not print is an
+    ETA or a throughput: Design 02 shows "6.8 M bars/s" and a remaining time, and neither exists as
+    a measurement. A figure that moves without data behind it is the decoration the order forbids (§4).
   -->
   <Grid>
     <Grid.RowDefinitions>

@@ -19,8 +19,9 @@ namespace QRIL.Connect.Desktop.Views;
 /// <remarks>
 /// Three rules this page keeps, all of them from the order's §4 and §8:
 /// <list type="bullet">
-/// <item>No percentage and no ETA. The agent reports partitions and rows written; the page shows
-/// those numbers and nothing it would have to invent.</item>
+/// <item>No invented progress. The agent reports partitions and rows written *and* how many
+/// partitions the run will write, so "2 / 3 (67 %)" is a count over a count. An ETA would need a
+/// throughput this page does not have, so there is none.</item>
 /// <item>The source list comes from the agent, not from a Windows file dialog. The data lives on
 /// the machine that runs the agent, and a path picked in a dialog on this machine may not exist
 /// there — the failure would surface as "source does not exist" after the click, which is a worse
@@ -292,7 +293,7 @@ public partial class HistoricalView : UserControl, IPage
             {
                 $"{Get("Column.Source")}: {job.Source ?? "—"}",
                 $"{Get("Common.Dataset")}: {job.Out ?? "—"}",
-                $"{Get("Export.Partitions")}: {job.Partitions?.ToString("N0", CultureInfo.CurrentCulture) ?? "—"}",
+                $"{Get("Export.Partitions")}: {PartitionsOf(job)}",
                 $"{Get("Export.RowsWritten")}: {job.Rows?.ToString("N0", CultureInfo.CurrentCulture) ?? "—"}",
             });
 
@@ -303,6 +304,24 @@ public partial class HistoricalView : UserControl, IPage
         // can be resumed. A button that would be refused is not offered.
         StopJobButton.IsEnabled = job.State is "QUEUED" or "RUNNING";
         ResumeJobButton.IsEnabled = job.State is "CANCELLED" or "INTERRUPTED" or "PARTIAL" or "FAILED";
+    }
+
+    /// <summary>
+    /// "2 / 3 (67 %)" when the agent stated the total, otherwise the bare count.
+    /// The percentage is only printed when the denominator is exact — the agent knows after it has
+    /// read the source how many partitions the run will write. Without that number a progress
+    /// figure would be a guess dressed as a measurement.
+    /// </summary>
+    private string PartitionsOf(JobRow job)
+    {
+        string written = job.Partitions?.ToString("N0", CultureInfo.CurrentCulture) ?? "—";
+        if (job.Partitions is not int done || job.PartitionsTotal is not int total || total <= 0)
+        {
+            return written;
+        }
+
+        int percent = (int)Math.Round(100.0 * done / total);
+        return $"{written} / {total.ToString("N0", CultureInfo.CurrentCulture)} ({percent} %)";
     }
 
     private void SetPill(string styleKey, string text, string foregroundKey)

@@ -156,8 +156,13 @@
   <sys:String x:Key="Qril.Optional" xml:space="preserve">Optional and off by default. Nothing is sent from this window.</sys:String>
   <sys:String x:Key="Qril.Paired" xml:space="preserve">Paired</sys:String>
   <sys:String x:Key="Qril.Title" xml:space="preserve">QRIL integration</sys:String>
+  <sys:String x:Key="Quotes.Age" xml:space="preserve">Age (s)</sys:String>
+  <sys:String x:Key="Quotes.MaxAge" xml:space="preserve">Max age (s)</sys:String>
   <sys:String x:Key="Quotes.NoStream" xml:space="preserve">One price per request, with its age. Not a stream.</sys:String>
+  <sys:String x:Key="Quotes.Price" xml:space="preserve">Last</sys:String>
+  <sys:String x:Key="Quotes.Read" xml:space="preserve">Read one price</sys:String>
   <sys:String x:Key="Quotes.Snapshot" xml:space="preserve">Snapshot</sys:String>
+  <sys:String x:Key="Quotes.Taken" xml:space="preserve">Taken</sys:String>
   <sys:String x:Key="Quotes.Title" xml:space="preserve">Quote monitor</sys:String>
   <sys:String x:Key="Settings.DatasetRoot" xml:space="preserve">Dataset root</sys:String>
   <sys:String x:Key="Settings.Language" xml:space="preserve">Language</sys:String>

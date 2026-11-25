@@ -6,6 +6,32 @@ entries under *Unreleased* are on `main` but not published.
 
 ## [Unreleased]
 
+### Fixed — a row written twice is one row, and the queue states its total
+
+- **`counts.exported_rows` counts a row once per partition, not once per written file.** With two
+  formats the manifest reported double the source — `source_rows` 300 beside `exported_rows` 600 in
+  the same document. `counts.partitions` had the same defect: it counted files, so a CSV+Parquet run
+  claimed twice as many partitions as it wrote.
+- **Export progress carries an exact denominator.** After reading the source the export knows how
+  many partitions it will write and states it (`partitions_total`) before the first write. `/ui/jobs`
+  prints `written / total`, `describe()` gained the key, and the WPF window shows `2 / 3 (67 %)`
+  instead of a bare count. Ticks state no total, so they keep a single number — no estimate is
+  substituted for one.
+
+### Added — the four areas that had no endpoint
+
+- **`GET /v1/connections`** — status, reason, pipe and the add-on's `features`; `?required=` is
+  answered as `missing`/`unconfirmed`. Without a pipe it is a state, not a 500.
+- **`GET /v1/quotes?instrument=&contract=&max_age=`** — one snapshot with the agent's
+  `FRESH`/`STALE`/`UNKNOWN`. A closed pipe is 503 with `quote: null`: no price is not a price of zero.
+- **`GET /v1/diagnostics`** — the doctor's own lines, bounded resource figures, resolved config and
+  recent events. The token appears as a path, never as a value.
+- **`GET /v1/integrations/qril`** — the pairing record and its problems, offline.
+- The WPF window uses them: Health renders the doctor's lines, QRIL the pairing record, and the quote
+  monitor asks for one price on a button — no timer, because a snapshot must not look live.
+- `API_MAP`, `openapi.json` and the routed handlers are checked against each other by
+  `test_ui_audit.py`; the four paths are in all three.
+
 ### Added — UI-02: the native shell, and the nine states in one place
 
 - **`apps/control-center/QRIL.Connect.Desktop`** — the WPF shell: connection bar (what this window

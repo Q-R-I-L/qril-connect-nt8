@@ -496,19 +496,29 @@ class JobStore:
         self._save(job)
 
         calendar = self._calendar(request)
-        seen = {"partitions": 0, "rows": 0}
+        seen: dict[str, int | None] = {"partitions": 0, "rows": 0, "partitions_total": None}
 
         def before_partition() -> None:
             """The gate that makes a cancel a cancel: no partition is written after the request."""
             if self._cancel_path(job_id).exists():
                 raise JobCancelled("cancelled before the next partition; nothing after it was written")
 
+        def progress(number: dict[str, Any]) -> None:
+            """The export reports partitions and rows; this only stores them.
+
+            The total is exact (the export knows it after reading the source), so a client can
+            compute a percentage without inventing a denominator.
+            """
+            seen["partitions"] = number.get("partitions", seen["partitions"])
+            seen["rows"] = number.get("rows", seen["rows"])
+            total = number.get("partitions_total")
+            if total is not None:
+                seen["partitions_total"] = total
+            job["progress"] = dict(seen)
+            job["heartbeat_utc_us"] = _now_us()
+            self._save(job)
+
         def hook(rel: str) -> None:
-            seen["partitions"] += 1
-            if seen["partitions"] % PROGRESS_EVERY == 0:
-                job["progress"] = {"partitions": seen["partitions"], "rows": seen["rows"]}
-                job["heartbeat_utc_us"] = _now_us()
-                self._save(job)
             if self._cancel_path(job_id).exists():
                 # A request that arrived while this partition was being written stops here:
                 # the partition is complete and describable, the next one does not start.
@@ -549,19 +559,20 @@ class JobStore:
                     ),
                     on_partition=hook,
                     before_partition=before_partition,
+                    on_progress=progress,
                 )
         except JobCancelled as exc:
             self._cancel_path(job_id).unlink(missing_ok=True)
             self._note(job, CANCELLED, str(exc))
             job["finished_utc_us"] = _now_us()
             job["error"] = None
-            job["progress"] = {"partitions": seen["partitions"], "rows": seen["rows"]}
+            job["progress"] = dict(seen)
             return self._save(job)
         except (UsageError, QcError) as exc:
             self._note(job, FAILED, f"{type(exc).__name__}: {exc}")
             job["error"] = f"{type(exc).__name__}: {exc}"
             job["finished_utc_us"] = _now_us()
-            job["progress"] = {"partitions": seen["partitions"], "rows": seen["rows"]}
+            job["progress"] = dict(seen)
             return self._save(job)
         except BaseException as exc:
             # Interrupt, SIGTERM, a bug: the record must say what happened before the process goes.
@@ -582,8 +593,11 @@ class JobStore:
             note += " — the job is PARTIAL because the dataset is; the two never disagree"
         self._note(job, state, note)
         job["finished_utc_us"] = _now_us()
+        written = int(counts.get("partitions") or seen["partitions"] or 0)
+        total = int(counts.get("partitions") or seen["partitions_total"] or 0)
         job["progress"] = {
-            "partitions": int(counts.get("partitions") or seen["partitions"]),
+            "partitions": written,
+            "partitions_total": total or None,
             "rows": int(counts.get("exported_rows") or 0),
         }
         job["result"] = {
@@ -618,6 +632,7 @@ def describe(job: dict[str, Any]) -> dict[str, Any]:
         "finished_utc_us": job.get("finished_utc_us"),
         "attempts": job.get("attempts"),
         "partitions": (job.get("progress") or {}).get("partitions"),
+        "partitions_total": (job.get("progress") or {}).get("partitions_total"),
         "rows": (job.get("progress") or {}).get("rows"),
         "dataset_id": result.get("dataset_id"),
         "quality_status": result.get("quality_status"),

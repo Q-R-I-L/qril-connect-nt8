@@ -706,5 +706,25 @@
   "Orders.UnknownSend": {
     "en": "The order may or may not have arrived. Check NinjaTrader before sending it again.",
     "de": "Die Order kann angekommen sein oder nicht. Vor dem erneuten Senden in NinjaTrader prüfen."
+  },
+  "Quotes.Read": {
+    "en": "Read one price",
+    "de": "Einen Kurs abrufen"
+  },
+  "Quotes.MaxAge": {
+    "en": "Max age (s)",
+    "de": "Höchstalter (s)"
+  },
+  "Quotes.Price": {
+    "en": "Last",
+    "de": "Letzter"
+  },
+  "Quotes.Age": {
+    "en": "Age (s)",
+    "de": "Alter (s)"
+  },
+  "Quotes.Taken": {
+    "en": "Taken",
+    "de": "Abgerufen"
   }
 }

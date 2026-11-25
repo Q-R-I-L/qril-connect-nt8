@@ -12,12 +12,23 @@ public partial class FactsView : UserControl, IPage
 {
     private readonly Func<AgentClient> _client;
     private readonly string _language;
+    private readonly Func<AgentClient, CancellationToken, Task<IReadOnlyList<FactRow>>>? _source;
 
-    public FactsView(Func<AgentClient> client, string headingKey, string language)
+    /// <param name="source">
+    /// Optional: the rows this page owes the operator beyond liveness — the doctor's lines on
+    /// Health, the pairing record on QRIL. A page that states facts from the agent uses this;
+    /// nothing is computed in the window.
+    /// </param>
+    public FactsView(
+        Func<AgentClient> client,
+        string headingKey,
+        string language,
+        Func<AgentClient, CancellationToken, Task<IReadOnlyList<FactRow>>>? source = null)
     {
         InitializeComponent();
         _client = client;
         _language = language;
+        _source = source;
         Heading.Text = (string)FindResource(headingKey);
         Footer.Text = (string)FindResource("Settings.ReadOnly");
     }
@@ -39,6 +50,11 @@ public partial class FactsView : UserControl, IPage
                 DateTimeOffset.Now.ToString("yyyy-MM-dd HH:mm:ss zzz", CultureInfo.InvariantCulture),
                 TimeZoneInfo.Local.Id),
         };
+
+        if (_source is not null)
+        {
+            facts.AddRange(await _source(agent, cancellation).ConfigureAwait(true));
+        }
 
         FactList.ItemsSource = facts;
     }

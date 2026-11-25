@@ -88,6 +88,30 @@ def test_run_next_completes_and_the_job_agrees_with_the_manifest(tmp_path):
     assert finished["finished_utc_us"] >= finished["started_utc_us"]
 
 
+def test_progress_has_a_denominator_while_the_job_is_still_writing(tmp_path):
+    """The queue must be able to show "2 of 3", not "2" — the total is exact, so it is stated."""
+    store = _store(tmp_path)
+    job = store.submit(_request(tmp_path))
+    sampled: dict = {}
+
+    def look(rel: str) -> None:
+        if rel.endswith("20260915.parquet"):
+            sampled.update(describe(_store(tmp_path).get(job["job_id"])))
+
+    finished = store.run_next(on_partition=look)
+    assert finished is not None
+    # `on_partition` fires per written file, the progress figure after the partition is folded —
+    # so the moment the second file is durable, exactly one partition is complete.
+    assert sampled["partitions"] == 1
+    assert sampled["partitions_total"] == 3
+    assert sampled["rows"] and int(sampled["rows"]) > 0
+
+    manifest = _manifest(tmp_path / "dataset")
+    assert finished["progress"]["partitions"] == manifest["counts"]["partitions"]
+    assert finished["progress"]["partitions_total"] == manifest["counts"]["partitions"]
+    assert finished["progress"]["rows"] == manifest["counts"]["exported_rows"]
+
+
 def test_an_empty_queue_returns_none_instead_of_an_error(tmp_path):
     assert _store(tmp_path).run_next() is None
 
@@ -368,6 +392,7 @@ def test_describe_is_a_stable_view_without_internals(tmp_path):
         "finished_utc_us",
         "attempts",
         "partitions",
+        "partitions_total",
         "rows",
         "dataset_id",
         "quality_status",

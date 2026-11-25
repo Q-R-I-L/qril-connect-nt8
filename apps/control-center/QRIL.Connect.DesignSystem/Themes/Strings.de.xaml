@@ -156,8 +156,13 @@
   <sys:String x:Key="Qril.Optional" xml:space="preserve">Optional und standardmäßig aus. Aus diesem Fenster wird nichts gesendet.</sys:String>
   <sys:String x:Key="Qril.Paired" xml:space="preserve">Gekoppelt</sys:String>
   <sys:String x:Key="Qril.Title" xml:space="preserve">QRIL-Anbindung</sys:String>
+  <sys:String x:Key="Quotes.Age" xml:space="preserve">Alter (s)</sys:String>
+  <sys:String x:Key="Quotes.MaxAge" xml:space="preserve">Höchstalter (s)</sys:String>
   <sys:String x:Key="Quotes.NoStream" xml:space="preserve">Ein Kurs je Abruf, mit Alter. Kein Stream.</sys:String>
+  <sys:String x:Key="Quotes.Price" xml:space="preserve">Letzter</sys:String>
+  <sys:String x:Key="Quotes.Read" xml:space="preserve">Einen Kurs abrufen</sys:String>
   <sys:String x:Key="Quotes.Snapshot" xml:space="preserve">Momentaufnahme</sys:String>
+  <sys:String x:Key="Quotes.Taken" xml:space="preserve">Abgerufen</sys:String>
   <sys:String x:Key="Quotes.Title" xml:space="preserve">Kursmonitor</sys:String>
   <sys:String x:Key="Settings.DatasetRoot" xml:space="preserve">Datenverzeichnis</sys:String>
   <sys:String x:Key="Settings.Language" xml:space="preserve">Sprache</sys:String>

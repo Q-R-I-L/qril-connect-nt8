@@ -165,6 +165,43 @@ def test_csv_and_parquet_in_one_run(tmp_path, source_csv):
     assert (out / BARS_DIR / "MNQ/MNQ_12-26/20260914.csv").is_file()
 
 
+def test_exported_rows_counts_each_row_once_when_two_formats_are_written(tmp_path, source_csv):
+    """A row written as CSV *and* Parquet is one exported row, not two.
+
+    The manifest used to sum `rows` over the file list, which doubles the count as soon as a second
+    format is requested — while `source_rows` stays honest, so the two numbers contradicted each
+    other in the same document.
+    """
+    source, rows = source_csv
+    out = tmp_path / "ds"
+    manifest = export_rows(
+        rows, ExportRequest(source=source, out=out, tz=TZ, formats=("parquet", "csv"))
+    )
+    partitions = manifest["counts"]["partitions"]
+    assert len(manifest["files"]) == 2 * partitions  # the double write really happened
+    assert manifest["counts"]["exported_rows"] == len(rows)
+    assert manifest["counts"]["exported_rows"] == manifest["counts"]["source_rows"]
+
+
+def test_progress_states_an_exact_total_before_the_first_partition(tmp_path, source_csv):
+    """A percentage needs a count, not an estimate: the total is known after reading the source."""
+    source, rows = source_csv
+    out = tmp_path / "ds"
+    calls: list[dict] = []
+    manifest = export_rows(
+        rows, ExportRequest(source=source, out=out, tz=TZ), on_progress=calls.append
+    )
+
+    partitions = manifest["counts"]["partitions"]
+    assert calls[0] == {"partitions": 0, "partitions_total": partitions, "rows": 0}
+    assert {call["partitions_total"] for call in calls} == {partitions}
+    assert [call["partitions"] for call in calls] == sorted(
+        call["partitions"] for call in calls
+    )
+    assert calls[-1]["partitions"] == partitions
+    assert calls[-1]["rows"] == len(rows)
+
+
 def test_manifest_checksums_match_the_files(tmp_path, exported):
     manifest = json.loads((exported / MANIFEST_NAME).read_text())
     for entry in manifest["files"]:

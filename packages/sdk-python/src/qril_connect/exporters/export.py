@@ -177,18 +177,24 @@ def require_manifest(dataset_dir: pathlib.Path) -> None:
 
 def _fill_spool(
     rows: Iterable[dict[str, Any]], request: ExportRequest, spool: SortedBarSpool
-) -> tuple[str, list[str], int]:
+) -> tuple[str, list[str], int, set[tuple[str, str, dt.date]]]:
     """Pass one: every bar into the spool, plus the identity the manifest needs.
 
-    Only the *set* of instruments and contracts is kept, never the rows. A source that mixes
-    instruments is refused here, before a manifest exists, exactly as it was before.
+    Only the *set* of instruments, contracts and partition keys is kept, never the rows. A source
+    that mixes instruments is refused here, before a manifest exists, exactly as it was before.
+
+    The partition keys are what makes an honest progress figure possible: after this pass the run
+    knows how many partitions it will write, so "42 %" is a count and not an estimate.
     """
     instruments: set[str] = set()
     contracts: set[str] = set()
+    partitions: set[tuple[str, str, dt.date]] = set()
+    zone = request.tz or "UTC"
     count = 0
     for bar in iter_bars(rows, request):
         instruments.add(bar.instrument)
         contracts.add(bar.contract)
+        partitions.add((bar.instrument, bar.contract, day_in_tz(bar.bar_utc_us, zone)))
         spool.add(bar)
         count += 1
     if len(instruments) > 1:
@@ -197,7 +203,7 @@ def _fill_spool(
             "otherwise a partition's identity is ambiguous"
         )
     spool.seal()
-    return next(iter(instruments)), sorted(contracts), count
+    return next(iter(instruments)), sorted(contracts), count, partitions
 
 
 def _read_checkpoint(dataset_dir: pathlib.Path) -> dict[str, Any]:
@@ -219,6 +225,7 @@ def export_rows(
     *,
     on_partition: Callable[[str], None] | None = None,
     before_partition: Callable[[], None] | None = None,
+    on_progress: Callable[[dict[str, Any]], None] | None = None,
 ) -> dict[str, Any]:
     """Write a partitioned dataset and its manifest. Returns the manifest.
 
@@ -231,6 +238,10 @@ def export_rows(
     where a cancellation can take effect without leaving a file the manifest cannot describe.
     Checking after the write would stop the run one partition too late, and a cancel that
     still writes is not a cancel.
+
+    `on_progress` receives `{"partitions", "partitions_total", "rows"}` — the total is the exact
+    number of partitions this run will write, known once the source has been read, and it is sent
+    once with `partitions: 0` before the first write so a client never has to guess.
     """
     request.out = pathlib.Path(request.out)
     request.out.mkdir(parents=True, exist_ok=True)
@@ -242,7 +253,7 @@ def export_rows(
     run_dir = spool_directory(request.out)
     spool = SortedBarSpool(run_dir, max_rows=request.sort_buffer_rows)
     try:
-        instrument, contracts, source_rows = _fill_spool(rows, request, spool)
+        instrument, contracts, source_rows, planned = _fill_spool(rows, request, spool)
 
         dataset_id = request.dataset_id or (
             f"{instrument.lower()}-{_stable_id(instrument, *contracts, source_hash, request.timeframe, request.semantics)}"
@@ -299,6 +310,8 @@ def export_rows(
             "resume": request.resume,
             "notes": request.notes,
         }
+        if on_progress is not None:
+            on_progress({"partitions": 0, "partitions_total": len(planned), "rows": 0})
         if spool.spilled:
             # Only when it actually happened: a reader of a 2000-row manifest should not have to
             # wonder what an "external sort" is.
@@ -317,6 +330,9 @@ def export_rows(
         checkpoint = _read_checkpoint(request.out) if request.resume else {"partitions": {}}
         done: dict[str, Any] = dict(checkpoint.get("partitions", {}))
         files: list[dict[str, Any]] = []
+        # Rows once per partition, not once per written file: with two formats every row is
+        # written twice, and `sum(f["rows"] for f in files)` then reports double the source.
+        partition_rows: dict[tuple[str, str, str], int] = {}
         # The quality summaries are folded here, while each partition is in memory anyway: the
         # report then needs neither a second copy of the rows nor a read of the files it just wrote.
         report_tz = request.calendar.timezone if request.calendar else (request.tz or "UTC")
@@ -331,6 +347,7 @@ def export_rows(
             if current is None or not subset:
                 return
             part_instrument, part_contract, day = current
+            partition_rows[(part_instrument, part_contract, day.isoformat())] = len(subset)
             if before_partition is not None:
                 before_partition()
             for fmt in request.formats:
@@ -381,6 +398,23 @@ def export_rows(
                     on_partition(rel)
             fold_partition(scans, [bar.as_row() for bar in subset], request.calendar, report_tz)
             subset = []
+            if on_progress is not None:
+                on_progress(
+                    {
+                        "partitions": len(partition_rows),
+                        "partitions_total": len(planned),
+                        "rows": sum(partition_rows.values()),
+                    }
+                )
+
+        def counts_of_partitions() -> dict[str, int]:
+            """Partitions, not files: two formats mean two files for one partition."""
+            written = {
+                (entry["instrument"], entry["contract"], entry["day"])
+                for entry in files
+                if not entry.get("skipped")
+            }
+            return {"partitions": len(partition_rows), "partitions_written": len(written)}
 
         try:
             # Pass two: the merged stream is ordered by (contract, bar_utc_us), so one day of one
@@ -399,7 +433,8 @@ def export_rows(
             # Includes KeyboardInterrupt: a run that stops early leaves a manifest that says so.
             manifest["export_status"] = PARTIAL
             manifest["files"] = files
-            manifest["counts"]["exported_rows"] = sum(f["rows"] for f in files)
+            manifest["counts"]["exported_rows"] = sum(partition_rows.values())
+            manifest["counts"].update(counts_of_partitions())
             manifest["interrupted_by"] = f"{type(exc).__name__}: {exc}"
             _write_checkpoint(request.out, checkpoint)
             write_manifest(request.out, manifest)
@@ -407,9 +442,8 @@ def export_rows(
 
         _write_checkpoint(request.out, checkpoint)
         manifest["files"] = files
-        manifest["counts"]["exported_rows"] = sum(f["rows"] for f in files)
-        manifest["counts"]["partitions"] = len(done)
-        manifest["counts"]["partitions_written"] = len([f for f in files if not f.get("skipped")])
+        manifest["counts"]["exported_rows"] = sum(partition_rows.values())
+        manifest["counts"].update(counts_of_partitions())
         manifest["export_status"] = COMPLETE
 
         # The report is built from the summaries folded during the write, so the export never holds
