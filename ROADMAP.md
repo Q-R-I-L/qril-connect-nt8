@@ -218,14 +218,23 @@ order itself forbids any schedule promise before UI-00.
       a guard that judges every order before it becomes a frame (`enabled`, `dry_run`, `sim_only`,
       account allowlist, quantity, notional, rate, client-order-id), `/v1/policy` for the verdict and
       `POST /v1/orders` for preview/submit, plus the WPF ticket whose Send button exists only when
-      the agent says ARMED. Open: the add-on's `order.submit` handler (C#, net48 — build only on the
-      Windows host), a SIM matrix, flatten under the guard, and the release decision that arms it.
+      the agent says ARMED. The add-on answers `order.submit` on the same pipe (`OrderPipe.cs`,
+      feature `orders`, `order.ack`/`order.rejected`) and the C# self-test drives it end to end.
+      Open: the live run against NT8 (net48 build + SIM matrix, Windows host only), flatten under
+      the guard, and the release decision that arms it.
 - [ ] **UI-06 — QRIL & SI-LE**, [ ] **UI-07 — QA & handover**
 
 ## Later — and only with a separate security review
 
-- [ ] Order gateway, SIM only: account allowlist, quantity and notional limits,
-      kill switch, dry run, audit trail, reconciliation (WP-15)
+- [~] Order gateway, SIM only: account allowlist, quantity and notional limits, kill switch,
+      dry run, audit trail (WP-15) — **the gate, its policy file and the dry run are in**, on
+      `wp/wp-19-order-gateway-rest` and awaiting approval (Rule 6): `qrconnect guard show|write`
+      writes the one file the guard reads, an unknown key or a wrong type disables orders instead
+      of limiting them, `dry_run` stays on unless switched off in writing, a policy reload keeps
+      the identifier ledger and the kill switch, and the flatten plan (audit S8) goes through the
+      same guard — a position above the limit is refused, never split. Open: the SIM order matrix
+      of §17.3, cancel/modify under the guard, reconciliation after an unclear status, and the
+      `net48` build of the add-on wiring
 - [~] Optional QRIL pairing (WP-16), **local half shipped**: off by default, a scoped and expiring
       record, revocation that works offline, and a staging directory for a DataVault import
       (`qrconnect qril-prepare`). Open: the exchange itself — endpoint contract, revoke route and

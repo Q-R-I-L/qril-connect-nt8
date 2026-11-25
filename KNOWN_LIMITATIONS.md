@@ -16,7 +16,21 @@ Last reviewed: 2026-11-23, for `0.1.0.dev0`.
   installed. The add-on source is in the tree (`apps/nt8-addon/`) and builds for `net48` against
   8.1.8.4, but nothing here is a released artefact and no installer places it inside NT8.
 - **No order entry, no broker login, no account handling.** Not before 0.3, SIM-only, behind a
-  separate security review. There is no order code path in this package at all.
+  separate security review. There is exactly one order *endpoint* and it is guarded: `POST
+  /v1/orders` judges the order against the policy file, answers with a code and its reasons, and
+  sends nothing unless the policy is armed. `qrconnect guard show|write` is the only writer of that
+  file, and both the agent and `OrderGuard`/`OrderGateway` (`packages/core`) read it fail-closed: no
+  file means orders disabled, `dry_run` stays on unless switched off in writing, a policy that
+  cannot be parsed disables everything rather than most things. The add-on answers `order.submit`
+  on the same pipe and advertises the capability as `orders` in its greeting — an add-on that does
+  not offer it gets no order frame at all, so "not supported" never looks like "sent and lost".
+  **Open, and deliberately so:** the live run against NinjaTrader (the `net48` build and a SIM
+  order matrix of §17.3 exist only as a build proof), cancel/modify under the guard from this
+  direction, and reconciliation after an unclear order status.
+- **The flatten plan is not wired to a trigger.** `OrderGateway.PlanFlatten` turns positions and
+  working orders into cancels plus closing market orders, and every closing order goes through the
+  same guard — but nothing in this tree calls it from NT8 (no menu item, no pipe command), and the
+  cancels are counted, not sent. A manual flatten in NinjaTrader itself is untouched.
 - **The packaged executable has not run on Windows.** `qrconnect agent` and the PyInstaller recipe
   (`apps/local-agent/`) are built and exercised on Linux; the Windows `.exe`, its code signing and
   the shortcut that a real installation needs are produced by the Windows CI job and have not been

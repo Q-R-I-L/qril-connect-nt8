@@ -32,6 +32,13 @@ from .config import state_root
 SIDES = ("BUY", "SELL")
 ORDER_TYPES = ("MARKET", "LIMIT")
 
+#: Rahmentypen auf dem Rohr. Dieselben Zeichenketten wie `OrderWire` in `packages/core`.
+TYPE_ORDER_REQUEST = "order.submit"
+TYPE_ORDER_ACK = "order.ack"
+TYPE_ORDER_REJECTED = "order.rejected"
+TYPE_HELLO = "hello"
+FEATURE_ORDERS = "orders"
+
 #: An NT8 simulation account starts with "Sim" (Sim101, Sim102 …). `sim_only` accepts nothing else:
 #: a name that does not prove it is a simulation is treated as a live account, because guessing the
 #: other way round is how a test order lands on real money.
@@ -83,12 +90,16 @@ class OrderRequest:
 
     def as_frame(self, request_id: str) -> dict[str, Any]:
         payload: dict[str, Any] = {
-            "type": "order.submit",
-            "request_id": request_id,
+            "type": TYPE_ORDER_REQUEST,
+            # `id` ist der Name, den das Rohrprotokoll fuer die Anfragekennung fuehrt; ein zweiter
+            # Name (`request_id`) waere eine zweite Wahrheit auf demselben Draht.
+            "id": request_id,
             "account": self.account,
             "instrument": self.instrument,
             "side": self.side,
-            "quantity": self.quantity,
+            # Ganzzahlig, wenn es ganzzahlig ist: das Rohr kennt Futures-Mengen als int, und ein
+            # "1.0" waere dort ein Rahmenfehler, obwohl die Absicht eindeutig ist.
+            "quantity": int(self.quantity) if float(self.quantity).is_integer() else self.quantity,
             "order_type": self.order_type,
             "client_order_id": self.client_order_id or f"qrc-{request_id[:12]}",
         }
@@ -360,12 +371,15 @@ def submit(
 ) -> dict[str, Any]:
     """Send one frame and read one answer. Nothing is retried, ever.
 
-    An unconfirmed submit is the worst outcome in this module, so it is reported as a code with the
-    sentence that says what is unknown — never as an exception the caller could swallow, and never
-    as a retry.
+    The greeting is read first and its `features` decide whether the frame is written at all: an
+    add-on that does not offer `orders` gets no order frame, so "not supported" never looks like
+    "sent and lost". After the write, an unconfirmed submit is the worst outcome in this module —
+    it is reported as a code with the sentence that says what is unknown, never as an exception the
+    caller could swallow, and never as a retry.
     """
     request_id = uuid.uuid4().hex
     frame = request.as_frame(request_id)
+
     try:
         channel = channel_factory(pipe_name, timeout=timeout)
     except Exception as exc:  # the pipe's failure type lives in history.py
@@ -375,10 +389,35 @@ def submit(
             "order": frame,
         }
 
+    written = False
     try:
+        greeting = channel.receive_frame()
+        if not isinstance(greeting, dict) or greeting.get("type") != TYPE_HELLO:
+            return {
+                "code": NO_ORDER_SERVICE,
+                "detail": "the add-on did not greet; this pipe is not a qril-connect add-on",
+                "order": frame,
+            }
+        offered = [str(feature) for feature in (greeting.get("features") or [])]
+        if FEATURE_ORDERS not in offered:
+            return {
+                "code": NO_ORDER_SERVICE,
+                "detail": (
+                    f"this add-on offers {offered or 'no features'} and not {FEATURE_ORDERS!r}; "
+                    "nothing was sent. Update the add-on from the release bundle"
+                ),
+                "order": frame,
+            }
+        written = True
         channel.send_frame(frame)
         answer = channel.receive_frame()
     except Exception as exc:
+        if not written:
+            return {
+                "code": NO_ORDER_SERVICE,
+                "detail": f"the pipe failed before the order frame was written ({exc}); nothing was sent",
+                "order": frame,
+            }
         # The frame may have arrived. Saying "not sent" would be a guess about money.
         return {
             "code": NO_ORDER_SERVICE,
@@ -395,9 +434,15 @@ def submit(
     if not isinstance(answer, dict):
         return {"code": NO_ORDER_SERVICE, "detail": "the add-on closed without an answer", "order": frame}
     kind = answer.get("type")
-    if kind == "order.ack":
-        return {"code": ALLOWED, "detail": "acknowledged by the add-on", "answer": answer, "order": frame}
-    if kind == "order.rejected":
+    if kind == TYPE_ORDER_ACK:
+        return {
+            "code": ALLOWED,
+            "detail": str(answer.get("detail") or "acknowledged by the add-on"),
+            "platform_order_id": answer.get("platform_order_id"),
+            "answer": answer,
+            "order": frame,
+        }
+    if kind == TYPE_ORDER_REJECTED:
         return {
             "code": NO_ORDER_SERVICE,
             "detail": str(answer.get("detail") or answer.get("code") or "rejected by the add-on"),

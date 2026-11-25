@@ -18,6 +18,7 @@ import pytest
 from qril_connect import orders
 from qril_connect import policy as policy_module
 from qril_connect.api import serve_in_background
+from qril_connect.history import open_pipe
 
 
 def _armed(**overrides):
@@ -283,3 +284,123 @@ def test_a_malformed_order_is_a_400_with_its_reasons(served):
     assert status == 400
     assert payload["error"] == orders.INVALID_ORDER
     assert len(payload["reasons"]) >= 4
+
+
+# ── der Draht: Gruss, Frame, Antwort ─────────────────────────────────────────
+
+
+def _greeting(*features: str) -> dict:
+    return {
+        "protocol": 1,
+        "type": "hello",
+        "addon_version": "0.1.0",
+        "nt_version": "8.1.8.4",
+        "features": list(features),
+    }
+
+
+def _serve_once(payloads_by_connection, errors, received):
+    """Ein Rohr, das je Verbindung Gruss + genau eine Antwort schickt.
+
+    `received` sammelt die Frames, die der Agent wirklich geschrieben hat — damit laesst sich
+    pruefen, dass eine nicht unterstuetzte Order gar nicht erst auf den Draht geht.
+    """
+
+    import json
+    import socket
+    import threading
+    import uuid
+
+    target = pathlib.Path("/tmp") / f"qcno-{uuid.uuid4().hex[:8]}.sock"
+    server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    server.bind(str(target))
+    server.listen(len(payloads_by_connection))
+
+    def serve():
+        try:
+            for greeting, answer in payloads_by_connection:
+                connection, _ = server.accept()
+                with connection, connection.makefile("rwb") as handle:
+                    handle.write(json.dumps(greeting).encode() + b"\n")
+                    handle.flush()
+                    raw = handle.readline()
+                    if not raw:
+                        # Der Agent hat die Verbindung ohne Frame geschlossen: genau das ist die
+                        # Aussage dieses Tests, kein Fehler des Testservers.
+                        continue
+                    frame = json.loads(raw.decode())
+                    received.append(frame)
+                    answer = dict(answer)
+                    answer["id"] = frame.get("id", "")
+                    handle.write(json.dumps(answer).encode() + b"\n")
+                    handle.flush()
+        except BaseException as exc:  # pragma: no cover - only a broken test server
+            errors.append(exc)
+        finally:
+            server.close()
+            target.unlink(missing_ok=True)
+
+    thread = threading.Thread(target=serve, daemon=True)
+    thread.start()
+    return target, thread
+
+
+@pytest.mark.skipif(__import__("os").name == "nt", reason="unix socket transport does not exist on Windows")
+def test_an_add_on_without_the_orders_feature_gets_no_order_frame():
+    """The greeting decides. "Not supported" must never look like "sent and lost"."""
+    errors: list = []
+    received: list = []
+    target, thread = _serve_once(
+        [(_greeting("history", "quotes"), {"type": "order.ack"})], errors, received
+    )
+    result = orders.submit(
+        _order(), orders.judge(_order(), _armed(), []), open_pipe, pipe_name=str(target)
+    )
+    thread.join(timeout=5)
+    assert result["code"] == orders.NO_ORDER_SERVICE
+    assert "nothing was sent" in result["detail"]
+    assert received == [], "an add-on without the feature must not receive an order frame"
+    assert errors == []
+
+
+@pytest.mark.skipif(__import__("os").name == "nt", reason="unix socket transport does not exist on Windows")
+def test_an_ack_from_the_add_on_is_the_only_answer_that_counts_as_sent():
+    errors: list = []
+    received: list = []
+    target, thread = _serve_once(
+        [(_greeting("history", "quotes", "orders"), {"type": "order.ack", "platform_order_id": "abc-1"})],
+        errors,
+        received,
+    )
+    result = orders.submit(
+        _order(), orders.judge(_order(), _armed(), []), open_pipe, pipe_name=str(target)
+    )
+    thread.join(timeout=5)
+    assert result["code"] == orders.ALLOWED, result
+    assert result["platform_order_id"] == "abc-1"
+    assert received and received[0]["type"] == "order.submit"
+    assert received[0]["client_order_id"]
+    assert errors == []
+
+
+@pytest.mark.skipif(__import__("os").name == "nt", reason="unix socket transport does not exist on Windows")
+def test_a_refusal_from_the_add_on_keeps_its_own_sentence():
+    errors: list = []
+    received: list = []
+    target, thread = _serve_once(
+        [
+            (
+                _greeting("history", "quotes", "orders"),
+                {"type": "order.rejected", "code": "ORDER_REFUSED", "detail": "Orderwache: account not allowed"},
+            )
+        ],
+        errors,
+        received,
+    )
+    result = orders.submit(
+        _order(), orders.judge(_order(), _armed(), []), open_pipe, pipe_name=str(target)
+    )
+    thread.join(timeout=5)
+    assert result["code"] == orders.NO_ORDER_SERVICE
+    assert "Orderwache: account not allowed" in result["detail"]
+    assert errors == []

@@ -150,6 +150,7 @@ namespace QrilConnector.SelfTest
             AbgelehnteAnfragen();
             Grenzen();
             Quotes();
+            Orders();
             return _fehler;
         }
 
@@ -423,6 +424,114 @@ namespace QrilConnector.SelfTest
             Check("unbekannter Typ nennt beide erwarteten Typen",
                 error != null && Text(error, "detail").Contains("quote.request"),
                 error == null ? "kein hist.error" : Text(error, "detail"));
+        }
+
+        // -- OB-07: der dritte Befehl auf demselben Rohr --------------------------
+
+        /// <summary>
+        /// `order.submit`: der Gruss entscheidet, was angeboten wird, und eine Ablehnung ist eine
+        /// Antwort (order.rejected), keine Verbindungsstörung. Der Sink hier ist ein Stub — die
+        /// Wache selbst wird in <see cref="OrderGatewayChecks"/> geprüft.
+        /// </summary>
+        private static void Orders()
+        {
+            var quelle = new FakeQuoteSource(Schnappschuss());
+            var ohneSink = new AddonServer(new FakeSource(DreiZeilen()), "0.2.0", "8.1.8.4", null, quelle);
+            List<JsonObject> gruss = Fahre(ohneSink, new JsonObject { ["protocol"] = 1, ["type"] = "quote.request", ["id"] = "o-0", ["instrument"] = "ES", ["contract"] = "ES 12-26" }, out _);
+            Check("Gruss ohne Order-Sink bietet 'orders' nicht an",
+                gruss.Count > 0 && !Features(gruss[0]).Contains("orders"));
+
+            var sink = new FakeOrderSink();
+            var mitSink = new AddonServer(new FakeSource(DreiZeilen()), "0.2.0", "8.1.8.4", null, quelle, sink);
+            List<JsonObject> gruss2 = Fahre(mitSink, new JsonObject { ["protocol"] = 1, ["type"] = "quote.request", ["id"] = "o-1", ["instrument"] = "ES", ["contract"] = "ES 12-26" }, out _);
+            Check("Gruss mit Order-Sink bietet 'orders' an",
+                gruss2.Count > 0 && Features(gruss2[0]).Contains("orders"),
+                gruss2.Count == 0 ? "kein Gruss" : string.Join(",", Features(gruss2[0])));
+
+            // Ohne client_order_id: eine Order, die man nicht wiederfindet, wird nicht uebergeben.
+            List<JsonObject> ohneKennung = Fahre(mitSink, OrderAnfrage(null), out _);
+            JsonObject? fehler = Finde(ohneKennung, OrderWire.TypeRejected, 0);
+            Check("order.submit ohne client_order_id ⇒ order.rejected BAD_REQUEST",
+                fehler != null && Text(fehler, "code") == "BAD_REQUEST",
+                fehler == null ? "keine Antwort" : Text(fehler, "code"));
+            Check("… und der Sink wurde nicht gerufen", sink.Aufrufe == 0, sink.Aufrufe.ToString());
+
+            // Gueltige Absicht: der Sink entscheidet, die Antwort traegt seine Kennung.
+            List<JsonObject> gueltig = Fahre(mitSink, OrderAnfrage("qrc-selftest-1"), out _);
+            JsonObject? ack = Finde(gueltig, OrderWire.TypeAck, 0);
+            Check("order.submit ⇒ order.ack mit der Kennung der Plattform",
+                ack != null && Text(ack, "platform_order_id") == "NT-SELFTEST-1",
+                ack == null ? "kein ack" : Text(ack, "platform_order_id"));
+            Check("… und der Sink hat genau einmal uebergeben", sink.Aufrufe == 1, sink.Aufrufe.ToString());
+            Check("… die Absicht kam vollstaendig an",
+                sink.Letzte != null && sink.Letzte.Quantity == 2 && sink.Letzte.Side == "BUY"
+                && sink.Letzte.OrderType == "LIMIT" && sink.Letzte.LimitPrice == 21000.5m,
+                sink.Letzte == null ? "nichts angekommen" : sink.Letzte.OrderType + "/" + sink.Letzte.Quantity);
+
+            // Der Sink lehnt ab: die Antwort nennt den Grund, das Rohr bleibt heil.
+            var abweisend = new FakeOrderSink { Allow = false };
+            var mitAbweisend = new AddonServer(new FakeSource(DreiZeilen()), "0.2.0", "8.1.8.4", null, quelle, abweisend);
+            List<JsonObject> abgelehnt = Fahre(mitAbweisend, OrderAnfrage("qrc-selftest-2"), out _);
+            JsonObject? nein = Finde(abgelehnt, OrderWire.TypeRejected, 0);
+            Check("ablehnender Sink ⇒ order.rejected mit seinem Grund",
+                nein != null && Text(nein, "detail").Contains("Orderwache"),
+                nein == null ? "keine Antwort" : Text(nein, "detail"));
+
+            // Falsche Seite: der Rahmen ist unvollstaendig, bevor der Host ihn sieht.
+            var falsch = OrderAnfrage("qrc-selftest-3");
+            falsch["side"] = "HOLD";
+            List<JsonObject> seite = Fahre(mitSink, falsch, out _);
+            JsonObject? seiteFehler = Finde(seite, OrderWire.TypeRejected, 0);
+            Check("order.submit mit side=HOLD ⇒ BAD_REQUEST",
+                seiteFehler != null && Text(seiteFehler, "code") == "BAD_REQUEST");
+        }
+
+        private static JsonObject OrderAnfrage(string? kennung)
+        {
+            var frame = new JsonObject
+            {
+                ["protocol"] = 1,
+                ["type"] = OrderWire.TypeRequest,
+                ["id"] = "order-1",
+                ["account"] = "Sim101",
+                ["instrument"] = "ES",
+                ["contract"] = "ES 12-26",
+                ["side"] = "BUY",
+                ["quantity"] = 2,
+                ["order_type"] = "LIMIT",
+                ["limit_price"] = "21000.5"
+            };
+            if (kennung != null) frame["client_order_id"] = kennung;
+            return frame;
+        }
+
+        private static List<string> Features(JsonObject hello)
+        {
+            var aus = new List<string>();
+            if (hello == null) return aus;
+            JsonArray? array = hello["features"] as JsonArray;
+            if (array == null) return aus;
+            foreach (JsonNode? node in array)
+            {
+                if (node != null) aus.Add(node.GetValue<string>());
+            }
+            return aus;
+        }
+
+        /// <summary>Ein Sink, der nichts tut ausser zu antworten — die Wache ist nicht sein Thema.</summary>
+        private sealed class FakeOrderSink : IOrderSink
+        {
+            public bool Allow = true;
+            public int Aufrufe;
+            public OrderIntent? Letzte;
+
+            public OrderOutcome Submit(OrderIntent intent)
+            {
+                Aufrufe++;
+                Letzte = intent;
+                if (!Allow) return OrderOutcome.Refused("ORDER_REFUSED", "Orderwache: Test");
+                return OrderOutcome.Ok("NT-SELFTEST-1");
+            }
         }
 
         // -- Prüfstand: Duplex-Speicherstrom --------------------------------------

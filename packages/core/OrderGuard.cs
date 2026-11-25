@@ -23,7 +23,21 @@ namespace QrilConnector.Core
         NotionalLimit,
         RateLimit,
         BracketSideInvalid,
-        BracketNeedsLimitPrice
+        BracketNeedsLimitPrice,
+
+        /// <summary>
+        /// Alles geprüft, nichts gesendet: der Dry-Run hat die Order durchgelassen,
+        /// aber der Host darf sie nicht abschicken. Eigener Code, damit im Protokoll
+        /// steht, was passiert <em>wäre</em> — ein „Allow" ohne Send wäre gelogen.
+        /// </summary>
+        DryRun,
+
+        /// <summary>
+        /// Die Wache hat zugestimmt, der Host (NT8) hat die Order nicht angenommen.
+        /// Kein Wachen-Urteil, sondern ein Sendefehler — für den Aufrufer aber
+        /// dasselbe Ergebnis: nichts ist draussen.
+        /// </summary>
+        HostRefused
     }
 
     /// <summary>
@@ -34,6 +48,13 @@ namespace QrilConnector.Core
     {
         /// <summary>Ohne diesen Schalter wird jede Order abgewiesen (Vorgabe: false).</summary>
         public bool Enabled { get; set; }
+
+        /// <summary>
+        /// Standard AN: die Wache urteilt, der Host sendet nicht. Ein frisch
+        /// konfiguriertes Produkt soll erst zeigen, was es senden würde, bevor es
+        /// sendet — und ein vergessener Schalter darf keine Order kosten.
+        /// </summary>
+        public bool DryRun { get; set; } = true;
 
         /// <summary>Nur Simulationskonten. Ein Live-Konto braucht eine eigene Freigabe.</summary>
         public bool SimOnly { get; set; } = true;
@@ -80,6 +101,13 @@ namespace QrilConnector.Core
         public GuardCode Code { get; }
         public string Reason { get; }
         public bool Allowed => Code == GuardCode.Allow;
+
+        /// <summary>
+        /// Die Order hat alle Regeln bestanden — nur der Sendeschritt fehlt
+        /// (Dry-Run). Getrennt von <see cref="Allowed"/>, weil „durchgelassen"
+        /// und „gesendet werden darf" hier zwei verschiedene Fragen sind.
+        /// </summary>
+        public bool WouldSend => Code == GuardCode.Allow || Code == GuardCode.DryRun;
 
         public OrderDecision(GuardCode code, string reason)
         {
@@ -172,6 +200,38 @@ namespace QrilConnector.Core
             }
         }
 
+        /// <summary>
+        /// Übernimmt eine neu gelesene Policy <em>in dieselbe Wache</em>.
+        /// </summary>
+        /// <remarks>
+        /// Warum nicht einfach eine neue <see cref="OrderGuard"/> bauen: das
+        /// Kennungsregister und das Not-Aus hängen an der Instanz. Eine neue Wache
+        /// würde beide vergessen — nach einem Policy-Reload wäre eine doppelte
+        /// Order wieder möglich und ein Not-Aus still aufgehoben. Der Not-Aus
+        /// bleibt deshalb hier grundsätzlich stehen; ihn hebt nur
+        /// <see cref="Resume"/> auf.
+        /// </remarks>
+        public void UpdatePolicy(OrderGuardPolicy next)
+        {
+            if (next == null) throw new ArgumentNullException(nameof(next));
+            lock (_sync)
+            {
+                _policy.Enabled = next.Enabled;
+                _policy.DryRun = next.DryRun;
+                _policy.SimOnly = next.SimOnly;
+                _policy.MaxQuantity = next.MaxQuantity;
+                _policy.MaxNotional = next.MaxNotional;
+                _policy.MaxOrdersPerMinute = next.MaxOrdersPerMinute;
+                _policy.LedgerCapacity = next.LedgerCapacity;
+                _policy.LedgerRetention = next.LedgerRetention;
+                _policy.AuditCapacity = next.AuditCapacity;
+
+                _policy.AllowedAccounts.Clear();
+                foreach (string konto in next.AllowedAccounts)
+                    if (!string.IsNullOrWhiteSpace(konto)) _policy.AllowedAccounts.Add(konto);
+            }
+        }
+
         /// <summary>Snapshot des Protokolls (neueste zuletzt).</summary>
         public IReadOnlyList<OrderAuditEntry> Audit
         {
@@ -199,7 +259,48 @@ namespace QrilConnector.Core
             }
         }
 
-        private OrderDecision Pruefe(OrderIntentView i, DateTime jetzt)
+        /// <summary>
+        /// Urteilen, ohne etwas zu verbuchen: keine Kennung, kein Ratelimit, keine
+        /// Protokollzeile. Für Pläne, die der Betreiber erst sehen soll.
+        /// </summary>
+        /// <remarks>
+        /// Der Unterschied zu <see cref="Check"/> ist genau die Buchführung. Wer eine
+        /// Vorschau ausführt, muss sie danach noch einmal durch <see cref="Check"/>
+        /// schicken — ein Plan ist keine Freigabe.
+        /// </remarks>
+        public OrderDecision Preview(OrderIntentView intent)
+        {
+            if (intent == null) return OrderDecision.Reject(GuardCode.QuantityInvalid, "intent fehlt");
+            lock (_sync)
+            {
+                DateTime jetzt = _clock();
+                Prune(jetzt);
+                return Pruefe(intent, jetzt, verbuchen: false);
+            }
+        }
+
+        /// <summary>
+        /// Eine Zeile ins Protokoll schreiben, ohne eine Entscheidung zu fällen.
+        /// </summary>
+        /// <remarks>
+        /// Gebraucht wird das für Senderfehler: die Wache hat „Allow" entschieden und
+        /// protokolliert, danach hat NT8 die Order nicht angenommen. Ohne diese Zeile
+        /// stünde „Allow" im Protokoll und niemand könnte später sagen, ob die Order
+        /// draussen war.
+        /// </remarks>
+        public void Note(OrderIntentView intent, GuardCode code, string reason)
+        {
+            lock (_sync)
+            {
+                _audit.Add(new OrderAuditEntry(_clock(),
+                                               intent?.ClientOrderId ?? string.Empty,
+                                               intent?.AccountId ?? string.Empty,
+                                               code, reason ?? string.Empty));
+                TrimAudit();
+            }
+        }
+
+        private OrderDecision Pruefe(OrderIntentView i, DateTime jetzt, bool verbuchen = true)
         {
             if (_halted)
                 return OrderDecision.Reject(GuardCode.KillSwitch, "Not-Aus aktiv: " + _haltReason);
@@ -250,6 +351,22 @@ namespace QrilConnector.Core
                 return OrderDecision.Reject(GuardCode.RateLimit,
                     _recentAllows.Count + " Orders in der letzten Minute, Grenze " +
                     _policy.MaxOrdersPerMinute);
+
+            // Dry-Run: alles geprüft, nichts verbucht. Weder die Kennung noch das
+            // Ratelimit werden verbraucht — es wurde nichts gesendet, also darf der
+            // Dry-Run den echten Versand danach nicht blockieren.
+            if (_policy.DryRun)
+            {
+                return OrderDecision.Reject(GuardCode.DryRun,
+                    "Dry-Run: Order würde gesendet (" + i.Side + " " +
+                    i.Quantity.ToString(CultureInfo.InvariantCulture) + " " +
+                    (string.IsNullOrEmpty(i.InstrumentId) ? "(Instrument offen)" : i.InstrumentId) +
+                    ", Konto " + i.AccountId + ") — nicht abgeschickt");
+            }
+
+            // Eine Vorschau verbucht nichts: sonst würde ein geplanter Flatten die
+            // Kennungen verbrauchen, und die Ausführung desselben Plans wäre ein Doppel.
+            if (!verbuchen) return OrderDecision.Ok;
 
             // Registrierung im selben Schritt wie die Freigabe: ein zweiter Lauf
             // mit derselben Kennung sieht sie ab jetzt.

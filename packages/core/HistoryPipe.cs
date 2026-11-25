@@ -309,18 +309,23 @@ namespace QrilConnector.Core
     {
         private readonly IHistorySource _source;
         private readonly IQuoteSource _quotes;
+        //: Order-Sink (OB-07). Null heisst: diese Fassung bietet keinen Orderbefehl an — und der
+        //: Gruss sagt das, statt es zu verschweigen.
+        private readonly IOrderSink _orders;
         private readonly string _addonVersion;
         private readonly string _ntVersion;
         private readonly Action<string> _log;
 
         public AddonServer(IHistorySource source, string addonVersion, string ntVersion,
-                           Action<string> log = null, IQuoteSource quoteSource = null)
+                           Action<string> log = null, IQuoteSource quoteSource = null,
+                           IOrderSink orderSink = null)
         {
             _source = source ?? throw new ArgumentNullException(nameof(source));
             _addonVersion = addonVersion ?? "";
             _ntVersion = ntVersion ?? "";
             _log = log ?? (_ => { });
             _quotes = quoteSource;
+            _orders = orderSink;
         }
 
         /// <summary>Ein Durchlauf. Kehrt zurück, wenn die Verbindung bedient oder abgebrochen ist.</summary>
@@ -331,9 +336,10 @@ namespace QrilConnector.Core
             try
             {
                 //: Fähigkeiten, die DIESE Fassung anbietet — nicht die, die sie gern hätte.
-                string[] features = _quotes == null
-                    ? new[] { "history" }
-                    : new[] { "history", "quotes" };
+                var angeboten = new System.Collections.Generic.List<string> { "history" };
+                if (_quotes != null) angeboten.Add("quotes");
+                if (_orders != null) angeboten.Add("orders");
+                string[] features = angeboten.ToArray();
                 Write(stream, HistoryWire.Hello(_addonVersion, _ntVersion, features));
                 JsonObject line = ReadFrame(stream);
                 if (line == null)
@@ -343,6 +349,11 @@ namespace QrilConnector.Core
                 }
                 string type = Text(line, "type");
                 requestId = Text(line, "id");
+                if (type == OrderWire.TypeRequest)
+                {
+                    ServeOrder(stream, line);
+                    return;
+                }
                 if (type == QuoteWire.TypeRequest)
                 {
                     ServeQuote(stream, line);
@@ -378,6 +389,56 @@ namespace QrilConnector.Core
         /// Wiederholung — ein Snapshot ist ein Moment, und ein zweiter Versuch wäre ein
         /// anderer Moment.
         /// </summary>
+        /// <summary>
+        /// Eine Orderabsicht beantworten: `order.ack` (uebergeben) oder `order.rejected` (nicht).
+        ///
+        /// Der Unterschied zu einem Fehler ist wichtig: eine Ablehnung ist eine ANTWORT auf eine
+        /// verstandene Absicht — der Agent darf sie nicht als "unbekannt" lesen und wiederholen.
+        /// Nur ein kaputter Rahmen ist BAD_REQUEST; alles andere nennt seinen Grund.
+        /// </summary>
+        private void ServeOrder(Stream stream, JsonObject line)
+        {
+            string id = Text(line, "id");
+            if (_orders == null)
+            {
+                // Der Gruss hat "orders" nicht angeboten; wer trotzdem fragt, bekommt eine Antwort.
+                Write(stream, OrderWire.Rejected(id, "NO_ORDER_SERVICE",
+                    "this add-on build does not offer order.submit; features in the hello say what it can do"));
+                return;
+            }
+
+            OrderIntent intent;
+            try
+            {
+                intent = OrderIntent.FromFrame(line);
+            }
+            catch (HistoryRefused refused)
+            {
+                Write(stream, OrderWire.Rejected(id, refused.Code, refused.Message));
+                return;
+            }
+
+            OrderOutcome outcome;
+            try
+            {
+                outcome = _orders.Submit(intent);
+            }
+            catch (Exception ex)
+            {
+                Write(stream, OrderWire.Rejected(id, "ORDER_FAILED", ex.GetType().Name + ": " + ex.Message));
+                return;
+            }
+            if (outcome == null)
+            {
+                Write(stream, OrderWire.Rejected(id, "ORDER_FAILED", "the order sink returned nothing"));
+                return;
+            }
+
+            Write(stream, outcome.Accepted
+                ? OrderWire.Ack(id, outcome.PlatformOrderId, intent.ClientOrderId)
+                : OrderWire.Rejected(id, outcome.Code, outcome.Detail));
+        }
+
         private void ServeQuote(Stream stream, JsonObject frame)
         {
             if (_quotes == null)
