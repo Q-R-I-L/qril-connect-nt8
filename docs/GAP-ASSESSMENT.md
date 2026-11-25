@@ -186,7 +186,7 @@ input. The gate needs WP-04 (add-on) or an NCD reader.
 | S6 | no audit trail | P1 | **closed** — capped decision log |
 | S7 | no dry run | P1 | **closed** — `dry_run` is a policy field, default on, judged as `GuardCode.DryRun`; a dry run books nothing (since the `wp/wp-19` merge) |
 | S8 | no local flatten | P1 | **partial** — `PlanFlatten` previews and every closing order goes through the guard, but nothing in NT8 triggers it and the cancels are counted, not sent |
-| S9 | add-on sets `ConnectOnStartup=true` | P2 | **open**, must become opt-in |
+| S9 | add-on sets `ConnectOnStartup=true` | P2 | **closed in Core** — `AddonSwitches.ConnectOnStartupAllowed` ist opt-in (nur ausdrückliches `1`), 6 Selbsttest-Prüfungen; die Aufrufstelle in `AddOn.cs` ist eine Zeile und wird erst mit dem net48-Build auf dem Windows-Host kompiliert |
 
 Still open beyond the list: policy source (file/API/UI), cancel and modify under the guard,
 end-to-end SIM matrix, reconciliation after an unclear submission status, and the fact that

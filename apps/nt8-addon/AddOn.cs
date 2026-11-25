@@ -122,20 +122,30 @@ namespace QrilConnector.Nt8
         /// <summary>Standard AN. Nur ein ausdrückliches 0 schaltet ab.</summary>
         private static bool HistoryPipeEnabled()
         {
+            return AddonSwitches.HistoryPipeEnabled(ConfigText());
+        }
+
+        /// <summary>
+        /// Darf das Add-on `ConnectOnStartup` setzen? **Standard AUS** (Audit-Befund S9): der
+        /// Schalter verändert dauerhaft eine Einstellung des Handelsrechners, also nur auf
+        /// ausdrückliches `"connect_on_startup": 1` in `C:\qril\connect.json`.
+        /// </summary>
+        private static bool ConnectOnStartupAllowed()
+        {
+            return AddonSwitches.ConnectOnStartupAllowed(ConfigText());
+        }
+
+        private static string? ConfigText()
+        {
             const string path = @"C:\qril\connect.json";
             try
             {
-                if (!File.Exists(path)) return true;
-                var config = JsonNode.Parse(File.ReadAllText(path)) as JsonObject;
-                JsonNode node = config?["history_pipe"];
-                if (node == null) return true;
-                int value;
-                return !int.TryParse(node.ToString(), out value) || value != 0;
+                return File.Exists(path) ? File.ReadAllText(path) : null;
             }
             catch
             {
-                // Eine kaputte Datei ist kein Grund, den Export abzuschalten.
-                return true;
+                // Nicht lesbar = keine Schalter = sichere Vorgaben.
+                return null;
             }
         }
     }
@@ -262,6 +272,11 @@ namespace QrilConnector.Nt8
         /// NT8 merkt es sich) und `Connection.Connect` als Sofortmaßnahme, falls
         /// die Verbindung trotzdem steht. Beides nur für echte Handelsverbindungen —
         /// Playback wird nicht angefasst.
+        ///
+        /// **Seit dem Security-Befund S9 ist der erste Hebel opt-in:** er verändert eine
+        /// Einstellung des Handelsrechners dauerhaft, also nur wenn `C:\qril\connect.json`
+        /// ausdrücklich `{"connect_on_startup": 1}` sagt (`AddonSwitches`, prüfbar im Selbsttest).
+        /// Der zweite Hebel (Sofortverbindung) wird unverändert nicht benutzt.
         /// </remarks>
         private void SichereVerbindung()
         {
@@ -275,7 +290,7 @@ namespace QrilConnector.Nt8
                         string provider = c.Options.Provider.ToString();
                         if (provider.IndexOf("Playback", StringComparison.OrdinalIgnoreCase) >= 0) continue;
 
-                        if (!c.Options.ConnectOnStartup)
+                        if (!c.Options.ConnectOnStartup && ConnectOnStartupAllowed())
                         {
                             c.Options.ConnectOnStartup = true;
                             _log("Verbindung " + c.Options.Name + " (" + provider

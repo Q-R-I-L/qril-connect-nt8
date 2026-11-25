@@ -45,10 +45,40 @@ namespace QrilConnector.SelfTest
             ImportQuittung();
             PositionsBestand();
             Uebertragungsnachweis();
+            Schalter();
             _fehler += HistoryPipeChecks.Run();
             _fehler += OrderGatewayChecks.Run();
             Console.WriteLine(_fehler == 0 ? "\nALLE PRÜFUNGEN GRÜN" : $"\n{_fehler} FEHLER");
             return _fehler == 0 ? 0 : 1;
+        }
+
+        /// <summary>
+        /// Die Schalter aus `C:\qril\connect.json` (Audit-Befund S9 und die Rohr-Abschaltung).
+        /// Jede Zeile ist eine Entscheidung, die das Add-on sonst stillschweigend für den
+        /// Betreiber trifft — deshalb steht sie hier mit beiden Richtungen.
+        /// </summary>
+        private static void Schalter()
+        {
+            Check("S9: ohne Datei bleibt ConnectOnStartup aus",
+                  !AddonSwitches.ConnectOnStartupAllowed(null));
+            Check("S9: leere Konfiguration schaltet nicht ein",
+                  !AddonSwitches.ConnectOnStartupAllowed("{}"));
+            Check("S9: connect_on_startup=0 bleibt aus",
+                  !AddonSwitches.ConnectOnStartupAllowed("{\"connect_on_startup\":0}"));
+            Check("S9: connect_on_startup=1 schaltet ein (ausdrücklich)",
+                  AddonSwitches.ConnectOnStartupAllowed("{\"connect_on_startup\":1}"));
+            Check("S9: kaputtes JSON entscheidet für die sichere Seite",
+                  !AddonSwitches.ConnectOnStartupAllowed("{kaputt"));
+            Check("S9: fremder Typ schaltet nicht ein",
+                  !AddonSwitches.ConnectOnStartupAllowed("{\"connect_on_startup\":\"ja\"}"));
+
+            Check("Rohr: ohne Datei an", AddonSwitches.HistoryPipeEnabled(null));
+            Check("Rohr: history_pipe=0 schaltet ab",
+                  !AddonSwitches.HistoryPipeEnabled("{\"history_pipe\":0}"));
+            Check("Rohr: history_pipe=1 bleibt an",
+                  AddonSwitches.HistoryPipeEnabled("{\"history_pipe\":1}"));
+            Check("Rohr: kaputtes JSON lässt es an",
+                  AddonSwitches.HistoryPipeEnabled("{kaputt"));
         }
 
         /// <summary>

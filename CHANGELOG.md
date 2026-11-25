@@ -6,6 +6,17 @@ entries under *Unreleased* are on `main` but not published.
 
 ## [Unreleased]
 
+### Changed — the add-on no longer arms a connection behind the operator's back (S9)
+
+- **`ConnectOnStartup` is opt-in.** The add-on used to set NinjaTrader's `ConnectOnStartup` to
+  `true` on every start. That is a permanent change to the trading machine's own settings, so it now
+  happens only when `C:\qril\connect.json` says `{"connect_on_startup": 1}`.
+- The decision lives in `packages/core/AddonSwitches.cs` as a pure function — the add-on itself is
+  net48 and cannot be compiled on this host, the switch logic can. Ten self-test checks cover both
+  directions, including a broken file (falls back to the safe side: connection off, pipe on).
+- `history_pipe` keeps its old default (on, only an explicit `0` disables it) and now reads through
+  the same class, so the two switches cannot drift apart.
+
 ### Added — the trade-sync datasets are listed, and the throughput is measured
 
 - **`GET /v1/executions`** lists every dataset that carries a trade-sync tree (`executions/`,
