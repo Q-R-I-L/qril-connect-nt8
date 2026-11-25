@@ -14,6 +14,7 @@ import csv
 import json
 import pathlib
 import sys
+import time
 import tempfile
 from collections.abc import Iterator
 from typing import Any
@@ -939,9 +940,11 @@ def cmd_serve(args: argparse.Namespace) -> int:
     pair_url = server.pair_url
     if pair_url:
         # Flushed immediately: a URL that sits in a buffer for four kilobytes is not a URL the
-        # user can open, and this one expires after two minutes.
+        # user can open. The window is printed as the value it actually is — a hard-coded "120 s"
+        # was wrong the moment QRCONNECT_PAIR_TTL widened it.
+        ttl = int(server.pair_expires - time.time())
         print(
-            f"control centre: {pair_url}  (single use, valid for 120 s; the page then uses a cookie)",
+            f"control centre: {pair_url}  (single use, valid for {ttl} s; the page then uses a cookie)",
             flush=True,
         )
     print_auth(server, token_file)

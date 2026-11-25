@@ -10,8 +10,9 @@ does not resolve:
   site prints it, so a reader can repeat the measurement.
 
 Two further rules come from the rest of the product: the pages are self-contained (inline
-stylesheet, no script, no font, no CDN, no telemetry) and every dynamic value is escaped — the claim
-texts and the rendered Markdown files are text, not markup.
+stylesheet, no script, no font, no CDN, no telemetry — the only images are screenshots of this tool,
+served from the same directory) and every dynamic value is escaped — the claim texts and the
+rendered Markdown files are text, not markup.
 
 A page not generated here is a page nobody checks: the list of pages is fixed in this module, so a
 document that needs publishing has to pass the same gate.
@@ -131,7 +132,7 @@ def _page(*, title: str, body: str, active: str) -> str:
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark light">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; form-action 'none'">
 <title>{_e(title)} — QRIL Connect</title>
 <style>{STYLE}</style>
 </head><body>
@@ -182,6 +183,21 @@ reported as unknown, with the exit code to match. Guessing <code>PASS</code> is 
 <li><strong>Nothing is invented.</strong> A missing commission stays <code>null</code>, a missing bid stays absent, a
 missing day is listed with its evidence. No plausible default anywhere.</li>
 </ul>
+<h2>The tool</h2>
+<p class="muted">Screenshots of the running control centre, not of a mock-up: the same pages the
+agent serves on loopback, with the demo datasets (one PASS, one FAIL, one UNKNOWN by design).</p>
+<figure>
+  <img src="shots/overview.png" alt="QRIL Connect control centre: overview with dataset quality verdicts" width="960">
+  <figcaption class="note">Overview — every number is read from the agent in that request.</figcaption>
+</figure>
+<figure>
+  <img src="shots/dataset.png" alt="Dataset detail: quality cells, findings and the manifest" width="960">
+  <figcaption class="note">A dataset that fails: the report names the day, the contract and the reason.</figcaption>
+</figure>
+<figure>
+  <img src="shots/orders.png" alt="Orders and risk: the page states that order entry is blocked" width="960">
+  <figcaption class="note">Orders &amp; risk — no ticket without an armed policy file.</figcaption>
+</figure>
 <h2>Three commands</h2>
 <pre>qrconnect export --csv MNQ_12-26.csv --out mnq/ --tz America/New_York
 qrconnect validate mnq/ --calendar cme-equity-index-rth-2026

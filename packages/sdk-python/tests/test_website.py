@@ -52,7 +52,9 @@ def test_building_writes_five_self_contained_pages(tmp_path):
     for entry in summary["written"]:
         page = (tmp_path / "site" / entry["path"]).read_text(encoding="utf-8")
         assert "<script" not in page
-        assert "src=" not in page
+        # Bilder sind erlaubt, solange sie aus dem eigenen Verzeichnis kommen: ein Screenshot der
+        # laufenden Oberfläche ist kein Fremdladen. Verboten bleibt jede externe Quelle.
+        assert 'src="http' not in page and "src='http" not in page
         assert "@import" not in page
         assert "url(" not in page
         # The only external reference is the source link in the footer.

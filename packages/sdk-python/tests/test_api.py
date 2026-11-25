@@ -397,3 +397,19 @@ def test_a_job_that_changes_while_the_stream_is_open_is_reported(tmp_path, sourc
     job_event = events[1][1]
     assert job_event["state"] == "QUEUED"
     assert job_event["job_id"].startswith("job-")
+
+
+def test_the_pairing_window_can_be_widened_but_not_to_forever(monkeypatch):
+    """Vorschau hinter Basic-Auth braucht ein längeres Fenster; der Code bleibt einmalig."""
+    from qril_connect.api import PAIR_TTL_MAX, PAIR_TTL_SECONDS, pair_ttl
+
+    monkeypatch.delenv("QRCONNECT_PAIR_TTL", raising=False)
+    assert pair_ttl() == PAIR_TTL_SECONDS
+    monkeypatch.setenv("QRCONNECT_PAIR_TTL", "1800")
+    assert pair_ttl() == 1800
+    monkeypatch.setenv("QRCONNECT_PAIR_TTL", "10")
+    assert pair_ttl() == 30
+    monkeypatch.setenv("QRCONNECT_PAIR_TTL", str(PAIR_TTL_MAX * 10))
+    assert pair_ttl() == PAIR_TTL_MAX
+    monkeypatch.setenv("QRCONNECT_PAIR_TTL", "keine Zahl")
+    assert pair_ttl() == PAIR_TTL_SECONDS

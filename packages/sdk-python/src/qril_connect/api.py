@@ -108,8 +108,24 @@ MAX_SOURCE_ENTRIES = 500
 TOKEN_ENV = "QRCONNECT_TOKEN"
 TOKEN_BYTES = 32
 UI_COOKIE = "qrc_ui"
+#: Standard-Lebensdauer des Einmal-Codes. Überschreibbar über `QRCONNECT_PAIR_TTL`, weil eine
+#: Vorschau hinter Basic-Auth (https://qril.io/tool/) sonst nach zwei Minuten tot ist. Der Code
+#: bleibt EINMALIG; eine längere Frist verlängert nur das Fenster, in dem er benutzt werden kann.
 PAIR_TTL_SECONDS = 120
+PAIR_TTL_MAX = 86_400
 UI_SESSION_SECONDS = 8 * 3600
+
+
+def pair_ttl() -> int:
+    """Die Frist dieses Prozesses: 120 s, oder was `QRCONNECT_PAIR_TTL` sagt (30 … 86400)."""
+    raw = os.environ.get("QRCONNECT_PAIR_TTL")
+    if not raw:
+        return PAIR_TTL_SECONDS
+    try:
+        value = int(raw)
+    except ValueError:
+        return PAIR_TTL_SECONDS
+    return max(30, min(PAIR_TTL_MAX, value))
 
 
 def _is_loopback(host: str) -> bool:
@@ -1135,7 +1151,7 @@ class APIServer(ThreadingHTTPServer):
         self.ui_sessions = {}
         # One code, one browser, two minutes. Restarting the server mints a new one.
         self.pair_code = secrets.token_urlsafe(24)
-        self.pair_expires = time.time() + PAIR_TTL_SECONDS
+        self.pair_expires = time.time() + pair_ttl()
         self._pair_lock = threading.Lock()
 
     def take_pair_code(self, code: str) -> bool:

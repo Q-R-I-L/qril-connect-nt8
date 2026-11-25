@@ -65,6 +65,9 @@ ul.problems li { padding:2px 0; }
 .btn:hover { background:#2f80ed; }
 .btn.quiet:hover { background:var(--panel); }
 .lead { font-size:15px; }
+figure { margin:18px 0; }
+figure img { max-width:100%; height:auto; border:1px solid var(--line); border-radius:8px; display:block; }
+figcaption { margin-top:6px; }
 
 /* Light mode is a token swap, not a second stylesheet: the same page has to pass the same
    contrast floor in both schemes, and a test computes it rather than trusting the palette. */
@@ -179,7 +182,7 @@ def overview(
     rows = "".join(
         f"<tr><td><a href=\"/ui/datasets/{_e(entry['name'])}\">{_e(entry['name'])}</a></td>"
         f"<td class=\"mono\">{_e(entry.get('dataset_id') or '—')}</td>"
-        f"<td class=\"num\">{_e(entry.get('exported_rows') if entry.get('exported_rows') is not None else '—')}</td>"
+        f"<td class=\"num\">{_e(f'{rows_written:,}' if (rows_written := entry.get('exported_rows')) is not None else '—')}</td>"
         f"<td class=\"{_status_class(entry.get('quality_status'))}\">{_e(entry.get('quality_status') or 'not validated')}</td></tr>"
         for entry in datasets
     ) or '<tr><td colspan="4" class="muted">no datasets in this root</td></tr>'
@@ -192,7 +195,7 @@ def overview(
 <tr><th>dataset root</th><td class="mono">{_e(root)}</td></tr>
 <tr><th>job state</th><td class="mono">{_e(state_dir)}</td></tr>
 </table>
-<div class="note">Read-only. No live market data, no order routing, no network calls: this page
+<div class="note">Read-only. No live market data, no order form, no network calls: this page
 is served from the loopback API with the same token every <code>/v1</code> path requires.</div>
 </div>
 

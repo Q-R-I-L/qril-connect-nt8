@@ -98,7 +98,8 @@ Manual import
 
 What is not here
 ----------------
-No compiled DLL, no `.ncd` reader, no order submission path in this release. The Python package in
+No compiled DLL, no `.ncd` reader, and no released order path (the guard and the wire exist;
+`qrconnect guard show` says whether this installation would send one). The Python package in
 this bundle does not need the add-on for anything it claims to do.
 """
 

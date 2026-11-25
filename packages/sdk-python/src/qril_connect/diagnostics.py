@@ -73,8 +73,9 @@ def doctor_lines(root: pathlib.Path | None = None) -> list[str]:
     for name, ok, detail in checks:
         lines.append(f"  [{'ok' if ok else 'MISSING'}] {name:<20} {detail}")
     lines.append("")
-    lines.append("not available in this release: NT8 add-on, .ncd reader, order submission,")
-    lines.append("exact-tick live streaming, the write half of the control centre (/ui is read-only).")
+    lines.append("not released in this build: the NT8 add-on's live run, the .ncd reader,")
+    lines.append("exact-tick live streaming, and the browser control centre stays read-only")
+    lines.append("(write paths are the API: POST /v1/jobs, POST /v1/orders behind the policy file).")
     lines.append("See KNOWN_LIMITATIONS.md.")
     return lines
 
