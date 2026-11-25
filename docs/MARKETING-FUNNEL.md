@@ -85,7 +85,22 @@ Heute existiert keine Strecke, die eine E-Mail einsammelt. Minimal, in dieser Re
 
 1. **Screenshots des echten Control Centers** (Windows-Host, 1366×768 und 1920×1080). Ohne sie hat
    der Funnel kein Bild — und die Konzeptbilder dürfen nicht einspringen.
-2. **`qril.io/connect` aus `claims.json` deployen** (statisch, ohne Login erreichbar).
+2. **`qril.io/connect/` ist deployt** (25.11.2026): fünf Seiten aus `qrconnect site`, erreichbar
+   über `location ^~ /connect/` in `/opt/qril/shared/nginx/qril.conf` (root `/srv/static`,
+   kein App-Proxy, `X-Frame-Options DENY`, 404 statt Login-Weiterleitung).
+
+   **Veröffentlichen ist zwei Schritte, nicht einer** — sonst ist die Seite nach dem nächsten
+   Rollout weg:
+
+   ```bash
+   PYTHONPATH=packages/sdk-python/src python -m qril_connect site --out /tmp/qc-site
+   cp /tmp/qc-site/*.html /opt/qril/prod/src/dashboard/static/connect/   # ins Image (überlebt)
+   cp /tmp/qc-site/*.html /opt/qril/shared/static/connect/               # sofort live
+   ```
+
+   `operations/sync-static.sh` löscht `/opt/qril/shared/static` und füllt es aus dem Image neu
+   (`find … -delete`). Nur der erste Pfad ist dauerhaft; der zweite ist der, der heute wirkt.
+   Fehlt der Ordner im Image, antwortet `/connect/` mit 404 — nicht mit der Loginmaske.
 3. **Lead-Formular + Double-Opt-in** auf der Plattform; Endpoint ist Plattform-Arbeit, nicht Tool-Arbeit.
 4. **Fachpost/README-Hero** veröffentlichen, sobald das Repo öffentlich ist.
 5. **Repo öffentlich** — blockiert durch Lizenz-/Security-Freigabe, nicht durch Marketing.

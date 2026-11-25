@@ -153,22 +153,43 @@ def _badge(status: str) -> str:
 
 
 def _index(claims: list[dict[str, Any]]) -> str:
+    """Die Einstiegsseite: Problem, Versprechen, zwei Wege weiter, drei Belege.
+
+    Kein Bild und keine Zahl, die nicht aus `claims.json` stammt: die Seite darf laut CSP nichts
+    nachladen (`img-src 'none'`), und eine Produktseite, die einen Screenshot zeigt, den es noch
+    nicht gibt, wäre genau die Behauptung, die dieses Projekt nicht macht.
+    """
     shipped = sum(1 for claim in claims if claim.get("status") == "shipped")
     return f"""
-<h2>NinjaTrader 8 history for research, not for screenshots</h2>
+<h2>Export NinjaTrader 8 history without losing a week to a broken dataset</h2>
 <div class="panel">
-<p>QRIL Connect turns NinjaTrader's historical bars, ticks and fills into partitioned Parquet with a
-manifest and a quality report you can audit — locally, without an account and without a network call.</p>
+<p class="lead">NinjaTrader hands you a CSV and no verdict. QRIL Connect hands you partitioned
+Parquet, a SHA-256 manifest and a report that names every day you cannot trust — and says
+<code>UNKNOWN</code> instead of <code>PASS</code> when it cannot know. Locally, without an account
+and without a network call.</p>
 <p><span class="ok">{_e(__version__)}</span> · {shipped} verified capabilit{"y" if shipped == 1 else "ies"} ·
-<span class="muted">completeness is reported as UNKNOWN when it cannot be judged</span></p>
+Apache-2.0 · <span class="muted">no telemetry, no cloud, no order routing outside a policy file</span></p>
+<div class="cta">
+  <a class="btn" href="download.html">Get the tool</a>
+  <a class="btn quiet" href="features.html">Features &amp; evidence</a>
 </div>
+</div>
+<h2>Why not just export a CSV</h2>
+<ul class="problems">
+<li><strong>Two exports are byte-identical.</strong> A manifest checksum is therefore a check, not a decoration.</li>
+<li><strong><code>UNKNOWN</code> is a result.</strong> Without a session calendar, completeness is not knowable — so it is
+reported as unknown, with the exit code to match. Guessing <code>PASS</code> is how a bad dataset reaches a backtest.</li>
+<li><strong>Nothing is invented.</strong> A missing commission stays <code>null</code>, a missing bid stays absent, a
+missing day is listed with its evidence. No plausible default anywhere.</li>
+</ul>
 <h2>Three commands</h2>
 <pre>qrconnect export --csv MNQ_12-26.csv --out mnq/ --tz America/New_York
 qrconnect validate mnq/ --calendar cme-equity-index-rth-2026
 qrconnect executions --csv fills.csv --out journal/ --tz America/New_York</pre>
 <h2>What it does not do</h2>
 <p>The <a href="limitations.html">limitations</a> page lists every deliberate omission — no live
-stream, no order entry, no .ncd reader. That list is a release gate, not an apology.</p>
+stream, no order entry outside a policy file, no .ncd reader. That list is a release gate, not an
+apology, and the <a href="roadmap.html">roadmap</a> says what is next.</p>
 """
 
 

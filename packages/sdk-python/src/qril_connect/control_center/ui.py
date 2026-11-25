@@ -57,6 +57,14 @@ code, .mono { font-family:"SF Mono", ui-monospace, Menlo, Consolas, monospace; f
 /* A finding list, not a bulleted paragraph: the problems sit under the table they belong to. */
 ul.problems { list-style:none; padding:0; margin:10px 0 0; font-size:12.5px; }
 ul.problems li { padding:2px 0; }
+/* Zwei Knöpfe für die Produktseite: einer führt zum Download, einer zu den Belegen. */
+.cta { display:flex; gap:10px; flex-wrap:wrap; margin:16px 0 2px; }
+.btn { display:inline-block; padding:9px 16px; border-radius:7px; text-decoration:none;
+       background:#1f6feb; color:#fff; font-weight:600; border:1px solid #1f6feb; }
+.btn.quiet { background:transparent; color:var(--fg); border:1px solid var(--line); }
+.btn:hover { background:#2f80ed; }
+.btn.quiet:hover { background:var(--panel); }
+.lead { font-size:15px; }
 
 /* Light mode is a token swap, not a second stylesheet: the same page has to pass the same
    contrast floor in both schemes, and a test computes it rather than trusting the palette. */

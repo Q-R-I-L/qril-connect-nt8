@@ -213,10 +213,20 @@
       }
     },
     {
-      "id": "order-routing",
+      "id": "export-queue",
+      "group": "Historical data",
+      "status": "shipped",
+      "text": "An export can be created, stopped and resumed from the local API, and the server runs the queue itself — a button in the window starts a real job.",
+      "evidence": {
+        "kind": "test",
+        "ref": "packages/sdk-python/tests/test_api_write.py::test_a_job_created_over_the_api_runs_to_a_real_dataset"
+      }
+    },
+    {
+      "id": "order-guard",
       "group": "Installation & support",
       "status": "planned",
-      "text": "SIM order routing, after a separate security review."
+      "text": "Order entry exists only behind a policy file: fail-closed, dry run by default, SIM-only unless the policy says otherwise. The wire to NinjaTrader and the SIM run are not released."
     }
   ]
 }
