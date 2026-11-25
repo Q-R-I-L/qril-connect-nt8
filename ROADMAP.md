@@ -205,14 +205,17 @@ order itself forbids any schedule promise before UI-00.
       (XAML markup-compile included), 34 tests enforce both palettes above 4.5:1/3:1, complete `en`/`de`
       parity and no raw hex in a view. Visual acceptance against Design 01–03 needs the Windows host.
 - [~] **UI-02 — Native shell**: WPF app with all eleven areas, connection bar, status bar and one
-      state mechanism for Loading/Offline/Permission Denied/Error/Unknown; six views read the
-      agent, five name the missing endpoint. Builds with 0 warnings/0 errors on this host. Open:
+      state mechanism for Loading/Offline/Permission Denied/Error/Unknown. Nine views now read the
+      agent — the four areas that had no endpoint (connections, one quote, diagnostics, QRIL pairing)
+      got one, and Health, QRIL and the quote monitor use them; Trade sync and Limits state why they
+      have nothing to read (Limits by design). Builds with 0 warnings/0 errors on this host. Open:
       Windows run, DPI matrix, screen reader, installer/uninstaller and signing.
-- [~] **UI-03 — Historical & Integrity**: the agent side is done — `POST /v1/jobs` queues a real
-      export (validated before it is stored), `…/cancel|resume` stop and re-queue it, `/v1/sources`
-      lists the CSVs a picker can offer, and the server drains the queue in-process so the window
-      shows a job that runs. Open: the WPF export studio (form + job actions) and the native NT8
-      reference comparison of UI-03.
+- [x] **UI-03 — Historical & Integrity**: `POST /v1/jobs` queues a real export (validated before it
+      is stored), `…/cancel|resume` stop and re-queue it, `/v1/sources` lists the CSVs a picker can
+      offer, the server drains the queue in-process, and the WPF export studio plus the job actions
+      are in the window. Progress shows `written / total` because the export states its partition
+      count — a percentage over a count, not an estimate. Open (Windows only): the native NT8
+      reference comparison.
 - [ ] **UI-04 — Trade sync read-only**
 - [~] **UI-05 — Risk-gated orders**: the agent side is in — the policy file (`qrconnect guard`),
       a guard that judges every order before it becomes a frame (`enabled`, `dry_run`, `sim_only`,
@@ -222,7 +225,10 @@ order itself forbids any schedule promise before UI-00.
       feature `orders`, `order.ack`/`order.rejected`) and the C# self-test drives it end to end.
       Open: the live run against NT8 (net48 build + SIM matrix, Windows host only), flatten under
       the guard, and the release decision that arms it.
-- [ ] **UI-06 — QRIL & SI-LE**, [ ] **UI-07 — QA & handover**
+- [~] **UI-06 — QRIL & SI-LE**: `GET /v1/integrations/qril` exposes the pairing record and its
+      problems (offline, nothing is sent) and the window renders it; the exchange itself — endpoint
+      contract, membership check on the server, DataVault import — is still unimplemented by design.
+- [ ] **UI-07 — QA & handover**
 
 ## Later — and only with a separate security review
 

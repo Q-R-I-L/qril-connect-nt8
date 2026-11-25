@@ -6,6 +6,18 @@ entries under *Unreleased* are on `main` but not published.
 
 ## [Unreleased]
 
+### Added — the product page asks for the report, without a script
+
+- **`qrconnect site` writes a lead form** on the overview that posts to
+  `POST /api/auth/waitlist/form` on the same origin. No JavaScript, no third-party asset — the page
+  stays `default-src 'none'`; only `form-action` moves from `'none'` to `'self'`, because `'none'`
+  blocked every form and the funnel had no way to accept an address.
+- The honeypot is refused server-side (same answer to the bot, no record), and the error page names
+  the rule instead of echoing what was typed.
+- **Built, not deployed.** The endpoint lives on the QRIL line; `/opt/qril/operations/deploy-connect-site.sh`
+  probes it first and refuses to copy a form whose target answers 404. Deploy order: app rollout, then
+  the page.
+
 ### Fixed — a row written twice is one row, and the queue states its total
 
 - **`counts.exported_rows` counts a row once per partition, not once per written file.** With two

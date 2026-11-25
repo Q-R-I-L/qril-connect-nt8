@@ -81,8 +81,10 @@ jeder Rail-Text aus dem String-Dictionary kommt.
    SmartScreen eine Betriebsentscheidung, keine Fußnote.
 5. **Screenshots der echten Anwendung** für Design 01–03 (Auftrag §11/§12). Bis dahin gilt: die
    Konzeptbilder sind keine Screenshots, und dieses Dokument behauptet es nicht.
-6. **Agent-Endpunkte** für vier Flächen (Audit §4.2) — der Grund, warum Quotes, Trade-Sync, QRIL
-   und Teile von System Health hier `NoticeView` sind.
+6. ~~**Agent-Endpunkte** für vier Flächen (Audit §4.2)~~ — **erledigt am 2026-11-25**: Connections,
+   Quote, Diagnostics und QRIL-Pairing haben einen `/v1`-Pfad, und Health, QRIL und der Quote Monitor
+   lesen ihn. `NoticeView` steht nur noch bei Trade-Sync (Datensätze sind nicht gelistet) und Limits
+   (Aussage, keine Daten).
 
 ## 6. Abweichungen von Design 01–03 (bewusst)
 

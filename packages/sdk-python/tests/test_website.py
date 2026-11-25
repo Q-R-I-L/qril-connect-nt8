@@ -61,6 +61,26 @@ def test_building_writes_five_self_contained_pages(tmp_path):
         assert page.count("https://") == 1 and website.REPO_URL in page
 
 
+def test_the_lead_form_posts_to_this_origin_and_needs_no_script(tmp_path):
+    """A form is the one write path a script-less page can have — so it is checked like one.
+
+    Three properties: the CSP allows exactly the same origin (never `*`, never none — a form that
+    is blocked or posts nowhere is worse than no form), the action is a relative path, and the
+    honeypot is present so a bot that fills everything writes nothing.
+    """
+    website.build(tmp_path / "site", root=REPO)
+    page = (tmp_path / "site" / "index.html").read_text(encoding="utf-8")
+
+    assert 'form-action \'self\'' in page
+    assert "form-action 'none'" not in page
+    assert "<form" in page and page.count("<form") == 1
+    assert 'method="post"' in page
+    assert 'action="/api/auth/waitlist/form"' in page
+    assert 'name="website"' in page  # the honeypot the server refuses on
+    assert 'name="consent"' in page and "required" in page
+    assert "<script" not in page
+
+
 def test_every_shipped_claim_appears_with_its_evidence(tmp_path):
     website.build(tmp_path / "site", root=REPO)
     page = (tmp_path / "site" / "features.html").read_text(encoding="utf-8")

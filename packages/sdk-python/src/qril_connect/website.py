@@ -132,7 +132,7 @@ def _page(*, title: str, body: str, active: str) -> str:
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark light">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; form-action 'self'">
 <title>{_e(title)} — QRIL Connect</title>
 <style>{STYLE}</style>
 </head><body>
@@ -230,6 +230,24 @@ release gate, not an apology — and the <a href="roadmap.html">roadmap</a> says
   <a class="btn" href="features.html">All {shipped} verified capabilities</a>
   <a class="btn quiet" href="roadmap.html">Roadmap</a>
 </div>
+<h2 id="lead">Get the dataset report</h2>
+<p>A one-page report on the defects a real NinjaTrader export contains, and how this tool finds
+them. Written for people who already export history and want to know whether they can trust it.</p>
+<form method="post" action="/api/auth/waitlist/form">
+  <p><label for="lead-email">E-mail</label><br>
+  <input id="lead-email" type="email" name="email" required maxlength="120" size="36"></p>
+  <p><label>
+    <input type="checkbox" name="consent" value="on" required>
+    I agree that my address is stored for this purpose. No account is created by this form;
+    access to QRIL is granted manually.
+  </label></p>
+  <p class="note" aria-hidden="true" style="position:absolute;left:-9999px;top:auto">
+    <label>Leave this field empty <input name="website" tabindex="-1" autocomplete="off"></label>
+  </p>
+  <p><button type="submit">Send</button></p>
+</form>
+<p class="note">The form posts to this same origin. The page itself still loads no script and no
+third-party asset — that is what makes it safe to serve, not what makes it clever.</p>
 """
 
 

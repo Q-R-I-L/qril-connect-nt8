@@ -118,6 +118,14 @@ Windows-App direkt: Developer Center (§6) zeigt den API-Vertrag an. Behoben in 
 
 ### 4.2 Flächen ohne Endpunkt
 
+> **Nachtrag 2026-11-25:** Die ersten vier Zeilen dieser Tabelle sind geschlossen —
+> `GET /v1/connections`, `/v1/quotes`, `/v1/diagnostics` und `/v1/integrations/qril` existieren,
+> stehen in `API_MAP` und in `openapi.json` (der Test `test_ui_audit.py` hält die drei Stände
+> zusammen), und das Fenster benutzt sie. Offen bleiben die drei Zeilen darunter: Trade-Sync
+> braucht gelistete Datensätze, der Export-Fortschritt hat zwar jetzt einen exakten Nenner
+> (`partitions_total`), aber weiterhin keine ETA und keinen Durchsatz, und der Order-Schreibpfad
+> ist seit dem Merge von `wp/wp-19` vorhanden, aber nicht scharfgeschaltet.
+
 | Fläche | braucht | heute |
 | --- | --- | --- |
 | Dashboard „Connections" | `connection.inspect()` (Pipe-Status, Add-on-Version, `features`) | nur CLI / `/ui/connections` (server-gerendert), **kein** `/v1`-Pfad |
@@ -221,7 +229,7 @@ Aktion/Auswahl, Grün nur bei belegtem Erfolg, Amber für Warnung, Rot für Fehl
 | Lokaler Kill-Switch | nicht freigegeben | „Flatten" nicht angeboten |
 | Order-Idempotenz (Client-Order-ID) | nicht freigegeben | kein Submit |
 | Dry-Run / Policy-Datei | `policy.py` + `OrderGateway.cs` liegen **nur** auf `wp/wp-19-order-gateway-rest`, **nicht** gemergt | im ausgelieferten Stand nicht vorhanden |
-| Order-Endpunkt in der API | existiert nicht; die einzige Schreibfläche ist die Export-Queue (`POST /v1/jobs`) | UI-05 bleibt blockiert |
+| Order-Endpunkt in der API | ~~existiert nicht~~ — seit dem Merge von `wp/wp-19` gibt es `GET /v1/policy` und `POST /v1/orders` (200 Vorschau, 409 abgelehnt, 202 geschrieben); die Export-Queue bleibt die zweite Schreibfläche | UI-05 ist gebaut; **scharf** ist es nicht (Regel-6-Freigabe + Windows-SIM-Matrix fehlen) |
 
 Damit ist UI-05 („Risk-gated Orders") der einzige Arbeitsblock, der **nicht** aus der
 Oberfläche heraus erreichbar ist. Er hängt an der Merge-Entscheidung des Maintainers für
