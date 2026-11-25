@@ -184,8 +184,8 @@ input. The gate needs WP-04 (add-on) or an NCD reader.
 | S4 | no local idempotency | P0 | **closed** — ledger + `Account.Orders` reconciliation |
 | S5 | bracket prices not side-checked | P1 | **closed** |
 | S6 | no audit trail | P1 | **closed** — capped decision log |
-| S7 | no dry run | P1 | **open** |
-| S8 | no local flatten | P1 | **open** |
+| S7 | no dry run | P1 | **closed** — `dry_run` is a policy field, default on, judged as `GuardCode.DryRun`; a dry run books nothing (since the `wp/wp-19` merge) |
+| S8 | no local flatten | P1 | **partial** — `PlanFlatten` previews and every closing order goes through the guard, but nothing in NT8 triggers it and the cancels are counted, not sent |
 | S9 | add-on sets `ConnectOnStartup=true` | P2 | **open**, must become opt-in |
 
 Still open beyond the list: policy source (file/API/UI), cancel and modify under the guard,
