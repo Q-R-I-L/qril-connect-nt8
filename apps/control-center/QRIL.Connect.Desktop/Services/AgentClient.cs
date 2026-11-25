@@ -59,6 +59,14 @@ public sealed record QuoteSnapshot(
     string? Error);
 
 /// <summary>The pairing record as the agent has it on disk. Nothing here needs a network.</summary>
+/// <summary>A dataset whose trees are the trade-sync side, with the counts its manifest states.</summary>
+public sealed record ExecutionDataset(
+    string Name,
+    IReadOnlyList<string> Trees,
+    int Files,
+    long Rows,
+    string? DatasetId);
+
 public sealed record QrilPairing(
     bool Paired,
     string Transport,
@@ -98,7 +106,8 @@ public sealed record JobRow(
     int? Partitions,
     string? Error,
     long? CreatedUtcUs = null,
-    int? PartitionsTotal = null)
+    int? PartitionsTotal = null,
+    double? RowsPerSecond = null)
 {
     /// <summary>
     /// When the agent created the job, in this machine's zone. `—` when the agent did not say:
@@ -325,10 +334,11 @@ public sealed class AgentClient : IDisposable
             int? partitions = (int?)Number(entry, "partitions");
             long? written = Number(entry, "rows");
             int? total = (int?)Number(entry, "partitions_total");
-            if ((partitions is null || written is null || total is null)
-                && entry.TryGetProperty("progress", out JsonElement progress)
-                && progress.ValueKind == JsonValueKind.Object)
+            JsonElement progress = default;
+            if (entry.TryGetProperty("progress", out JsonElement stored)
+                && stored.ValueKind == JsonValueKind.Object)
             {
+                progress = stored;
                 partitions ??= (int?)Number(progress, "partitions");
                 written ??= Number(progress, "rows");
                 total ??= (int?)Number(progress, "partitions_total");
@@ -344,7 +354,8 @@ public sealed class AgentClient : IDisposable
                 Partitions: partitions,
                 Error: Text(entry, "error"),
                 CreatedUtcUs: Number(entry, "created_utc_us"),
-                PartitionsTotal: total));
+                PartitionsTotal: total,
+                RowsPerSecond: Rate(entry) ?? Rate(progress)));
         }
 
         return rows;
@@ -820,6 +831,51 @@ public sealed class AgentClient : IDisposable
             ConfigProblems: problems);
     }
 
+    /// <summary>
+    /// The trade-sync datasets: executions, derived trades, positions, accounts. Counts come from
+    /// each manifest, so a tree with no files says zero instead of "empty-looking".
+    /// </summary>
+    public async Task<IReadOnlyList<ExecutionDataset>> GetExecutionDatasetsAsync(
+        CancellationToken cancellation = default)
+    {
+        using JsonDocument document = await GetJsonAsync("/v1/executions", cancellation)
+            .ConfigureAwait(false);
+        var rows = new List<ExecutionDataset>();
+        if (!document.RootElement.TryGetProperty("datasets", out JsonElement datasets)
+            || datasets.ValueKind != JsonValueKind.Array)
+        {
+            return rows;
+        }
+
+        foreach (JsonElement entry in datasets.EnumerateArray())
+        {
+            int files = 0;
+            long written = 0;
+            if (entry.TryGetProperty("by_tree", out JsonElement trees) && trees.ValueKind == JsonValueKind.Object)
+            {
+                foreach (JsonProperty tree in trees.EnumerateObject())
+                {
+                    if (tree.Value.ValueKind != JsonValueKind.Object)
+                    {
+                        continue;
+                    }
+
+                    files += (int)(Number(tree.Value, "files") ?? 0);
+                    written += Number(tree.Value, "rows") ?? 0;
+                }
+            }
+
+            rows.Add(new ExecutionDataset(
+                Name: Text(entry, "name") ?? "?",
+                Trees: Texts(entry, "trees"),
+                Files: files,
+                Rows: written,
+                DatasetId: Text(entry, "dataset_id")));
+        }
+
+        return rows;
+    }
+
     private async Task<JsonDocument> GetJsonAsync(string path, CancellationToken cancellation)
     {
         HttpResponseMessage response;
@@ -1012,6 +1068,20 @@ public sealed class AgentClient : IDisposable
             JsonValueKind.False => "false",
             _ => null,
         };
+    }
+
+    /// <summary>A measured rate as the agent reported it; null when it stated none.</summary>
+    private static double? Rate(JsonElement element)
+    {
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+
+        return element.TryGetProperty("rows_per_second", out JsonElement value)
+            && value.ValueKind == JsonValueKind.Number
+                ? value.GetDouble()
+                : null;
     }
 
     private static long? Number(JsonElement element, string name)

@@ -60,6 +60,7 @@ def test_every_path_needs_a_token(served):
         "/v1/quotes?instrument=MNQ&contract=MNQ%2012-26",
         "/v1/diagnostics",
         "/v1/integrations/qril",
+        "/v1/executions",
     ):
         status, payload = _get(base, path)
         assert status == 401, path
@@ -475,3 +476,49 @@ def test_the_qril_endpoint_reports_no_pairing_without_sending_anything(served):
     assert status == 200
     assert payload["paired"] is False
     assert "not implemented" in payload["transport"]
+
+
+def _journal(tmp_path: pathlib.Path) -> pathlib.Path:
+    """Ein Trade-Sync-Datensatz, wie ihn `qrconnect executions|positions` schreibt."""
+    journal = tmp_path / "journal"
+    for tree, _rows in (("executions", 12), ("trades", 3)):
+        directory = journal / tree / "Sim101"
+        directory.mkdir(parents=True, exist_ok=True)
+        (directory / "20260914.parquet").write_bytes(b"")
+    manifest = {
+        "dataset_id": "journal-1",
+        "counts": {"source_rows": 15, "exported_rows": 15, "rejected_rows": 0},
+        "files": [
+            {"path": "executions/Sim101/20260914.parquet", "rows": 12},
+            {"path": "trades/Sim101/20260914.parquet", "rows": 3},
+        ],
+    }
+    (journal / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    return journal
+
+
+def test_executions_lists_the_trade_sync_trees_with_manifest_counts(served, tmp_path):
+    """The files existed; the list did not. Counts come from the manifest, never from a file size."""
+    base, token, _file = served
+    _journal(tmp_path)
+
+    status, payload = _get(base, "/v1/executions", token=token)
+    assert status == 200
+    names = [entry["name"] for entry in payload["datasets"]]
+    assert names == ["journal"]  # the bars dataset from the export fixture is not in this list
+
+    entry = payload["datasets"][0]
+    assert entry["by_tree"]["executions"] == {"files": 1, "rows": 12}
+    assert entry["by_tree"]["trades"] == {"files": 1, "rows": 3}
+    assert entry["dataset_id"] == "journal-1"
+
+
+def test_datasets_says_which_trees_a_dataset_carries(served, tmp_path):
+    base, token, _file = served
+    _journal(tmp_path)
+
+    status, payload = _get(base, "/v1/datasets", token=token)
+    assert status == 200
+    trees = {entry["name"]: entry["trees"] for entry in payload["datasets"]}
+    assert trees["journal"] == ["executions", "trades"]
+    assert "bars" in trees["dataset"]

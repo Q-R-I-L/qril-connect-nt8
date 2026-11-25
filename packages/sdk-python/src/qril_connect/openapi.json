@@ -306,6 +306,79 @@
         }
       }
     },
+    "/v1/executions": {
+      "get": {
+        "operationId": "getExecutionDatasets",
+        "summary": "The trade-sync datasets with per-tree file and row counts from their manifests",
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "datasets"
+                  ],
+                  "properties": {
+                    "datasets": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "name",
+                          "trees",
+                          "by_tree"
+                        ],
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "path": {
+                            "type": "string"
+                          },
+                          "trees": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "by_tree": {
+                            "type": "object",
+                            "description": "files and manifest rows per tree"
+                          },
+                          "dataset_id": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "exported_rows": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ]
+                          },
+                          "quality_status": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
     "/v1/quality/{name}": {
       "get": {
         "operationId": "getQualityReport",

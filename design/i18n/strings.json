@@ -726,5 +726,21 @@
   "Quotes.Taken": {
     "en": "Taken",
     "de": "Abgerufen"
+  },
+  "Trade.Files": {
+    "en": "Files",
+    "de": "Dateien"
+  },
+  "Trade.Datasets": {
+    "en": "Trade-sync datasets",
+    "de": "Trade-Sync-Datensätze"
+  },
+  "Trade.Source": {
+    "en": "Written by `qrconnect executions` / `positions` / `accounts`. No live sync from NinjaTrader: the datasets are files, and this page reads their manifests.",
+    "de": "Geschrieben von `qrconnect executions` / `positions` / `accounts`. Kein Live-Sync aus NinjaTrader: die Datensätze sind Dateien, diese Seite liest ihre Manifeste."
+  },
+  "Export.Throughput": {
+    "en": "Rows/s (measured)",
+    "de": "Zeilen/s (gemessen)"
   }
 }

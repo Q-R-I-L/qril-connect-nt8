@@ -216,7 +216,10 @@ order itself forbids any schedule promise before UI-00.
       are in the window. Progress shows `written / total` because the export states its partition
       count — a percentage over a count, not an estimate. Open (Windows only): the native NT8
       reference comparison.
-- [ ] **UI-04 — Trade sync read-only**
+- [x] **UI-04 — Trade sync read-only**: `GET /v1/executions` lists the datasets whose trees hold
+      executions, derived trades, positions or accounts, with the counts their manifests state, and
+      the window shows them. Open by design: a *live* order/position read through the API does not
+      exist, and the sync from NinjaTrader is still the add-on's job (WP-05b writes the snapshots).
 - [~] **UI-05 — Risk-gated orders**: the agent side is in — the policy file (`qrconnect guard`),
       a guard that judges every order before it becomes a frame (`enabled`, `dry_run`, `sim_only`,
       account allowlist, quantity, notional, rate, client-order-id), `/v1/policy` for the verdict and

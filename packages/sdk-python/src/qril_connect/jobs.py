@@ -496,7 +496,7 @@ class JobStore:
         self._save(job)
 
         calendar = self._calendar(request)
-        seen: dict[str, int | None] = {"partitions": 0, "rows": 0, "partitions_total": None}
+        seen: dict[str, float | int | None] = {"partitions": 0, "rows": 0, "partitions_total": None}
 
         def before_partition() -> None:
             """The gate that makes a cancel a cancel: no partition is written after the request."""
@@ -514,6 +514,15 @@ class JobStore:
             total = number.get("partitions_total")
             if total is not None:
                 seen["partitions_total"] = total
+            # Measured, not projected: rows over the wall clock of THIS run. No ETA — a remaining
+            # time would be a forecast, and this tool does not print forecasts.
+            started = job.get("started_utc_us")
+            elapsed_us = _now_us() - int(started) if started else 0
+            rows = int(seen["rows"] or 0)
+            if elapsed_us > 0 and rows > 0:
+                seconds = elapsed_us / 1_000_000
+                seen["elapsed_seconds"] = round(seconds, 2)
+                seen["rows_per_second"] = round(rows / seconds, 1)
             job["progress"] = dict(seen)
             job["heartbeat_utc_us"] = _now_us()
             self._save(job)
@@ -595,10 +604,19 @@ class JobStore:
         job["finished_utc_us"] = _now_us()
         written = int(counts.get("partitions") or seen["partitions"] or 0)
         total = int(counts.get("partitions") or seen["partitions_total"] or 0)
+        finished_rows = int(counts.get("exported_rows") or 0)
+        spent_us = _now_us() - int(job.get("started_utc_us") or _now_us())
         job["progress"] = {
             "partitions": written,
             "partitions_total": total or None,
-            "rows": int(counts.get("exported_rows") or 0),
+            "rows": finished_rows,
+            # A throughput that was measured over this run, not estimated from a benchmark.
+            "elapsed_seconds": round(spent_us / 1_000_000, 2) if spent_us > 0 else None,
+            "rows_per_second": (
+                round(finished_rows / (spent_us / 1_000_000), 1)
+                if spent_us > 0 and finished_rows > 0
+                else None
+            ),
         }
         job["result"] = {
             "dataset_id": manifest.get("dataset_id"),
@@ -634,6 +652,7 @@ def describe(job: dict[str, Any]) -> dict[str, Any]:
         "partitions": (job.get("progress") or {}).get("partitions"),
         "partitions_total": (job.get("progress") or {}).get("partitions_total"),
         "rows": (job.get("progress") or {}).get("rows"),
+        "rows_per_second": (job.get("progress") or {}).get("rows_per_second"),
         "dataset_id": result.get("dataset_id"),
         "quality_status": result.get("quality_status"),
         "error": job.get("error"),

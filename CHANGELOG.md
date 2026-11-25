@@ -6,6 +6,18 @@ entries under *Unreleased* are on `main` but not published.
 
 ## [Unreleased]
 
+### Added — the trade-sync datasets are listed, and the throughput is measured
+
+- **`GET /v1/executions`** lists every dataset that carries a trade-sync tree (`executions/`,
+  `trades/`, `positions/`, `accounts/`) with per-tree file and row counts **read from its manifest**.
+  The files existed since WP-12/05b; what was missing was a list, so the window could not show them.
+  `GET /v1/datasets` now also states which trees a dataset carries.
+- **The WPF Trade-sync page reads it** instead of a `NoticeView`, and says what it still cannot do:
+  no live order or position read through the API, no sync from NinjaTrader.
+- **Progress states a measured throughput** (`rows_per_second`, `elapsed_seconds`) next to
+  `partitions / partitions_total`. Measured over the run that is happening — still no ETA, because a
+  remaining time is a forecast and this tool does not print forecasts.
+
 ### Added — the product page asks for the report, without a script
 
 - **`qrconnect site` writes a lead form** on the overview that posts to

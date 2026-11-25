@@ -78,6 +78,10 @@ API_MAP: list[tuple[str, str]] = [
     ("/v1/sources?dir=", "CSV files an export can start from; names and sizes, nothing read"),
     ("/v1/policy", "the order policy the guard reads, its problems and its verdict"),
     (
+        "/v1/executions",
+        "the trade-sync datasets: executions, round-trips, positions, accounts, with per-tree counts",
+    ),
+    (
         "/v1/connections?required=",
         "what the add-on says about itself on the pipe: status, protocol, features (2 s cap)",
     ),
@@ -244,6 +248,15 @@ def tree_listing(directory: pathlib.Path, sub: str, *, limit: int = 200) -> dict
     }
 
 
+#: The trees a dataset can carry. `bars/` is history; the other four are the trade-sync side, and
+#: which of them exist is the only thing a reader can trust without opening a file.
+DATA_TREES = ("bars", "executions", "trades", "positions", "accounts")
+
+
+def _trees(entry: pathlib.Path) -> list[str]:
+    return [name for name in DATA_TREES if (entry / name).is_dir()]
+
+
 def datasets(root: pathlib.Path) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     if not root.exists():
@@ -256,6 +269,7 @@ def datasets(root: pathlib.Path) -> list[dict[str, Any]]:
             "name": entry.name,
             "path": str(entry),
             "has_manifest": manifest.exists(),
+            "trees": _trees(entry),
         }
         if manifest.exists():
             data = json.loads(manifest.read_text(encoding="utf-8"))
@@ -271,6 +285,33 @@ def datasets(root: pathlib.Path) -> list[dict[str, Any]]:
         if quality.exists():
             report = json.loads(quality.read_text(encoding="utf-8"))
             item["quality_status"] = report.get("summary", {}).get("status")
+        out.append(item)
+    return out
+
+
+def execution_datasets(root: pathlib.Path) -> list[dict[str, Any]]:
+    """The trade-sync half of the root: executions, round-trips, positions, accounts.
+
+    The files exist since WP-12/05b; what was missing is a list. Counts come from the manifest's
+    own file list, so a dataset whose tree holds 0 files says 0 — this function never opens a
+    parquet file and never estimates a row from a directory size.
+    """
+    out: list[dict[str, Any]] = []
+    for item in datasets(root):
+        trees = [name for name in item.get("trees", []) if name != "bars"]
+        if not trees:
+            continue
+        per_tree: dict[str, dict[str, Any]] = {name: {"files": 0, "rows": 0} for name in trees}
+        manifest_path = pathlib.Path(item["path"]) / "manifest.json"
+        if manifest_path.exists():
+            data = json.loads(manifest_path.read_text(encoding="utf-8"))
+            for entry in data.get("files", []):
+                tree = str(entry.get("path") or "").split("/", 1)[0]
+                if tree not in per_tree:
+                    continue
+                per_tree[tree]["files"] += 1
+                per_tree[tree]["rows"] += int(entry.get("rows") or 0)
+        item["by_tree"] = per_tree
         out.append(item)
     return out
 
@@ -1070,6 +1111,9 @@ def make_handler(
                 return
             if path == "/v1/datasets":
                 self._send({"datasets": datasets(root)})
+                return
+            if path == "/v1/executions":
+                self._send({"datasets": execution_datasets(root)})
                 return
             if path.startswith("/v1/quality/"):
                 name = path.split("/", 3)[3]

@@ -95,6 +95,7 @@
   <sys:String x:Key="Export.Start" xml:space="preserve">Start export</sys:String>
   <sys:String x:Key="Export.Stop" xml:space="preserve">Stop</sys:String>
   <sys:String x:Key="Export.Subtitle" xml:space="preserve">Export historical data from NinjaTrader 8, check it, and keep it.</sys:String>
+  <sys:String x:Key="Export.Throughput" xml:space="preserve">Rows/s (measured)</sys:String>
   <sys:String x:Key="Export.Ticks" xml:space="preserve">Ticks</sys:String>
   <sys:String x:Key="Export.TimeZone" xml:space="preserve">Zone of local timestamps</sys:String>
   <sys:String x:Key="Export.Timeframe" xml:space="preserve">Resolution</sys:String>
@@ -178,9 +179,12 @@
   <sys:String x:Key="State.Unknown" xml:space="preserve">Unknown</sys:String>
   <sys:String x:Key="State.Warning" xml:space="preserve">Warning</sys:String>
   <sys:String x:Key="Trade.Account" xml:space="preserve">Account</sys:String>
+  <sys:String x:Key="Trade.Datasets" xml:space="preserve">Trade-sync datasets</sys:String>
   <sys:String x:Key="Trade.Executions" xml:space="preserve">Executions</sys:String>
+  <sys:String x:Key="Trade.Files" xml:space="preserve">Files</sys:String>
   <sys:String x:Key="Trade.NoLiveState" xml:space="preserve">Live orders are not readable through the API in this build.</sys:String>
   <sys:String x:Key="Trade.Simulation" xml:space="preserve">Simulation</sys:String>
+  <sys:String x:Key="Trade.Source" xml:space="preserve">Written by `qrconnect executions` / `positions` / `accounts`. No live sync from NinjaTrader: the datasets are files, and this page reads their manifests.</sys:String>
   <sys:String x:Key="Trade.Title" xml:space="preserve">Trade &amp; execution sync</sys:String>
   <sys:String x:Key="Trade.Trades" xml:space="preserve">Derived trades</sys:String>
 </ResourceDictionary>

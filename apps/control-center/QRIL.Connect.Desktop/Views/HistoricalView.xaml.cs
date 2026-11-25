@@ -295,6 +295,9 @@ public partial class HistoricalView : UserControl, IPage
                 $"{Get("Common.Dataset")}: {job.Out ?? "—"}",
                 $"{Get("Export.Partitions")}: {PartitionsOf(job)}",
                 $"{Get("Export.RowsWritten")}: {job.Rows?.ToString("N0", CultureInfo.CurrentCulture) ?? "—"}",
+                $"{Get("Export.Throughput")}: {(job.RowsPerSecond is double rate
+                    ? rate.ToString("N0", CultureInfo.CurrentCulture)
+                    : "—")}",
             });
 
         JobError.Text = job.Error ?? string.Empty;

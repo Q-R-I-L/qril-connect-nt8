@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -172,7 +173,7 @@ public partial class MainWindow : Window
         NavArea.Settings => new FactsView(RequireClient, "Settings.Title", _language),
         NavArea.Orders => new OrdersView(RequireClient),
         NavArea.Quotes => new QuotesView(RequireClient),
-        NavArea.TradeSync => new NoticeView("Nav.TradeSync", "Trade.Title", "Trade.NoLiveState", "Trade.NoLiveState"),
+        NavArea.TradeSync => new FactsView(RequireClient, "Trade.Title", _language, TradeSyncRows, "Trade.Source"),
         NavArea.Qril => new FactsView(RequireClient, "Qril.Title", _language, QrilRows),
         NavArea.Limits => new NoticeView("Nav.Limits", "Limits.Title", "Limits.NoOrderRouting", "Limits.NoNcd"),
         _ => new NoticeView("Nav.Dashboard", "Dashboard.Title", "Error.UnknownState", "State.Unknown"),
@@ -202,6 +203,43 @@ public partial class MainWindow : Window
         foreach (string problem in report.ConfigProblems)
         {
             rows.Add(new FactRow("Column.Error", problem, "config, from the agent"));
+        }
+
+        return rows;
+    }
+
+    /// <summary>
+    /// Trade sync: which datasets carry executions, derived trades, positions or accounts, and what
+    /// their manifests say. The page states what it cannot do — there is no live order or position
+    /// read through the API, and no sync from NinjaTrader: the data arrives as files.
+    /// </summary>
+    private static async Task<IReadOnlyList<FactRow>> TradeSyncRows(
+        AgentClient agent,
+        CancellationToken cancellation)
+    {
+        IReadOnlyList<ExecutionDataset> datasets = await agent.GetExecutionDatasetsAsync(cancellation)
+            .ConfigureAwait(true);
+        var rows = new List<FactRow>();
+        if (datasets.Count == 0)
+        {
+            rows.Add(new FactRow("Trade.Datasets", "—", "no dataset carries an executions/ trades/ positions/ accounts/ tree"));
+            return rows;
+        }
+
+        foreach (ExecutionDataset dataset in datasets)
+        {
+            rows.Add(new FactRow(
+                "Common.Dataset",
+                dataset.Name,
+                string.Join(", ", dataset.Trees)));
+            rows.Add(new FactRow(
+                "Trade.Files",
+                dataset.Files.ToString("N0", CultureInfo.CurrentCulture),
+                $"{dataset.Rows.ToString("N0", CultureInfo.CurrentCulture)} rows as their manifests state"));
+            if (dataset.DatasetId is not null)
+            {
+                rows.Add(new FactRow("Column.Id", dataset.DatasetId, "from manifest.json"));
+            }
         }
 
         return rows;

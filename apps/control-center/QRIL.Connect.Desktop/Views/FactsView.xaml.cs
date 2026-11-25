@@ -23,14 +23,15 @@ public partial class FactsView : UserControl, IPage
         Func<AgentClient> client,
         string headingKey,
         string language,
-        Func<AgentClient, CancellationToken, Task<IReadOnlyList<FactRow>>>? source = null)
+        Func<AgentClient, CancellationToken, Task<IReadOnlyList<FactRow>>>? source = null,
+        string footerKey = "Settings.ReadOnly")
     {
         InitializeComponent();
         _client = client;
         _language = language;
         _source = source;
         Heading.Text = (string)FindResource(headingKey);
-        Footer.Text = (string)FindResource("Settings.ReadOnly");
+        Footer.Text = (string)FindResource(footerKey);
     }
 
     public async Task RefreshAsync(CancellationToken cancellation = default)

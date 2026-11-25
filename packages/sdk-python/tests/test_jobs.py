@@ -110,6 +110,10 @@ def test_progress_has_a_denominator_while_the_job_is_still_writing(tmp_path):
     assert finished["progress"]["partitions"] == manifest["counts"]["partitions"]
     assert finished["progress"]["partitions_total"] == manifest["counts"]["partitions"]
     assert finished["progress"]["rows"] == manifest["counts"]["exported_rows"]
+    # A measured throughput, and nothing that looks like a forecast.
+    assert finished["progress"]["elapsed_seconds"] > 0
+    assert finished["progress"]["rows_per_second"] > 0
+    assert "eta_seconds" not in finished["progress"]
 
 
 def test_an_empty_queue_returns_none_instead_of_an_error(tmp_path):
@@ -394,6 +398,7 @@ def test_describe_is_a_stable_view_without_internals(tmp_path):
         "partitions",
         "partitions_total",
         "rows",
+        "rows_per_second",
         "dataset_id",
         "quality_status",
         "error",
