@@ -212,7 +212,7 @@ a trade-sync dataset it read from a manifest. No customer data is shown.</p>
 </figure>
 <figure>
   <img src="shots/window.png" alt="The Windows window: trade and execution sync, with the datasets and their manifest counts" width="960">
-  <figcaption class="note">The Windows window (WPF, .NET 8) on a 1024×768 desktop: Trade &amp;
+  <figcaption class="note">The Windows window (WPF, .NET 8) on a 1024x768 desktop: Trade &amp;
   execution sync reads <code>/v1/executions</code> and names every dataset, its trees, its files and
   the rows its manifest states. The build compiles here; running it needs Windows, and this is that
   run.</figcaption>
