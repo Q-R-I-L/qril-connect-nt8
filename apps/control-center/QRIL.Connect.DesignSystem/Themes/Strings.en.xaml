@@ -48,13 +48,18 @@
   <sys:String x:Key="Connection.Nt8" xml:space="preserve">NinjaTrader 8</sys:String>
   <sys:String x:Key="Connection.Qril" xml:space="preserve">QRIL</sys:String>
   <sys:String x:Key="Dashboard.Activity" xml:space="preserve">Activity</sys:String>
+  <sys:String x:Key="Dashboard.Connection" xml:space="preserve">Connection</sys:String>
   <sys:String x:Key="Dashboard.Datasets" xml:space="preserve">Datasets</sys:String>
+  <sys:String x:Key="Dashboard.Exports" xml:space="preserve">Data exports</sys:String>
+  <sys:String x:Key="Dashboard.Health" xml:space="preserve">Data health</sys:String>
   <sys:String x:Key="Dashboard.JobsQueued" xml:space="preserve">Jobs queued</sys:String>
   <sys:String x:Key="Dashboard.JobsRunning" xml:space="preserve">Jobs running</sys:String>
+  <sys:String x:Key="Dashboard.NoActivity" xml:space="preserve">No job yet. An export you start appears here with its state.</sys:String>
   <sys:String x:Key="Dashboard.NoDatasets" xml:space="preserve">No dataset in this root. Export one, then reload.</sys:String>
   <sys:String x:Key="Dashboard.QualityFail" xml:space="preserve">Quality FAIL</sys:String>
   <sys:String x:Key="Dashboard.QualityPass" xml:space="preserve">Quality PASS</sys:String>
   <sys:String x:Key="Dashboard.QualityUnknown" xml:space="preserve">Quality UNKNOWN</sys:String>
+  <sys:String x:Key="Dashboard.Sync" xml:space="preserve">Trade sync</sys:String>
   <sys:String x:Key="Dashboard.SystemStatus" xml:space="preserve">System status</sys:String>
   <sys:String x:Key="Dashboard.Title" xml:space="preserve">Overview</sys:String>
   <sys:String x:Key="Developer.ApiPaths" xml:space="preserve">Local API paths</sys:String>
@@ -67,6 +72,35 @@
   <sys:String x:Key="Error.TokenRefused" xml:space="preserve">The token was refused (401).</sys:String>
   <sys:String x:Key="Error.TokenRefusedHint" xml:space="preserve">Use the token file the agent printed, or the pairing URL. A refused token is not retried.</sys:String>
   <sys:String x:Key="Error.UnknownState" xml:space="preserve">Cannot be judged from here — the reason is shown, not a number.</sys:String>
+  <sys:String x:Key="Export.Bars" xml:space="preserve">Bars</sys:String>
+  <sys:String x:Key="Export.Dataset" xml:space="preserve">Dataset name</sys:String>
+  <sys:String x:Key="Export.Formats" xml:space="preserve">Formats</sys:String>
+  <sys:String x:Key="Export.Kind" xml:space="preserve">Kind</sys:String>
+  <sys:String x:Key="Export.LoadSources" xml:space="preserve">Load sources</sys:String>
+  <sys:String x:Key="Export.NeedDataset" xml:space="preserve">Name the dataset; it becomes the folder below the root.</sys:String>
+  <sys:String x:Key="Export.NeedSource" xml:space="preserve">Choose a source file first.</sys:String>
+  <sys:String x:Key="Export.NeedZone" xml:space="preserve">This source has no UTC column, so name the zone its local timestamps are in.</sys:String>
+  <sys:String x:Key="Export.NoJob" xml:space="preserve">No job in this queue yet.</sys:String>
+  <sys:String x:Key="Export.NoSources" xml:space="preserve">No CSV in this folder. The list comes from the agent, because the data lives where the agent runs.</sys:String>
+  <sys:String x:Key="Export.Owner" xml:space="preserve">Queue directory</sys:String>
+  <sys:String x:Key="Export.Partitions" xml:space="preserve">Partitions written</sys:String>
+  <sys:String x:Key="Export.Progress" xml:space="preserve">Progress</sys:String>
+  <sys:String x:Key="Export.Queued" xml:space="preserve">Queued. The agent picks it up itself; the state below is its answer.</sys:String>
+  <sys:String x:Key="Export.Rejected" xml:space="preserve">The agent refused the job. The sentence below is its own reason, not a retry hint.</sys:String>
+  <sys:String x:Key="Export.Resume" xml:space="preserve">Continue an existing dataset</sys:String>
+  <sys:String x:Key="Export.ResumeJob" xml:space="preserve">Resume job</sys:String>
+  <sys:String x:Key="Export.RowsWritten" xml:space="preserve">Rows written</sys:String>
+  <sys:String x:Key="Export.Source" xml:space="preserve">Source file</sys:String>
+  <sys:String x:Key="Export.SourceDir" xml:space="preserve">Folder the agent lists</sys:String>
+  <sys:String x:Key="Export.Start" xml:space="preserve">Start export</sys:String>
+  <sys:String x:Key="Export.Stop" xml:space="preserve">Stop</sys:String>
+  <sys:String x:Key="Export.Subtitle" xml:space="preserve">Export historical data from NinjaTrader 8, check it, and keep it.</sys:String>
+  <sys:String x:Key="Export.Ticks" xml:space="preserve">Ticks</sys:String>
+  <sys:String x:Key="Export.TimeZone" xml:space="preserve">Zone of local timestamps</sys:String>
+  <sys:String x:Key="Export.Timeframe" xml:space="preserve">Resolution</sys:String>
+  <sys:String x:Key="Export.Title" xml:space="preserve">Export</sys:String>
+  <sys:String x:Key="Export.Worker" xml:space="preserve">Queue worker</sys:String>
+  <sys:String x:Key="Export.WorkerOff" xml:space="preserve">The agent runs no worker: a queued job does not start on its own. Restart it without --no-worker.</sys:String>
   <sys:String x:Key="Health.Doctor" xml:space="preserve">Diagnostics</sys:String>
   <sys:String x:Key="Health.Resources" xml:space="preserve">Resources</sys:String>
   <sys:String x:Key="Health.Title" xml:space="preserve">System health</sys:String>

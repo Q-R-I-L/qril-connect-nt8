@@ -275,6 +275,54 @@
     <Setter Property="SelectionBrush" Value="{DynamicResource Brush.accent.fill}" />
   </Style>
 
+  <!-- ── inputs ─────────────────────────────────────────────────────────── -->
+
+  <Style x:Key="Check.Field" TargetType="CheckBox">
+    <!--
+      A checkbox is the one control whose default look is unreadable on this background: the stock
+      template draws a light box with a system border, and on the dark surface it reads as disabled.
+      The template below is deliberately small — a box, a glyph, the content — and uses tokens only.
+    -->
+    <Setter Property="Foreground" Value="{DynamicResource Brush.fg.primary}" />
+    <Setter Property="FontFamily" Value="{DynamicResource Font.Ui}" />
+    <Setter Property="FontSize" Value="{DynamicResource Font.Size.Body}" />
+    <Setter Property="MinHeight" Value="{DynamicResource Size.Control.Height}" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="CheckBox">
+          <StackPanel Orientation="Horizontal" Background="Transparent">
+            <Border x:Name="Box" Width="16" Height="16"
+                    CornerRadius="{DynamicResource Radius.Control}"
+                    Background="{DynamicResource Brush.bg.input}"
+                    BorderBrush="{DynamicResource Brush.border.strong}"
+                    BorderThickness="{DynamicResource Stroke.Thin}"
+                    VerticalAlignment="Center" SnapsToDevicePixels="True">
+              <TextBlock x:Name="Tick" Text="{DynamicResource Glyph.Ok}" Visibility="Collapsed"
+                         FontFamily="{DynamicResource Font.Icon}" FontSize="12"
+                         Foreground="{DynamicResource Brush.fg.inverse}"
+                         HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+            <ContentPresenter Margin="8,0,0,0" VerticalAlignment="Center" RecognizesAccessKey="True" />
+          </StackPanel>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsChecked" Value="True">
+              <Setter TargetName="Box" Property="Background" Value="{DynamicResource Brush.accent.fill}" />
+              <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Brush.accent.fill}" />
+              <Setter TargetName="Tick" Property="Visibility" Value="Visible" />
+            </Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True">
+              <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Brush.border.focus}" />
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter Property="Opacity" Value="0.45" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
   <!-- ── tables ─────────────────────────────────────────────────────────── -->
 
   <Style x:Key="Grid.Base" TargetType="DataGrid">

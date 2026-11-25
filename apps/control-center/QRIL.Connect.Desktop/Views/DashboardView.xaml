@@ -2,18 +2,22 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
   <!--
-    Every number on this page is read from the agent in this request. There is no percentage, no
-    "healthy" badge and no ETA unless the data produced one — the mock-up shows all three, and the
-    order forbids presenting them as facts (§3, §4).
+    Design 01's structure — four KPI units, an activity feed, the dataset table — with the values
+    the agent actually reports.
 
-    Grid, not StackPanel-in-ScrollViewer: a DataGrid measured with infinite width (which is what a
-    horizontally unbounded ScrollViewer gives it) sizes its star columns to content, and the last
-    column plus the fifth KPI tile are clipped off the window edge. Measured on the Windows host,
-    24.11.2026, at 1920 px.
+    What the mock-up shows and this page does not: a percentage of data quality, "Healthy", a
+    "Connected" shield, a latency in milliseconds and an export progress in percent. None of those
+    exist as a measurement in this build (this root carries no session calendar, and NT8 status is
+    not reachable over the HTTP API), and the order forbids showing them as facts (§3). Where a
+    number is missing the tile says so; it never shows 0, because 0 reads as "measured, nothing
+    found".
+
+    Grid rows rather than StackPanel-in-ScrollViewer: a DataGrid measured with infinite width
+    sizes its star columns to content and pushes the last column off the window (measured on the
+    Windows host at 1024x768).
   -->
   <Grid>
     <Grid.RowDefinitions>
-      <RowDefinition Height="Auto" />
       <RowDefinition Height="Auto" />
       <RowDefinition Height="Auto" />
       <RowDefinition Height="Auto" />
@@ -24,53 +28,113 @@
     <TextBlock Grid.Row="0" Text="{StaticResource Dashboard.Title}" Style="{StaticResource Text.H1}" />
     <Border Grid.Row="1" Style="{StaticResource Divider}" />
 
-    <UniformGrid Grid.Row="2" Rows="1" Columns="5" Margin="0,0,0,16">
+    <!-- four KPI units, in the mock-up's order -->
+    <UniformGrid Grid.Row="2" Rows="1" Columns="4" Margin="0,0,0,16">
       <Border Style="{StaticResource Card}" Margin="0,0,8,0">
         <StackPanel>
-          <TextBlock Text="{StaticResource Dashboard.Datasets}" Style="{StaticResource Text.Label}" TextWrapping="Wrap" />
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Text="{StaticResource Glyph.Link}" FontFamily="{StaticResource Font.Icon}"
+                       FontSize="13" Foreground="{StaticResource Brush.accent.text}"
+                       VerticalAlignment="Center" Margin="0,0,8,0" />
+            <TextBlock Text="{StaticResource Dashboard.Connection}" Style="{StaticResource Text.Label}"
+                       TextWrapping="Wrap" VerticalAlignment="Center" />
+          </StackPanel>
+          <TextBlock x:Name="ConnectionValue" Text="—" Style="{StaticResource Text.Metric}" />
+          <TextBlock x:Name="ConnectionNote" Style="{StaticResource Text.Muted}" TextWrapping="Wrap" />
+        </StackPanel>
+      </Border>
+      <Border Style="{StaticResource Card}" Margin="0,0,8,0">
+        <StackPanel>
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Text="{StaticResource Glyph.Database}" FontFamily="{StaticResource Font.Icon}"
+                       FontSize="13" Foreground="{StaticResource Brush.info.fg}"
+                       VerticalAlignment="Center" Margin="0,0,8,0" />
+            <TextBlock Text="{StaticResource Dashboard.Exports}" Style="{StaticResource Text.Label}"
+                       TextWrapping="Wrap" VerticalAlignment="Center" />
+          </StackPanel>
+          <TextBlock x:Name="ExportsValue" Text="—" Style="{StaticResource Text.Metric}" />
+          <TextBlock x:Name="ExportsNote" Style="{StaticResource Text.Muted}" TextWrapping="Wrap" />
+        </StackPanel>
+      </Border>
+      <Border Style="{StaticResource Card}" Margin="0,0,8,0">
+        <StackPanel>
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Text="{StaticResource Glyph.Chart}" FontFamily="{StaticResource Font.Icon}"
+                       FontSize="13" Foreground="{StaticResource Brush.fg.muted}"
+                       VerticalAlignment="Center" Margin="0,0,8,0" />
+            <TextBlock Text="{StaticResource Dashboard.Datasets}" Style="{StaticResource Text.Label}"
+                       TextWrapping="Wrap" VerticalAlignment="Center" />
+          </StackPanel>
           <TextBlock x:Name="DatasetsValue" Text="—" Style="{StaticResource Text.Metric}" />
-        </StackPanel>
-      </Border>
-      <Border Style="{StaticResource Card}" Margin="0,0,8,0">
-        <StackPanel>
-          <TextBlock Text="{StaticResource Dashboard.QualityPass}" Style="{StaticResource Text.Label}" TextWrapping="Wrap" />
-          <TextBlock x:Name="PassValue" Text="—" Style="{StaticResource Text.Metric}" />
-        </StackPanel>
-      </Border>
-      <Border Style="{StaticResource Card}" Margin="0,0,8,0">
-        <StackPanel>
-          <TextBlock Text="{StaticResource Dashboard.QualityFail}" Style="{StaticResource Text.Label}" TextWrapping="Wrap" />
-          <TextBlock x:Name="FailValue" Text="—" Style="{StaticResource Text.Metric}" />
-        </StackPanel>
-      </Border>
-      <Border Style="{StaticResource Card}" Margin="0,0,8,0">
-        <StackPanel>
-          <TextBlock Text="{StaticResource Dashboard.QualityUnknown}" Style="{StaticResource Text.Label}" TextWrapping="Wrap" />
-          <TextBlock x:Name="UnknownValue" Text="—" Style="{StaticResource Text.Metric}" />
+          <TextBlock x:Name="DatasetsNote" Style="{StaticResource Text.Muted}" TextWrapping="Wrap" />
         </StackPanel>
       </Border>
       <Border Style="{StaticResource Card}">
         <StackPanel>
-          <TextBlock Text="{StaticResource Dashboard.JobsRunning}" Style="{StaticResource Text.Label}" TextWrapping="Wrap" />
-          <TextBlock x:Name="RunningValue" Text="—" Style="{StaticResource Text.Metric}" />
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Text="{StaticResource Glyph.Shield}" FontFamily="{StaticResource Font.Icon}"
+                       FontSize="13" Foreground="{StaticResource Brush.ok.fg}"
+                       VerticalAlignment="Center" Margin="0,0,8,0" />
+            <TextBlock Text="{StaticResource Dashboard.Health}" Style="{StaticResource Text.Label}"
+                       TextWrapping="Wrap" VerticalAlignment="Center" />
+          </StackPanel>
+          <TextBlock x:Name="HealthValue" Text="—" Style="{StaticResource Text.Metric}" />
+          <TextBlock x:Name="HealthNote" Style="{StaticResource Text.Muted}" TextWrapping="Wrap" />
         </StackPanel>
       </Border>
     </UniformGrid>
 
-    <TextBlock Grid.Row="3" Text="{StaticResource Historical.Datasets}" Style="{StaticResource Text.H3}" Margin="0,0,0,8" />
+    <Grid Grid.Row="3">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="2*" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
 
-    <DataGrid Grid.Row="4" x:Name="DatasetGrid" Style="{StaticResource Grid.Base}" MinHeight="160">
-      <DataGrid.Columns>
-        <DataGridTextColumn Header="{StaticResource Column.Dataset}" Binding="{Binding Name}" Width="2*" />
-        <DataGridTextColumn Header="{StaticResource Column.Id}" Binding="{Binding DatasetId}" Width="2*" />
-        <DataGridTextColumn Header="{StaticResource Column.Rows}" Binding="{Binding ExportedRows, StringFormat={}{0:N0}}"
-                            Width="*" ElementStyle="{StaticResource Text.Number}" />
-        <DataGridTextColumn Header="{StaticResource Column.Status}" Binding="{Binding ExportStatus}" Width="*" />
-        <DataGridTextColumn Header="{StaticResource Column.Quality}" Binding="{Binding QualityStatus}" Width="*" />
-      </DataGrid.Columns>
-    </DataGrid>
+      <Grid Grid.Column="0" Margin="0,0,12,0">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="*" />
+          <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <TextBlock Grid.Row="0" Text="{StaticResource Historical.Datasets}" Style="{StaticResource Text.H3}" Margin="0,0,0,8" />
+        <DataGrid Grid.Row="1" x:Name="DatasetGrid" Style="{StaticResource Grid.Base}" MinHeight="140">
+          <DataGrid.Columns>
+            <DataGridTextColumn Header="{StaticResource Column.Dataset}" Binding="{Binding Name}" Width="2*" />
+            <DataGridTextColumn Header="{StaticResource Column.Id}" Binding="{Binding DatasetId}" Width="2*" />
+            <DataGridTextColumn Header="{StaticResource Column.Rows}" Binding="{Binding ExportedRows, StringFormat={}{0:N0}}"
+                                Width="*" ElementStyle="{StaticResource Text.Number}" />
+            <DataGridTextColumn Header="{StaticResource Column.Status}" Binding="{Binding ExportStatus}" Width="*" />
+            <DataGridTextColumn Header="{StaticResource Column.Quality}" Binding="{Binding QualityStatus}" Width="*" />
+          </DataGrid.Columns>
+        </DataGrid>
+        <TextBlock Grid.Row="2" x:Name="EmptyNote" Text="{StaticResource Dashboard.NoDatasets}"
+                   Style="{StaticResource Text.Muted}" Visibility="Collapsed" Margin="0,8,0,0" />
+      </Grid>
 
-    <TextBlock Grid.Row="5" x:Name="EmptyNote" Text="{StaticResource Dashboard.NoDatasets}"
-               Style="{StaticResource Text.Muted}" Visibility="Collapsed" Margin="0,8,0,0" />
+      <Border Grid.Column="1" Style="{StaticResource Card}">
+        <Grid>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+          </Grid.RowDefinitions>
+          <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,8">
+            <TextBlock Text="{StaticResource Glyph.Pulse}" FontFamily="{StaticResource Font.Icon}"
+                       FontSize="13" Foreground="{StaticResource Brush.accent.text}"
+                       VerticalAlignment="Center" Margin="0,0,8,0" />
+            <TextBlock Text="{StaticResource Dashboard.Activity}" Style="{StaticResource Text.H3}" />
+          </StackPanel>
+          <!-- A list, not a table: a few short facts per job, the newest first. -->
+          <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel x:Name="ActivityList" />
+          </ScrollViewer>
+          <TextBlock Grid.Row="2" x:Name="ActivityEmpty" Text="{StaticResource Dashboard.NoActivity}"
+                     Style="{StaticResource Text.Muted}" TextWrapping="Wrap" Visibility="Collapsed" Margin="0,8,0,0" />
+        </Grid>
+      </Border>
+    </Grid>
+
+    <TextBlock Grid.Row="4" x:Name="SourceNote" Style="{StaticResource Text.Muted}"
+               Margin="0,12,0,0" TextWrapping="Wrap" />
   </Grid>
 </UserControl>

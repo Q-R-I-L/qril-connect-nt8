@@ -36,7 +36,7 @@ public sealed class AgentException : Exception
     public AgentFailure Kind { get; }
 }
 
-public sealed record Health(string Tool, string Version, string Status);
+public sealed record Health(string Tool, string Version, string Status, bool Worker);
 
 public sealed record DatasetRow(
     string Name,
@@ -54,9 +54,36 @@ public sealed record JobRow(
     string State,
     string Kind,
     string? Source,
+    string? Out,
     long? Rows,
     int? Partitions,
-    string? Error);
+    string? Error,
+    long? CreatedUtcUs = null)
+{
+    /// <summary>
+    /// When the agent created the job, in this machine's zone. `—` when the agent did not say:
+    /// a made-up timestamp would sort the activity list into a fiction.
+    /// </summary>
+    public string CreatedLocal => CreatedUtcUs is long micros
+        ? DateTimeOffset.FromUnixTimeMilliseconds(micros / 1000).ToLocalTime().ToString("HH:mm:ss")
+        : "—";
+}
+
+/// <summary>A CSV the agent can offer as an export source: directory entry only, never opened.</summary>
+public sealed record SourceFile(string Name, string Path, long SizeBytes, long ModifiedUtcUs);
+
+/// <summary>
+/// One export as this window submits it. <see cref="Dataset"/> is a name below the agent's root —
+/// the window never decides where the agent's data lives, it only names the target.
+/// </summary>
+public sealed record ExportRequest(
+    string Source,
+    string Dataset,
+    string Kind,
+    string Timeframe,
+    string? TimeZone,
+    IReadOnlyList<string> Formats,
+    bool Resume);
 
 public sealed record QualitySummary(
     string? Status,
@@ -164,7 +191,10 @@ public sealed class AgentClient : IDisposable
         return new Health(
             Text(root, "tool") ?? "qril-connect",
             Text(root, "version") ?? "?",
-            Text(root, "status") ?? "UNKNOWN");
+            Text(root, "status") ?? "UNKNOWN",
+            // Absent means "this agent is older than the field": false is the honest answer, because
+            // a window that assumes a worker would promise a start that never comes.
+            string.Equals(Text(root, "worker"), "true", StringComparison.Ordinal));
     }
 
     public async Task<IReadOnlyList<DatasetRow>> GetDatasetsAsync(CancellationToken cancellation = default)
@@ -216,11 +246,18 @@ public sealed class AgentClient : IDisposable
                 continue;
             }
 
-            int? partitions = null;
-            if (entry.TryGetProperty("progress", out JsonElement progress)
+            // The list answers the flat view (`rows`, `partitions` at the top); the single record
+            // answers the stored one (`progress`). Both shapes are read, in that order — the
+            // window used to read only `progress`, which the list never sends, so every partition
+            // count was silently null.
+            int? partitions = (int?)Number(entry, "partitions");
+            long? written = Number(entry, "rows");
+            if ((partitions is null || written is null)
+                && entry.TryGetProperty("progress", out JsonElement progress)
                 && progress.ValueKind == JsonValueKind.Object)
             {
-                partitions = (int?)Number(progress, "partitions");
+                partitions ??= (int?)Number(progress, "partitions");
+                written ??= Number(progress, "rows");
             }
 
             rows.Add(new JobRow(
@@ -228,12 +265,110 @@ public sealed class AgentClient : IDisposable
                 State: Text(entry, "state") ?? "?",
                 Kind: Text(entry, "kind") ?? "?",
                 Source: Text(entry, "source"),
-                Rows: Number(entry, "rows"),
+                Out: Text(entry, "out"),
+                Rows: written,
                 Partitions: partitions,
-                Error: Text(entry, "error")));
+                Error: Text(entry, "error"),
+                CreatedUtcUs: Number(entry, "created_utc_us")));
         }
 
         return rows;
+    }
+
+    /// <summary>The CSVs the agent can offer. The picker is the agent's, because the data is.</summary>
+    public async Task<IReadOnlyList<SourceFile>> GetSourcesAsync(
+        string? directory = null,
+        CancellationToken cancellation = default)
+    {
+        string path = "/v1/sources";
+        if (!string.IsNullOrWhiteSpace(directory))
+        {
+            path += "?dir=" + Uri.EscapeDataString(directory);
+        }
+
+        using JsonDocument document = await GetJsonAsync(path, cancellation).ConfigureAwait(false);
+        var rows = new List<SourceFile>();
+        if (!document.RootElement.TryGetProperty("sources", out JsonElement sources)
+            || sources.ValueKind != JsonValueKind.Array)
+        {
+            return rows;
+        }
+
+        foreach (JsonElement entry in sources.EnumerateArray())
+        {
+            if (entry.ValueKind != JsonValueKind.Object)
+            {
+                continue;
+            }
+
+            rows.Add(new SourceFile(
+                Name: Text(entry, "name") ?? "?",
+                Path: Text(entry, "path") ?? "?",
+                SizeBytes: Number(entry, "size_bytes") ?? 0,
+                ModifiedUtcUs: Number(entry, "modified_utc_us") ?? 0));
+        }
+
+        return rows;
+    }
+
+    /// <summary>
+    /// Queue one export. The agent validates the request before it stores anything, so a refusal
+    /// arrives as an <see cref="AgentException"/> whose message is the agent's own sentence — this
+    /// window never re-words a rejection into a hint.
+    /// </summary>
+    public async Task<JobRow> CreateJobAsync(
+        ExportRequest request,
+        CancellationToken cancellation = default)
+    {
+        var body = new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["csv"] = request.Source,
+            ["dataset"] = request.Dataset,
+            ["kind"] = request.Kind,
+            ["timeframe"] = request.Timeframe,
+            ["formats"] = request.Formats,
+            ["resume"] = request.Resume,
+        };
+        if (!string.IsNullOrWhiteSpace(request.TimeZone))
+        {
+            body["tz"] = request.TimeZone;
+        }
+
+        using JsonDocument document = await PostJsonAsync("/v1/jobs", body, cancellation).ConfigureAwait(false);
+        return ReadJob(document.RootElement);
+    }
+
+    public async Task<JobRow> CancelJobAsync(string jobId, CancellationToken cancellation = default)
+    {
+        using JsonDocument document = await PostJsonAsync(
+            $"/v1/jobs/{Uri.EscapeDataString(jobId)}/cancel", null, cancellation).ConfigureAwait(false);
+        return ReadJob(document.RootElement);
+    }
+
+    public async Task<JobRow> ResumeJobAsync(string jobId, CancellationToken cancellation = default)
+    {
+        using JsonDocument document = await PostJsonAsync(
+            $"/v1/jobs/{Uri.EscapeDataString(jobId)}/resume", null, cancellation).ConfigureAwait(false);
+        return ReadJob(document.RootElement);
+    }
+
+    private static JobRow ReadJob(JsonElement root)
+    {
+        JsonElement job = root.ValueKind == JsonValueKind.Object
+                          && root.TryGetProperty("job", out JsonElement inner)
+                          && inner.ValueKind == JsonValueKind.Object
+            ? inner
+            : root;
+        return new JobRow(
+            JobId: Text(job, "job_id") ?? "?",
+            State: Text(job, "state") ?? "?",
+            Kind: Text(job, "kind") ?? "?",
+            Source: Text(job, "source"),
+            Out: Text(job, "out"),
+            Rows: Number(job, "rows"),
+            Partitions: (int?)Number(job, "partitions"),
+            Error: Text(job, "error"),
+            CreatedUtcUs: Number(job, "created_utc_us"));
     }
 
     /// <summary>The last validation report, or <c>null</c> when the dataset was never validated.</summary>
@@ -359,6 +494,72 @@ public sealed class AgentClient : IDisposable
             {
                 throw new AgentException(AgentFailure.BadAnswer, $"{path} answered with invalid JSON", error);
             }
+        }
+    }
+
+    private async Task<JsonDocument> PostJsonAsync(
+        string path,
+        IDictionary<string, object?>? body,
+        CancellationToken cancellation)
+    {
+        // Always a JSON object, even for an action: the agent answers "empty body" with a 400, and
+        // an action that needs no arguments still needs a body to be a POST this server accepts.
+        string json = body is null ? "{}" : JsonSerializer.Serialize(body);
+        using var content = new StringContent(json, System.Text.Encoding.UTF8, "application/json");
+
+        HttpResponseMessage response;
+        try
+        {
+            response = await _http.PostAsync(path, content, cancellation).ConfigureAwait(false);
+        }
+        catch (TaskCanceledException error) when (!cancellation.IsCancellationRequested)
+        {
+            throw new AgentException(AgentFailure.Unreachable, "the agent did not answer in 8 s", error);
+        }
+        catch (HttpRequestException error)
+        {
+            throw new AgentException(
+                AgentFailure.Unreachable,
+                $"nothing is listening on {BaseAddress}",
+                error);
+        }
+
+        using (response)
+        {
+            string text = await response.Content.ReadAsStringAsync(cancellation).ConfigureAwait(false);
+            if (response.StatusCode == HttpStatusCode.Unauthorized)
+            {
+                throw new AgentException(
+                    AgentFailure.Refused,
+                    "401 — the token was refused. A write needs the token in the header, not the browse cookie.");
+            }
+
+            JsonDocument parsed;
+            try
+            {
+                parsed = JsonDocument.Parse(string.IsNullOrWhiteSpace(text) ? "{}" : text);
+            }
+            catch (JsonException error)
+            {
+                throw new AgentException(AgentFailure.BadAnswer, $"{path} answered with invalid JSON", error);
+            }
+
+            if (!response.IsSuccessStatusCode)
+            {
+                // The agent's own sentence is the reason ("already holds a COMPLETE dataset",
+                // "one dataset directory has one writer"). Re-wording it here would be a second
+                // opinion about a decision the agent already made.
+                string? error = Text(parsed.RootElement, "error");
+                string? detail = Text(parsed.RootElement, "detail");
+                string message = string.Join(
+                    " — ",
+                    new[] { $"{(int)response.StatusCode} {error}".Trim(), detail }
+                        .Where(part => !string.IsNullOrWhiteSpace(part)));
+                parsed.Dispose();
+                throw new AgentException(AgentFailure.Http, message);
+            }
+
+            return parsed;
         }
     }
 

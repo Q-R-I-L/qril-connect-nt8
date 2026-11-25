@@ -48,13 +48,18 @@
   <sys:String x:Key="Connection.Nt8" xml:space="preserve">NinjaTrader 8</sys:String>
   <sys:String x:Key="Connection.Qril" xml:space="preserve">QRIL</sys:String>
   <sys:String x:Key="Dashboard.Activity" xml:space="preserve">Aktivität</sys:String>
+  <sys:String x:Key="Dashboard.Connection" xml:space="preserve">Verbindung</sys:String>
   <sys:String x:Key="Dashboard.Datasets" xml:space="preserve">Datensätze</sys:String>
+  <sys:String x:Key="Dashboard.Exports" xml:space="preserve">Datenexporte</sys:String>
+  <sys:String x:Key="Dashboard.Health" xml:space="preserve">Datenzustand</sys:String>
   <sys:String x:Key="Dashboard.JobsQueued" xml:space="preserve">Aufträge in Warteschlange</sys:String>
   <sys:String x:Key="Dashboard.JobsRunning" xml:space="preserve">Laufende Aufträge</sys:String>
+  <sys:String x:Key="Dashboard.NoActivity" xml:space="preserve">Noch kein Job. Ein gestarteter Export erscheint hier mit seinem Zustand.</sys:String>
   <sys:String x:Key="Dashboard.NoDatasets" xml:space="preserve">Kein Datensatz in diesem Verzeichnis. Erst exportieren, dann neu laden.</sys:String>
   <sys:String x:Key="Dashboard.QualityFail" xml:space="preserve">Qualität FAIL</sys:String>
   <sys:String x:Key="Dashboard.QualityPass" xml:space="preserve">Qualität PASS</sys:String>
   <sys:String x:Key="Dashboard.QualityUnknown" xml:space="preserve">Qualität UNBEKANNT</sys:String>
+  <sys:String x:Key="Dashboard.Sync" xml:space="preserve">Trade-Sync</sys:String>
   <sys:String x:Key="Dashboard.SystemStatus" xml:space="preserve">Systemzustand</sys:String>
   <sys:String x:Key="Dashboard.Title" xml:space="preserve">Überblick</sys:String>
   <sys:String x:Key="Developer.ApiPaths" xml:space="preserve">Pfade der lokalen API</sys:String>
@@ -67,6 +72,35 @@
   <sys:String x:Key="Error.TokenRefused" xml:space="preserve">Der Token wurde abgelehnt (401).</sys:String>
   <sys:String x:Key="Error.TokenRefusedHint" xml:space="preserve">Die vom Agenten genannte Token-Datei oder die Pairing-URL verwenden. Ein abgelehnter Token wird nicht wiederholt.</sys:String>
   <sys:String x:Key="Error.UnknownState" xml:space="preserve">Von hier aus nicht beurteilbar — der Grund wird gezeigt, keine Zahl.</sys:String>
+  <sys:String x:Key="Export.Bars" xml:space="preserve">Bars</sys:String>
+  <sys:String x:Key="Export.Dataset" xml:space="preserve">Datensatzname</sys:String>
+  <sys:String x:Key="Export.Formats" xml:space="preserve">Formate</sys:String>
+  <sys:String x:Key="Export.Kind" xml:space="preserve">Art</sys:String>
+  <sys:String x:Key="Export.LoadSources" xml:space="preserve">Quellen laden</sys:String>
+  <sys:String x:Key="Export.NeedDataset" xml:space="preserve">Datensatz benennen; daraus wird der Ordner unterhalb der Wurzel.</sys:String>
+  <sys:String x:Key="Export.NeedSource" xml:space="preserve">Zuerst eine Quelldatei wählen.</sys:String>
+  <sys:String x:Key="Export.NeedZone" xml:space="preserve">Diese Quelle hat keine UTC-Spalte — die Zone ihrer lokalen Zeitstempel angeben.</sys:String>
+  <sys:String x:Key="Export.NoJob" xml:space="preserve">Noch kein Job in dieser Queue.</sys:String>
+  <sys:String x:Key="Export.NoSources" xml:space="preserve">Keine CSV in diesem Ordner. Die Liste kommt vom Agenten, weil die Daten dort liegen, wo der Agent läuft.</sys:String>
+  <sys:String x:Key="Export.Owner" xml:space="preserve">Queue-Verzeichnis</sys:String>
+  <sys:String x:Key="Export.Partitions" xml:space="preserve">Geschriebene Partitionen</sys:String>
+  <sys:String x:Key="Export.Progress" xml:space="preserve">Fortschritt</sys:String>
+  <sys:String x:Key="Export.Queued" xml:space="preserve">Eingereiht. Der Agent nimmt sie selbst auf; der Zustand unten ist seine Antwort.</sys:String>
+  <sys:String x:Key="Export.Rejected" xml:space="preserve">Der Agent hat den Job abgelehnt. Der Satz unten ist sein Grund, kein Hinweis zum Wiederholen.</sys:String>
+  <sys:String x:Key="Export.Resume" xml:space="preserve">Vorhandenen Datensatz fortsetzen</sys:String>
+  <sys:String x:Key="Export.ResumeJob" xml:space="preserve">Job fortsetzen</sys:String>
+  <sys:String x:Key="Export.RowsWritten" xml:space="preserve">Geschriebene Zeilen</sys:String>
+  <sys:String x:Key="Export.Source" xml:space="preserve">Quelldatei</sys:String>
+  <sys:String x:Key="Export.SourceDir" xml:space="preserve">Ordner, den der Agent auflistet</sys:String>
+  <sys:String x:Key="Export.Start" xml:space="preserve">Export starten</sys:String>
+  <sys:String x:Key="Export.Stop" xml:space="preserve">Abbrechen</sys:String>
+  <sys:String x:Key="Export.Subtitle" xml:space="preserve">Historische Marktdaten aus NinjaTrader 8 exportieren, prüfen und verwalten.</sys:String>
+  <sys:String x:Key="Export.Ticks" xml:space="preserve">Ticks</sys:String>
+  <sys:String x:Key="Export.TimeZone" xml:space="preserve">Zone lokaler Zeitstempel</sys:String>
+  <sys:String x:Key="Export.Timeframe" xml:space="preserve">Auflösung</sys:String>
+  <sys:String x:Key="Export.Title" xml:space="preserve">Export</sys:String>
+  <sys:String x:Key="Export.Worker" xml:space="preserve">Queue-Worker</sys:String>
+  <sys:String x:Key="Export.WorkerOff" xml:space="preserve">Der Agent läuft ohne Worker: ein eingereihter Job startet nicht von selbst. Neu starten ohne --no-worker.</sys:String>
   <sys:String x:Key="Health.Doctor" xml:space="preserve">Diagnose</sys:String>
   <sys:String x:Key="Health.Resources" xml:space="preserve">Ressourcen</sys:String>
   <sys:String x:Key="Health.Title" xml:space="preserve">Systemzustand</sys:String>

@@ -502,5 +502,141 @@
   "Column.Source": {
     "en": "Source",
     "de": "Quelle"
+  },
+  "Export.Title": {
+    "en": "Export",
+    "de": "Export"
+  },
+  "Export.Subtitle": {
+    "en": "Export historical data from NinjaTrader 8, check it, and keep it.",
+    "de": "Historische Marktdaten aus NinjaTrader 8 exportieren, prüfen und verwalten."
+  },
+  "Export.Source": {
+    "en": "Source file",
+    "de": "Quelldatei"
+  },
+  "Export.SourceDir": {
+    "en": "Folder the agent lists",
+    "de": "Ordner, den der Agent auflistet"
+  },
+  "Export.LoadSources": {
+    "en": "Load sources",
+    "de": "Quellen laden"
+  },
+  "Export.Dataset": {
+    "en": "Dataset name",
+    "de": "Datensatzname"
+  },
+  "Export.Kind": {
+    "en": "Kind",
+    "de": "Art"
+  },
+  "Export.Bars": {
+    "en": "Bars",
+    "de": "Bars"
+  },
+  "Export.Ticks": {
+    "en": "Ticks",
+    "de": "Ticks"
+  },
+  "Export.Timeframe": {
+    "en": "Resolution",
+    "de": "Auflösung"
+  },
+  "Export.TimeZone": {
+    "en": "Zone of local timestamps",
+    "de": "Zone lokaler Zeitstempel"
+  },
+  "Export.Formats": {
+    "en": "Formats",
+    "de": "Formate"
+  },
+  "Export.Start": {
+    "en": "Start export",
+    "de": "Export starten"
+  },
+  "Export.Resume": {
+    "en": "Continue an existing dataset",
+    "de": "Vorhandenen Datensatz fortsetzen"
+  },
+  "Export.Stop": {
+    "en": "Stop",
+    "de": "Abbrechen"
+  },
+  "Export.ResumeJob": {
+    "en": "Resume job",
+    "de": "Job fortsetzen"
+  },
+  "Export.Worker": {
+    "en": "Queue worker",
+    "de": "Queue-Worker"
+  },
+  "Export.WorkerOff": {
+    "en": "The agent runs no worker: a queued job does not start on its own. Restart it without --no-worker.",
+    "de": "Der Agent läuft ohne Worker: ein eingereihter Job startet nicht von selbst. Neu starten ohne --no-worker."
+  },
+  "Export.NoSources": {
+    "en": "No CSV in this folder. The list comes from the agent, because the data lives where the agent runs.",
+    "de": "Keine CSV in diesem Ordner. Die Liste kommt vom Agenten, weil die Daten dort liegen, wo der Agent läuft."
+  },
+  "Export.NeedSource": {
+    "en": "Choose a source file first.",
+    "de": "Zuerst eine Quelldatei wählen."
+  },
+  "Export.NeedDataset": {
+    "en": "Name the dataset; it becomes the folder below the root.",
+    "de": "Datensatz benennen; daraus wird der Ordner unterhalb der Wurzel."
+  },
+  "Export.NeedZone": {
+    "en": "This source has no UTC column, so name the zone its local timestamps are in.",
+    "de": "Diese Quelle hat keine UTC-Spalte — die Zone ihrer lokalen Zeitstempel angeben."
+  },
+  "Export.Queued": {
+    "en": "Queued. The agent picks it up itself; the state below is its answer.",
+    "de": "Eingereiht. Der Agent nimmt sie selbst auf; der Zustand unten ist seine Antwort."
+  },
+  "Export.Rejected": {
+    "en": "The agent refused the job. The sentence below is its own reason, not a retry hint.",
+    "de": "Der Agent hat den Job abgelehnt. Der Satz unten ist sein Grund, kein Hinweis zum Wiederholen."
+  },
+  "Export.Progress": {
+    "en": "Progress",
+    "de": "Fortschritt"
+  },
+  "Export.NoJob": {
+    "en": "No job in this queue yet.",
+    "de": "Noch kein Job in dieser Queue."
+  },
+  "Export.Partitions": {
+    "en": "Partitions written",
+    "de": "Geschriebene Partitionen"
+  },
+  "Export.RowsWritten": {
+    "en": "Rows written",
+    "de": "Geschriebene Zeilen"
+  },
+  "Export.Owner": {
+    "en": "Queue directory",
+    "de": "Queue-Verzeichnis"
+  },
+  "Dashboard.Connection": {
+    "en": "Connection",
+    "de": "Verbindung"
+  },
+  "Dashboard.Exports": {
+    "en": "Data exports",
+    "de": "Datenexporte"
+  },
+  "Dashboard.Sync": {
+    "en": "Trade sync",
+    "de": "Trade-Sync"
+  },
+  "Dashboard.Health": {
+    "en": "Data health",
+    "de": "Datenzustand"
+  },
+  "Dashboard.NoActivity": {
+    "en": "No job yet. An export you start appears here with its state.",
+    "de": "Noch kein Job. Ein gestarteter Export erscheint hier mit seinem Zustand."
   }
 }
