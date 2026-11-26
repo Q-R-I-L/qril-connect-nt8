@@ -66,3 +66,20 @@ Rules for reading it:
 | Documented NT8 compatibility | partial | `COMPATIBILITY.md` names one tested version; a matrix over versions needs licensed hosts |
 | Install and uninstall test passed | partial | clean-venv install and uninstall are in the CI `package` job; the installer-free path is the CI `executable` job (PyInstaller on ubuntu and windows: `version`, `doctor`, calendar templates, demo export, agent start) plus `tests/test_agent.py` and `tests/test_launcher.py`; the PowerShell installer and the signed Windows `.exe` have not run on a licensed host |
 | SIM order matrix passed | **open** | requires the licensed Windows host and the operator's explicit approval — no order function may be released before it |
+
+## §17.4 Measured runs — 2026-11-26 (Windows maintenance window + gate proofs)
+
+Three items that used to be "believed" are now measured. Each line names the command, so the next
+person repeats the measurement instead of the sentence.
+
+| What | Result | How it was measured |
+|---|---|---|
+| **No network call by default** (GAP §12 gate 10) | **PASS** — zero outbound connections | `scripts/gate10-no-network.sh`: every action (`demo`, `validate`, `export`, `doctor`, `calendar`, `types`) runs under `strace -f -e trace=connect,sendto,sendmsg`, kinds included; the parser rejects every target that is not loopback. The run carries a **positive control** (a connect to `1.1.1.1` must be reported) — without it "0 findings" would be indistinguishable from a blind measurement. A host-wide `ss` snapshot was tried first and is wrong: it reports other services' traffic as if it were the tool's |
+| **Verified release artefacts** (GAP §12 gate 7) | wheels/sdist build, bundle complete, sums match | `python -m build --no-isolation --outdir packages/sdk-python/dist ./packages/sdk-python` → wheel 238 716 B + sdist; `qrconnect release-bundle` → **17 members** (wheel, install/uninstall `.ps1`+`.sh`, NinjaScript sources, `SHA256SUMS`, `manifest.json`); `sha256sum -c SHA256SUMS` → **16/16 OK**; fresh venv + `pip install <wheel>` → `qrconnect doctor` ok and `qrconnect validate` on the installed demo → **PASS** |
+| **net48 add-on build** | **0 errors**, both DLLs | built on the Windows host from a `tar` of the repo (`apps`, `packages`, `tests`), **without** `NinjaTraderDllDir`: `QrilConnector.Core.dll` 123 392 B, `QrilConnector.Nt8.dll` 71 168 B. The first run failed with `CS0103` (a helper in the wrong class) — that is the class of defect only a net48 build finds |
+
+**Not measured, and why:** the add-on was **not** installed into NinjaTrader. `bin\Custom` on that
+host carries the internal connector under the **same assembly names**; a copy would replace the feed
+that serves production instead of adding the pipe. The SIM order matrix and the reference-parity
+window therefore stay open — they need either a separate NinjaTrader installation or a deliberate
+swap decision, not another build.

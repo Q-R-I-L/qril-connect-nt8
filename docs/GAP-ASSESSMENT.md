@@ -291,6 +291,13 @@ that cannot be tested on this Linux host, which is why the estimate carries a wi
 9. Every claim on the website traceable to a test or a measured run.
 10. No telemetry, no network call on by default (verified with a network monitor, not by reading code).
 
+> **Measured 2026-11-26:** gate 10 is **PASS** (zero outbound connections under `strace`, with a
+> positive control) and gate 7's artefacts are verified (bundle 17 members, `SHA256SUMS` 16/16,
+> clean-venv install + demo + validate). Both runs and their commands are in
+> `docs/TEST-MATRIX.md` §17.4; the script is `scripts/gate10-no-network.sh`. Open remain gates 1
+> (licence sign-off), 2 and 3 (both need a NinjaTrader that is not also serving production), 6 and 8
+> (public hosting) and the tag in 7.
+
 ---
 
 ## Status summary in one table
