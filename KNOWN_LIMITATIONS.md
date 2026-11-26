@@ -3,7 +3,15 @@
 This file is a release gate, not an apology. An item stays here until a test or a measured
 run removes it. If something is not listed here and not tested, assume it is unsupported.
 
-Last reviewed: 2026-11-23, for `0.1.0.dev0`.
+Last reviewed: 2026-11-26, for `0.1.0.dev0`. What changed at this review: the four areas that had no
+endpoint (connections, one quote, diagnostics, QRIL pairing) have one, `GET /v1/executions` lists the
+trade-sync datasets, export progress states an exact partition total plus a measured throughput, the
+Windows window has run (screenshots on the product page), and the net48 add-on builds with 0 errors
+on the reference host. What did **not** change is the sentence below about NinjaTrader: on that host
+the internal connector occupies `QrilConnector.Core.dll` / `QrilConnector.Nt8.dll`, and this add-on
+builds under the **same assembly names** — installing it would replace the feed that serves
+production rather than add to it. A live pull therefore needs a NinjaTrader that is not also the
+production feed, and that is a decision, not a build.
 
 ## Not in this release
 
@@ -109,6 +117,12 @@ Last reviewed: 2026-11-23, for `0.1.0.dev0`.
   returns the rows this code expects, for a real contract-day, twice, byte-identically. That needs
   the add-on installed inside NinjaTrader on a licensed host, and until then "reads history from
   NinjaTrader without a manual CSV step" is an unfinished sentence, not a feature.
+  **Measured 2026-11-26:** the build half is confirmed again on the reference host (`dotnet build`
+  without `NinjaTraderDllDir`: 0 errors, `QrilConnector.Core.dll` 123 392 B, `QrilConnector.Nt8.dll`
+  71 168 B), and the install half is blocked for a reason worth writing down: that host's
+  `bin\Custom` carries the **internal** connector under exactly these two assembly names, and it is
+  the one feeding production. Copying this build in would replace it. "Not installed" here means
+  "would take the live feed with it", not "did not get to it".
 
 - **Reference parity is not closable in 0.1, by construction.** `qrconnect verify` compares a
   dataset with a *second, independent* export of the same period. In 0.1 the only ingest path is
