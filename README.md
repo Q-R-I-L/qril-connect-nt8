@@ -1,9 +1,37 @@
 # QRIL Connect for NinjaTrader 8
 
-Open-source bridge between NinjaTrader 8 and external research tooling.
+<p align="center">
+  <img src="docs/images/banner.svg" alt="QRIL Connect for NinjaTrader 8" width="100%">
+</p>
+
+<p align="center">
+  <a href="https://github.com/Q-R-I-L/qril-connect-nt8/actions/workflows/ci.yml"><img alt="ci" src="https://github.com/Q-R-I-L/qril-connect-nt8/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue.svg"></a>
+  <a href="packages/sdk-python/pyproject.toml"><img alt="Python 3.11+" src="https://img.shields.io/badge/python-3.11%2B-3776AB.svg"></a>
+  <a href="COMPATIBILITY.md"><img alt="NinjaTrader 8" src="https://img.shields.io/badge/NinjaTrader-8-0ea5e9.svg"></a>
+</p>
+
+**An auditable bridge from NinjaTrader 8 to research tooling.**
+Export futures history, prove what is missing, and know exactly which days you cannot trade on.
+
+```console
+$ qrconnect validate mnq/
+status    FAIL
+cells     90 total, 87 pass, 3 fail, 0 unknown
+findings  3
+```
 
 **Status: pre-release (`0.1.0.dev0`). Not announced, not supported, not ready for users.**
-The Python data core works and is tested; the NinjaTrader add-on is not part of this release.
+The Python data core works and is tested; the NinjaTrader add-on and the desktop app ship with 0.2.
+
+## What it looks like
+
+<p align="center">
+  <img src="docs/images/app-dashboard.png" alt="QRIL Connect desktop app — dataset overview" width="900">
+</p>
+
+<p align="center"><sub>The desktop app (0.2 preview) against a generated demo dataset — synthetic fixtures,
+no market data. Every number in it comes from the manifest of the dataset it points at.</sub></p>
 
 ## The problem this solves
 
@@ -70,7 +98,8 @@ In the open, because this list is the reason the release is believable — and i
 - **No live tick stream.** Permanently out of scope (master plan §24.4).
 - **No cloud, no registration, no telemetry.** No network call of any kind.
 - **No bundled market data** — synthetic fixtures and a generator only.
-- **No GUI.** CLI, HTTP and MCP.
+- **No GUI in 0.1.** CLI, HTTP and MCP. The desktop app (`apps/control-center`, WPF) lives on
+  `integration/0.2` — the screenshot above is that branch against a demo dataset.
 
 ## Why you can believe the report
 
@@ -149,6 +178,7 @@ the machine named in `BENCHMARK.md`. That file also says what the number does no
 ```
 apps/nt8-addon/            NinjaTrader 8 add-on (net48, Windows only) — 0.2
 apps/local-agent/          Local agent: this Python package, bundled as one executable
+apps/control-center/       Desktop app (WPF, Windows) — integration/0.2
 packages/data-contracts/   Versioned schemas, shared by all components
 packages/sdk-python/       Python core, SDK and CLI (`qril-connect`, `qrconnect`)
 skills/                    Agent skills for this tool
@@ -160,6 +190,17 @@ docs/                      Architecture, audit records, GitHub setup
 
 The add-on requires .NET SDK 8 and a licensed Windows installation of NinjaTrader 8, and is never
 built with a bundled or redistributed NinjaTrader assembly. It is not part of 0.1.0.
+
+## Documentation
+
+| Document | What it answers |
+|---|---|
+| `ARCHITECTURE.md` | how the core, the add-on and the desktop app fit together |
+| `COMPATIBILITY.md` | which NinjaTrader builds, Python versions and platforms are supported |
+| `KNOWN_LIMITATIONS.md` | what the tool deliberately cannot prove — and why it says so |
+| `PROVENANCE.md` | what was studied, what was written here, and the licence position |
+| `BENCHMARK.md` | the numbers, the machine they were measured on, and what they do not cover |
+| `SECURITY.md` | how to report a vulnerability, and what is out of scope |
 
 ## Contributing
 

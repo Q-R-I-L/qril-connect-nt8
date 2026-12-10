@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="300" viewBox="0 0 1280 300" role="img" aria-label="QRIL Connect for NinjaTrader 8">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b1220"/>
+      <stop offset="0.55" stop-color="#0e1729"/>
+      <stop offset="1" stop-color="#111e33"/>
+    </linearGradient>
+    <linearGradient id="acc" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#3b82f6"/>
+      <stop offset="1" stop-color="#22d3ee"/>
+    </linearGradient>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M40 0H0V40" fill="none" stroke="#1e293b" stroke-width="1" opacity="0.55"/>
+    </pattern>
+  </defs>
+
+  <rect width="1280" height="300" fill="url(#bg)"/>
+  <rect width="1280" height="300" fill="url(#grid)"/>
+  <rect x="0" y="0" width="1280" height="4" fill="url(#acc)"/>
+
+  <!-- mark -->
+  <g transform="translate(84,96)">
+    <rect x="0" y="0" width="56" height="56" rx="12" fill="none" stroke="url(#acc)" stroke-width="3"/>
+    <rect x="12" y="12" width="32" height="32" rx="6" fill="none" stroke="#22d3ee" stroke-width="2" opacity="0.8"/>
+    <path d="M28 12v32M12 28h32" stroke="#3b82f6" stroke-width="1.5" opacity="0.6"/>
+  </g>
+
+  <text x="168" y="132" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="46" font-weight="700" fill="#e5edf7">QRIL Connect</text>
+  <text x="170" y="168" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="21" fill="#94a3b8">for NinjaTrader 8 — an auditable bridge to research tooling</text>
+
+  <g font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="15" fill="#cbd5e1">
+    <text x="170" y="214">Export · verify · prove</text>
+    <circle cx="360" cy="209" r="3" fill="#3b82f6"/>
+    <text x="376" y="214">dataset manifests and SHA-256</text>
+    <circle cx="640" cy="209" r="3" fill="#3b82f6"/>
+    <text x="656" y="214">quality report with a verdict</text>
+  </g>
+
+  <g font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#64748b">
+    <text x="170" y="252">Apache-2.0</text>
+    <text x="268" y="252">Python 3.11+</text>
+    <text x="392" y="252">Windows + NinjaTrader 8</text>
+  </g>
+
+  <text x="1196" y="252" text-anchor="end" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#475569">pre-release 0.1.0</text>
+</svg>
