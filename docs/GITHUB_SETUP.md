@@ -1,17 +1,20 @@
 # GitHub connection setup — QRIL Connect for NinjaTrader 8
 
-Status: connection verified, repository private, first push done (2026-11-06)
-Stand: 2026-11-06
+Status: connection verified, repository private, push from the deploy key works
+Last verified: 2026-12-11
 
 ## 1. Namespace
 
-| Target | Result (checked 2026-11-06) |
+| Target | Result |
 |---|---|
-| `qril-code` | **user account**, not an organisation |
-| `qril-code/qril-connect-nt8` | user-owned repository |
+| `Q-R-I-L/qril-connect-nt8` | where the repository lives today (SSH greeting: `Hi Q-R-I-L/qril-connect-nt8!`) |
+| `qril-code/qril-connect-nt8` | the name this document used in November; it answers 404 |
 
-A user-owned repository cannot use team permissions or organisation-level
-rulesets. Acceptable for this project; access management simply stays manual.
+Deploy keys were bound to `qril-code`; the key works under `Q-R-I-L` unchanged,
+so it was carried over when the repository moved. A user-owned repository cannot
+use team permissions or organisation-level rulesets — whether `Q-R-I-L` is an
+organisation (and which plan it is on) decides whether branch protection is
+available at all; see `docs/RELEASE-PROCESS.md` for what is enforceable today.
 
 ## 2. Key material
 
