@@ -149,8 +149,7 @@ def _iter_source(path: pathlib.Path) -> Iterator[dict[str, Any]]:
         sample = handle.readline()
         handle.seek(0)
         delimiter = ";" if sample.count(";") > sample.count(",") else ","
-        for row in csv.DictReader(handle, delimiter=delimiter):
-            yield row
+        yield from csv.DictReader(handle, delimiter=delimiter)
 
 
 def cmd_export(args: argparse.Namespace) -> int:

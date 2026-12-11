@@ -10,4 +10,4 @@ from __future__ import annotations
 from .model import RULESET_VERSION, SCHEMA_VERSION, TOOL_VERSION
 
 __version__ = TOOL_VERSION
-__all__ = ["__version__", "SCHEMA_VERSION", "RULESET_VERSION", "TOOL_VERSION"]
+__all__ = ["RULESET_VERSION", "SCHEMA_VERSION", "TOOL_VERSION", "__version__"]

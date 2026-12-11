@@ -10,8 +10,9 @@ in futures history, and this package refuses to reproduce it.
 from __future__ import annotations
 
 import datetime as dt
+from collections.abc import Iterator
 from dataclasses import dataclass, field
-from typing import Any, Iterator
+from typing import Any
 from zoneinfo import ZoneInfo
 
 SCHEMA_VERSION = "1.0.0"
@@ -63,7 +64,7 @@ def utc_us(moment: dt.datetime) -> int:
     """Convert an aware datetime to UTC microseconds."""
     if moment.tzinfo is None:
         raise UsageError("refusing to convert a naive datetime: attach a timezone first")
-    return int(round(moment.astimezone(dt.timezone.utc).timestamp() * US_PER_SECOND))
+    return round(moment.astimezone(dt.timezone.utc).timestamp() * US_PER_SECOND)
 
 
 def from_utc_us(us: int) -> dt.datetime:
@@ -172,7 +173,7 @@ class Calendar:
     source: str | None = None
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> "Calendar":
+    def from_dict(cls, data: dict[str, Any]) -> Calendar:
         segments = [
             SessionSegment(
                 day_of_week=int(s["day_of_week"]),

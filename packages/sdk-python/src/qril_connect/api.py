@@ -28,7 +28,7 @@ def _is_loopback(host: str) -> bool:
     try:
         return ipaddress.ip_address(host).is_loopback
     except ValueError:
-        return host in ("localhost",)
+        return host == "localhost"
 
 
 def datasets(root: pathlib.Path) -> list[dict[str, Any]]:
@@ -74,7 +74,7 @@ def make_handler(root: pathlib.Path) -> type[BaseHTTPRequestHandler]:
             self.end_headers()
             self.wfile.write(body)
 
-        def do_GET(self) -> None:  # noqa: N802
+        def do_GET(self) -> None:
             path = urlparse(self.path).path.rstrip("/") or "/"
             if path == "/v1/health":
                 self._send({"status": "ok", "tool": "qril-connect", "version": TOOL_VERSION})
@@ -100,7 +100,7 @@ def make_handler(root: pathlib.Path) -> type[BaseHTTPRequestHandler]:
                     return
             self._send({"error": "not found"}, 404)
 
-        def do_POST(self) -> None:  # noqa: N802
+        def do_POST(self) -> None:
             self._send(
                 {"error": "this API is read-only", "detail": "no write endpoints exist in this version"},
                 405,

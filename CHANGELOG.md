@@ -62,6 +62,14 @@ entries under *Unreleased* are on `main` but not published.
   released before the report is built: peak RSS for 500,000 bars fell from 965 MB to 636 MB (−34 %)
   with byte-identical partitions, and export throughput stayed at ~15.8k rows/s. `benchmark.py` now
   measures that path instead of its own in-memory fixture.
+- **The lint gate was red without anyone touching the code.** `ruff>=0.6` was unpinned and the rule
+  set was whatever the installed release enabled by default; ruff 0.15 widened that default from 59
+  to 413 rules, so `ruff check packages/sdk-python` began reporting 37 findings in `src/` and
+  `tests/` — on a green tree. The version is now pinned (`ruff==0.17.6`) and the selection is
+  written down in `pyproject.toml`, so a lint verdict changes when that file changes, not when a
+  dependency resolves differently. The 48 findings the written-down rule set still produced were
+  fixed: 33 by safe autofix, 13 by reviewed unsafe autofix, 2 by hand (two nested `if` blocks in
+  `export.py` and `quality.py`).
 
 
 ### Added — Python data core (0.1.0.dev0)

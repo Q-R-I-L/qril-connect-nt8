@@ -12,7 +12,8 @@ import csv
 import hashlib
 import io
 import pathlib
-from typing import Any, Iterable
+from collections.abc import Iterable
+from typing import Any
 
 import pyarrow as pa
 import pyarrow.parquet as pq
@@ -44,14 +45,14 @@ BAR_ARROW_SCHEMA = pa.schema(
     },
 )
 
-WRITE_OPTIONS = dict(
-    compression="zstd",
-    version="2.6",
-    write_statistics=False,
-    data_page_version="2.0",
-    use_dictionary=True,
-    row_group_size=500_000,
-)
+WRITE_OPTIONS = {
+    "compression": "zstd",
+    "version": "2.6",
+    "write_statistics": False,
+    "data_page_version": "2.0",
+    "use_dictionary": True,
+    "row_group_size": 500_000,
+}
 
 
 def sha256_file(path: pathlib.Path) -> str:

@@ -15,7 +15,8 @@ from __future__ import annotations
 import json
 import pathlib
 import sys
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
 from .api import datasets
 from .io_parquet import read_bars_parquet_dir
@@ -268,8 +269,8 @@ __all__ = [
     "MAX_BARS",
     "SERVER_NAME",
     "SUPPORTED_PROTOCOLS",
-    "TOOL_NAME",
     "TOOLS",
+    "TOOL_NAME",
     "ToolError",
     "handle",
     "serve_stdio",

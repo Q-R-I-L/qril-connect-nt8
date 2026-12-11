@@ -27,7 +27,7 @@ from typing import Any
 from .export import BARS_DIR, COMPLETE, partition_path, require_manifest
 from .io_parquet import read_bars_parquet_dir, write_bars_parquet
 from .manifest import build_manifest, write_manifest
-from .model import QcError, Bar, UsageError, day_in_tz
+from .model import Bar, QcError, UsageError, day_in_tz
 
 VOLUME = "volume"
 CALENDAR = "calendar"
@@ -82,10 +82,7 @@ def _load_contract_metadata(path: pathlib.Path | None) -> dict[str, dt.date]:
     if path is None:
         return {}
     data = json.loads(pathlib.Path(path).read_text(encoding="utf-8"))
-    if isinstance(data, dict):
-        items = data.get("contracts", [])
-    else:
-        items = data
+    items = data.get("contracts", []) if isinstance(data, dict) else data
     out: dict[str, dt.date] = {}
     for item in items:
         if "contract" not in item or "expiry" not in item:
@@ -248,7 +245,7 @@ def build_continuous(
             "cont",
             rule,
             hashlib.sha256(
-                f"{source_hash}:{rule}:{roll_days}:{timeframe}".encode("utf-8")
+                f"{source_hash}:{rule}:{roll_days}:{timeframe}".encode()
             ).hexdigest()[:10],
         ]
     )

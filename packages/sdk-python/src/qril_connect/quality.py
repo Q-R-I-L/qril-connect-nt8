@@ -15,7 +15,8 @@ import datetime as dt
 import json
 import pathlib
 from collections import defaultdict
-from typing import Any, Iterable
+from collections.abc import Iterable
+from typing import Any
 
 from .io_parquet import read_bars_parquet_dir, sha256_file
 from .model import (
@@ -26,9 +27,9 @@ from .model import (
     RULESET_VERSION,
     SCHEMA_VERSION,
     UNKNOWN,
-    WARN,
     US_PER_HOUR,
     US_PER_MINUTE,
+    WARN,
     Calendar,
     Cell,
     Finding,
@@ -56,7 +57,7 @@ def _is_dst_transition(day: dt.date, tz: str) -> bool:
 
 def _dst_transition_before(instant_us: int, tz: str, hours: int = 48) -> dt.date | None:
     day = from_utc_us(instant_us).date()
-    for delta in range(0, hours // 24 + 1):
+    for delta in range(hours // 24 + 1):
         probe = day - dt.timedelta(days=delta)
         if _is_dst_transition(probe, tz):
             return probe
@@ -142,10 +143,10 @@ def validate_dataset(
         f.contract for f in findings if f.severity == ERROR and f.contract and not f.day
     }
     for cell in cells:
-        if (cell.contract, cell.day) in error_days or cell.contract in error_contracts:
-            if cell.status != FAIL:
-                cell.status = FAIL
-                cell.reason = cell.reason or "record-level finding on this day"
+        hits_errors = (cell.contract, cell.day) in error_days or cell.contract in error_contracts
+        if hits_errors and cell.status != FAIL:
+            cell.status = FAIL
+            cell.reason = cell.reason or "record-level finding on this day"
 
     # availability checks (files vs manifest)
     for entry in manifest.get("files", []) or []:
@@ -348,7 +349,7 @@ def _coverage_cells(
             )
         return cells
 
-    first, last = (requested if requested else (min(by_day), max(by_day)))
+    first, last = (requested or (min(by_day), max(by_day)))
     tf_us = int(parse_timeframe(timeframe) * US_PER_MINUTE)
     span: set[dt.date] = set(by_day)
     probe = first
@@ -568,7 +569,7 @@ def render_text(report: dict[str, Any], max_findings: int = 40) -> str:
         lines.append(f"{'code':<20} {'sev':<6} {'contract':<14} {'day':<11} detail")
         for f in report["findings"][:max_findings]:
             lines.append(
-                f"{f['code']:<20} {f['severity']:<6} {str(f['contract'] or '-'):<14} {str(f['day'] or '-'):<11} {f['detail']}"
+                f"{f['code']:<20} {f['severity']:<6} {f['contract'] or '-'!s:<14} {f['day'] or '-'!s:<11} {f['detail']}"
             )
         if s["findings_total"] > max_findings:
             lines.append(f"... {s['findings_total'] - max_findings} more (see quality_report.json)")

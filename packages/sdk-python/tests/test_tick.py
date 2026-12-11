@@ -9,6 +9,8 @@ from pathlib import Path
 import pytest
 
 from qril_connect import cli
+from qril_connect.io_parquet import sha256_file
+from qril_connect.model import UsageError
 from qril_connect.tick import (
     TICKS_DIR,
     export_ticks,
@@ -17,8 +19,6 @@ from qril_connect.tick import (
     ticks_from_rows,
     validate_ticks,
 )
-from qril_connect.io_parquet import sha256_file
-from qril_connect.model import UsageError
 
 TZ = "America/New_York"
 
@@ -136,7 +136,7 @@ def test_exact_repeat_is_a_duplicate_but_same_microsecond_is_not(tmp_path, tick_
     assert not [f for f in report["findings"] if f["code"] == "DUPLICATE_TICK"]
 
     out2 = tmp_path / "ds2"
-    export_ticks(rows + [dict(rows[0])], out2, source=source, tz=TZ)
+    export_ticks([*rows, dict(rows[0])], out2, source=source, tz=TZ)
     report2 = validate_ticks(out2, tz=TZ)
     duplicates = [f for f in report2["findings"] if f["code"] == "DUPLICATE_TICK"]
     assert len(duplicates) == 1, report2["findings"]
@@ -148,9 +148,9 @@ def test_repeated_sequence_is_reported(tmp_path):
     day = dt.date(2026, 9, 14)
     rows = tick_rows(day, count=3)
     repeated = dict(rows[2], sequence=rows[1]["sequence"], price=rows[2]["price"] + 0.25)
-    source = write_ticks_csv(tmp_path / "t.csv", rows + [repeated])
+    source = write_ticks_csv(tmp_path / "t.csv", [*rows, repeated])
     out = tmp_path / "ds"
-    export_ticks(rows + [repeated], out, source=source, tz=TZ)
+    export_ticks([*rows, repeated], out, source=source, tz=TZ)
     report = validate_ticks(out, tz=TZ)
     codes = {f["code"] for f in report["findings"]}
     assert "DUPLICATE_SEQUENCE" in codes
@@ -196,7 +196,7 @@ def test_with_calendar_missing_day_fails_and_holiday_passes(tmp_path):
                 "timezone": TZ,
                 "segments": [
                     {"day_of_week": d, "start": "09:30", "end": "16:00", "crosses_midnight": False}
-                    for d in range(0, 5)
+                    for d in range(5)
                 ],
                 "holidays": [{"date": "2026-09-16", "kind": "closed"}],
             }
