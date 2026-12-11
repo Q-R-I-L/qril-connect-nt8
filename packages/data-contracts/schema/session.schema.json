@@ -35,7 +35,27 @@
           "date": { "type": "string", "format": "date" },
           "name": { "type": "string" },
           "kind": { "enum": ["closed", "early_close", "late_open", "halt"] },
-          "note": { "type": "string", "description": "Why this day differs. A halt is not a data gap." }
+          "note": { "type": "string", "description": "Why this day differs. A halt is not a data gap." },
+          "halt_at": {
+            "type": "string",
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+            "description": "Local time at which the session that *ends* on this day stops. CME equity futures halt at 12:00 CT on Memorial Day, which truncates the session opened the evening before; a day-level segment cannot express that."
+          },
+          "segments": {
+            "type": "array",
+            "description": "Segment override for this day. An empty array states that no session opens (a half day closes the previous session and opens no evening one). Absent means the weekly template applies, which makes an early_close without an override unmodelled — the validator reports UNKNOWN for that day instead of inventing a close.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["day_of_week", "start", "end"],
+              "properties": {
+                "day_of_week": { "type": "integer", "minimum": 0, "maximum": 6 },
+                "start": { "type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$" },
+                "end": { "type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$" },
+                "crosses_midnight": { "type": "boolean" }
+              }
+            }
+          }
         }
       }
     },

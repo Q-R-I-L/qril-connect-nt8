@@ -1,0 +1,133 @@
+<Window x:Class="QRIL.Connect.Desktop.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="QRIL Connect"
+        Width="{StaticResource Size.Window.Target.Width}"
+        Height="{StaticResource Size.Window.Target.Height}"
+        MinWidth="{StaticResource Size.Window.Min.Width}"
+        MinHeight="{StaticResource Size.Window.Min.Height}"
+        Background="{StaticResource Brush.bg.app}"
+        TextOptions.TextFormattingMode="Ideal"
+        UseLayoutRounding="True"
+        WindowStartupLocation="CenterScreen">
+
+  <!--
+    The shell keeps three things that every screen needs in one place: the connection bar (what the
+    window is talking to), the navigation rail, and the status bar (where the numbers came from).
+    A screen that has no source shows a state here instead of an empty table — see
+    docs/ui/UI-00-AUDIT-IA.md §5.1 for the nine states and what triggers each.
+  -->
+
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+      <RowDefinition Height="Auto" />
+    </Grid.RowDefinitions>
+
+    <!-- connection bar -->
+    <Border Grid.Row="0" Style="{StaticResource Header.Bar}">
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+
+        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+          <Border Width="28" Height="28" CornerRadius="{StaticResource Radius.Control}"
+                  Background="{StaticResource Brush.accent.fill}" Margin="0,0,10,0">
+            <TextBlock Text="{StaticResource Glyph.Link}" FontFamily="{StaticResource Font.Icon}"
+                       FontSize="14" Foreground="{StaticResource Brush.fg.inverse}"
+                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Border>
+          <StackPanel VerticalAlignment="Center">
+            <TextBlock Text="{StaticResource App.Title}" Style="{StaticResource Text.H2}" />
+            <TextBlock Text="{StaticResource App.Subtitle}" Style="{StaticResource Text.Label}" />
+          </StackPanel>
+        </StackPanel>
+
+        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+          <Border x:Name="AgentPill" Style="{StaticResource Pill.Unknown}" Margin="0,0,10,0">
+            <StackPanel Orientation="Horizontal">
+              <TextBlock x:Name="AgentPillGlyph" Text="{StaticResource Glyph.Unknown}"
+                         FontFamily="{StaticResource Font.Icon}" FontSize="12"
+                         VerticalAlignment="Center" Margin="0,0,6,0"
+                         Foreground="{StaticResource Brush.fg.secondary}" />
+              <TextBlock x:Name="AgentPillText" Style="{StaticResource Pill.Text}"
+                         Foreground="{StaticResource Brush.fg.secondary}" />
+            </StackPanel>
+          </Border>
+          <Button x:Name="RefreshButton" Style="{StaticResource Button.Secondary}"
+                  Content="{StaticResource Common.Refresh}" Click="OnRefreshClicked" Margin="0,0,8,0" />
+          <Button x:Name="LanguageButton" Style="{StaticResource Button.Secondary}" Content="DE"
+                  Click="OnLanguageClicked" ToolTip="{StaticResource Settings.Language}" />
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <!-- navigation and work area -->
+    <Grid Grid.Row="1">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="Auto" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+
+      <Border Grid.Column="0" Width="{StaticResource Size.Shell.Nav.Width}"
+              Background="{StaticResource Brush.bg.surface}"
+              BorderBrush="{StaticResource Brush.border.subtle}"
+              BorderThickness="0,0,1,0">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel x:Name="NavPanel" Margin="0,12,0,12" />
+        </ScrollViewer>
+      </Border>
+
+      <Grid Grid.Column="1">
+        <ContentControl x:Name="Host" Margin="{StaticResource Pad.Page}"
+                        HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+
+        <!-- the state surface: loading, offline, refused, error, unknown -->
+        <Border x:Name="Overlay" Visibility="Collapsed" Margin="{StaticResource Pad.Page}"
+                Background="{StaticResource Brush.bg.app}">
+          <StackPanel MaxWidth="620" VerticalAlignment="Center" HorizontalAlignment="Center">
+            <Border x:Name="OverlayPill" Style="{StaticResource Pill.Unknown}" Margin="0,0,0,12">
+              <StackPanel Orientation="Horizontal">
+                <TextBlock x:Name="OverlayPillGlyph" Text="{StaticResource Glyph.Unknown}"
+                           FontFamily="{StaticResource Font.Icon}" FontSize="12"
+                           VerticalAlignment="Center" Margin="0,0,6,0"
+                           Foreground="{StaticResource Brush.fg.secondary}" />
+                <TextBlock x:Name="OverlayPillText" Style="{StaticResource Pill.Text}"
+                           Foreground="{StaticResource Brush.fg.secondary}" />
+              </StackPanel>
+            </Border>
+            <TextBlock x:Name="OverlayTitle" Style="{StaticResource Text.H2}"
+                       HorizontalAlignment="Center" TextAlignment="Center" />
+            <TextBlock x:Name="OverlayDetail" Style="{StaticResource Text.Muted}"
+                       HorizontalAlignment="Center" TextAlignment="Center" Margin="0,8,0,0" />
+            <TextBlock x:Name="OverlayHint" Style="{StaticResource Text.Muted}"
+                       HorizontalAlignment="Center" TextAlignment="Center" Margin="0,4,0,0" />
+            <Button x:Name="OverlayAction" Style="{StaticResource Button.Primary}" Margin="0,18,0,0"
+                    HorizontalAlignment="Center" Click="OnOverlayActionClicked" />
+          </StackPanel>
+        </Border>
+      </Grid>
+    </Grid>
+
+    <!-- status bar -->
+    <Border Grid.Row="2" Style="{StaticResource Status.Bar}">
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <TextBlock x:Name="StatusLeft" Grid.Column="0" Style="{StaticResource Text.Label}"
+                   VerticalAlignment="Center" />
+        <TextBlock x:Name="StatusMiddle" Grid.Column="1" Style="{StaticResource Text.Label}"
+                   VerticalAlignment="Center" HorizontalAlignment="Center" />
+        <TextBlock x:Name="StatusRight" Grid.Column="2" Style="{StaticResource Text.Label}"
+                   VerticalAlignment="Center" />
+      </Grid>
+    </Border>
+  </Grid>
+</Window>

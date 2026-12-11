@@ -1,5 +1,7 @@
 # QRIL Connect for NinjaTrader 8
 
+Product page: https://qril.io/connect/ (every claim on it names its test)
+
 > Open-source bridge between NinjaTrader 8 and external research tooling. The released
 > component is a Python data core: it turns futures history into partitioned Parquet plus a
 > quality report whose verdicts are PASS, FAIL or UNKNOWN — with evidence for every finding.
@@ -23,10 +25,27 @@ Status: pre-release (`0.1.0.dev0`). The NinjaTrader 8 add-on is not part of this
 - `qrconnect export --kind tick --csv ticks.csv --out ticks-ds --tz America/New_York` — ticks (last/bid/ask)
 - `qrconnect verify dataset --reference NT8-export.csv` — compare against an independent NinjaTrader export
 - `qrconnect continuous dataset --out derived --rule volume` — continuous series, forward-only roll, never back-adjusted
+- `qrconnect jobs submit --csv source.csv --out dataset --tz ZONE` — validate and queue an export (nothing is written yet)
+- `qrconnect jobs run` — run the queue, oldest first; `list`, `show ID`, `resume ID`, `cancel ID`, `recover`; survives a killed worker, resumes by checksum
 - `qrconnect manifest dataset` — recompute every SHA-256 recorded in the manifest
-- `qrconnect serve dataset-root` — read-only loopback API (`/v1/health`, `/v1/datasets`, `/v1/quality/{name}`)
+- `qrconnect agent [--root DIR]` — the launcher form of `serve`: roots from the configuration, one
+  single-use pairing URL opened in the browser, the server stopped on exit
+- `qrconnect serve dataset-root` — loopback API (`/v1/health`, `/v1/datasets`, `/v1/quality/{name}`, `/v1/jobs`); runs the export queue, and `POST /v1/jobs` is its only write
 - `qrconnect mcp dataset-root` — read-only MCP server over stdio (four tools)
 - `qrconnect doctor` — what this installation can and cannot do
+- `qrconnect logs [--tail N] [--level L] [--event NAME]` — the event log, redacted on write and bounded on disk
+- `qrconnect resources [--root DIR]` — measured memory, CPU, threads, handles, disk usage and export counts (a missing value is `null`, never zero)
+- `qrconnect config [--config FILE]` — validate `config.json`: declared keys only, type/range checked, unknown keys are errors
+- `qrconnect guard show|write [--policy FILE]` — the order policy: the guard's verdict and limits, and the one file that arms it (fail-closed; `dry_run` stays on unless switched off; `write` starts from the current file and changes only the values you name)
+- `qrconnect support-bundle --out report.zip [--root DIR] [--state DIR]` — a reproducible ZIP for bug reports: metadata only, tokens and paths redacted, refuses to write if the scan finds the token
+- `qrconnect types [--check]` — generate the Python and TypeScript bindings from the JSON Schemas; `--check` exits `1` when a binding is stale
+
+## Examples
+
+- `examples/python/read_dataset.py` — read an export with pyarrow (manifest as index, day grouping from the timestamp)
+- `examples/python/import_own_csv.py` — map a foreign CSV through the library; no timezone guessing, no defaulted price
+- `examples/python/api_client.py` — the local API from urllib: bearer header, paging on `next_after`
+- `packages/sdk-typescript/src/client.js` — dependency-free JS/TS client: datasets, manifest, quality, ticks, jobs, server-sent events
 
 ## Data contracts
 

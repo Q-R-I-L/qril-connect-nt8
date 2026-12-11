@@ -1,0 +1,87 @@
+# Test matrix — master plan §17
+
+§17 of the plan asks for thirteen test levels, sixteen critical cases and nine release gates. This
+file is the inventory: every row names either the artefact that proves it or says **open** and why.
+`tests/test_docs.py::test_the_test_matrix_names_only_tests_that_exist` fails the build when a
+reference in this file stops resolving, so the matrix cannot rot into a list of tests that were
+renamed two releases ago.
+
+Rules for reading it:
+
+- A **test** means a `tests/test_*.py::test_*` name — runnable here, on Linux, without NinjaTrader.
+- A **selftest** means a check in `tests/selftest/` — .NET, runnable here.
+- **open** is an answer, not a gap in the document: it names what is missing and what would close it.
+- Anything that needs a licensed Windows host with NinjaTrader is marked open, because on this
+  machine it cannot be run — and an unrun test that is claimed as evidence is worse than none.
+
+## §17.1 Test levels
+
+| Level | Evidence | State |
+|---|---|---|
+| Unit tests | 576 tests across `tests/test_*.py`; `pytest -q` in CI on Linux, macOS and Windows, Python 3.10 and 3.13 | done |
+| Contract tests | `tests/test_contracts.py` (13 schemas, negative mutations), `tests/test_contracts_generated.py`, `qrconnect types --check`, `node packages/sdk-typescript/scripts/check.mjs`, `check-client.mjs` | done |
+| Export parity | `tests/test_verify.py` (independent reference in, findings out), `tests/test_integrity.py::test_two_exports_are_byte_identical`; against real NT8 output: **open** — needs the NT8 reference window (release gate 2) | partial |
+| Data integrity | `tests/test_integrity.py`, `tests/test_demo.py` (exactly three deliberate defects), `tests/test_tick.py`, `tests/test_snapshots.py`, `tests/test_rollover.py` | done |
+| Import/export round-trip | `tests/test_tick.py::test_read_back_roundtrip`, `tests/test_examples.py`, `tests/test_depth.py` | done |
+| API tests | `tests/test_api.py` (28 checks: token on every path, paging, SSE, no write methods), `tests/test_mcp.py`, `tests/test_ui.py` | done |
+| GUI tests | the control centre is server-rendered, so its pages are asserted over HTTP in `tests/test_ui.py` (navigation, escaping, filters, 401); the rendered result is additionally inspected in a real browser (screenshots, manual) | partial — no browser automation in CI |
+| Upgrade / rollback | wheel and sdist build, install into a clean venv, `qrconnect` script present, uninstall leaves nothing (CI `package` job); **upgrade from a previous release: open** — there is no previous release yet | partial |
+| Security tests | `tests/test_api.py` (no token → 401 before routing, non-loopback refused), `tests/test_ui.py` (single-use pairing, HttpOnly cookie, hostile names), `tests/test_report.py` (escaping), `tests/test_logs.py` + `tests/test_diagnostics.py` (redaction), gitleaks job, `dependencies` job (pip-audit over the declared runtime deps) | done |
+| Performance tests | `benchmarks/benchmark.py`, numbers and machine in `BENCHMARK.md`, memory regression held by `tests/test_sorter.py` (byte-equality, not a threshold); **no CI threshold** — a slow runner would fail an honest build | partial |
+| Soak tests | **open** — no multi-hour run has been recorded; it needs the NT8 history path to be live, otherwise it soaks a synthetic loop | open |
+| NT8 version compatibility | `COMPATIBILITY.md` states the tested version (8.1.8.4); `net48` build 0 errors against it; **a matrix over several NT8 versions: open** — each version needs a licensed host | partial |
+| SIM order end-to-end | **open** — needs a licensed Windows host, a SIM account and the operator's approval (§17.3) | open |
+
+## §17.2 Critical cases
+
+| Case | Evidence | State |
+|---|---|---|
+| NT8 closed during an export | the pipe closing before `hist.done` is a named failure, not a short dataset: `tests/test_history.py::test_closed_channel_before_done_is_a_failure_not_a_short_dataset`; a real NT8 shutdown: **open** (host) | partial |
+| Agent killed during an export | `tests/test_jobs.py::test_a_killed_worker_is_interrupted_not_complete_and_resume_finishes_it`, `tests/test_export.py::test_aborted_export_is_partial_and_says_so`, `test_resume_completes_what_the_abort_left` | done |
+| Network interrupted | the product has no network path: the API is loopback, and `tests/test_qril.py::test_the_commands_that_must_not_touch_the_network_do_not` proves the QRIL commands open no socket | done (not applicable) |
+| Disk full | pre-flight: `tests/test_jobs.py::test_submit_refuses_insufficient_space`; during the write: `tests/test_export.py::test_a_full_disk_leaves_a_partial_manifest` (ENOSPC injected at the write, manifest says `PARTIAL`) | done |
+| File changed while reading offline | the manifest records the source checksum and `qrconnect verify` refuses a dataset whose partitions no longer match (`tests/test_integrity.py::test_manifest_verifies_and_detects_tampering`); a *source* that changes between two runs produces two different dataset ids by construction | partial — the source is hashed, not re-checked mid-stream |
+| Duplicate timestamps | `tests/test_depth.py::test_a_repeated_timestamp_is_counted_not_hidden`, `tests/test_tick.py::test_exact_repeat_is_a_duplicate_but_same_microsecond_is_not`, `tests/test_executions.py::test_an_exact_repeat_is_collapsed_and_counted` | done |
+| DST change | `TIME_SHIFT_DST` is one of the three deliberate defects of the demo dataset and is asserted by name in `tests/test_demo.py::test_demo_with_calendar_reports_exactly_three_defects`; zone handling in `tests/test_calendars.py` | done |
+| Provider returns incomplete history | `tests/test_history.py::test_truncated_stream_is_reported_not_hidden`; coverage is `UNKNOWN`, never `PASS`, without a calendar: `tests/test_demo.py::test_demo_without_calendar_is_unknown_not_pass` | done |
+| Contract change inside the export period | `tests/test_continuous.py`, `tests/test_rollover.py` (double-covered days, seams, unadjusted gap), `roll_plan` in the manifest | done |
+| Missing commission information | `tests/test_executions.py::test_an_unknown_commission_keeps_net_pnl_null_and_the_dataset_unknown`, `tests/test_contracts.py::test_a_commission_of_null_is_not_zero`, `tests/test_reconcile.py::test_a_commission_only_one_side_reports_leaves_the_net_figure_unsettled` | done |
+| Partial fill followed by a cancellation | `tests/test_executions.py::test_two_partial_fills_make_one_closed_round_trip`, `test_an_open_position_is_reported_as_open_not_invented_as_closed` (`UNCLOSED_TRADE`) | done |
+| Order confirmation lost | the gate answers `HostRefused` and writes the audit line (`tests/selftest/OrderGatewayChecks.cs`, on `wp/wp-19-order-gateway-rest`); reconciliation after an unclear status: **open** (ticketed in `KNOWN_LIMITATIONS.md`) | partial |
+| Duplicate order request | identifier ledger + NT8 order-name check (`tests/selftest/Program.cs`, `OrderGatewayChecks.cs` — on `wp/wp-19-order-gateway-rest`, awaiting approval) | done on the branch |
+| Order state unclear after reconnect | the state enum keeps `unclear` as a closed value (`tests/test_contracts.py::test_order_states_are_closed_and_unclear_exists`); the reconciliation itself: **open** | partial |
+| Stale quote snapshot | `tests/test_quotes.py::test_fresh_stale_and_the_boundary`, `test_a_price_newer_than_the_snapshot_is_unknown_not_fresh`; the binding calls it a snapshot, never a stream (`test_the_rendering_says_it_is_not_a_stream`) | done |
+| Wrong instrument mapping | a source mixing instruments is refused rather than guessed (`tests/test_export.py::test_mixed_instruments_are_refused`); the instrument is derived from the contract when the column is absent (`tests/test_snapshots.py::test_an_instrument_is_derived_from_the_contract_when_the_column_is_absent`) | done |
+
+## §17.3 Release gates
+
+| Gate | State | Evidence or reason |
+|---|---|---|
+| No known critical security findings | closed for what was audited | `docs/audit/WP-02-EXTRACTION-AUDIT.md` (S1–S11 closed or accepted), gitleaks, pip-audit; the order path is on a branch awaiting approval |
+| No unexplained deviations in reference tests | **open** | needs the NT8 reference window (2 contracts, 5–10 days, NT8's own CSV export). Until then the README says the claim is unproven — that is the rule, not the excuse |
+| No unprotected external order endpoints | closed | no order endpoint exists in any released build; the guard is fail-closed and `DryRun` defaults to on (`wp/wp-19-order-gateway-rest`) |
+| No unauthorised data uploads | closed | nothing leaves the machine by default; the QRIL transport is unimplemented and refuses with exit 1 (`tests/test_qril.py`) |
+| No export marked successful when incomplete | closed | `COMPLETE` only after the last partition, `PARTIAL` + `interrupted_by` on any exception (`tests/test_export.py`) |
+| No false real-time or completeness claims | closed | `UNKNOWN` is the default verdict without a calendar; quotes are a snapshot and say so; the website build refuses a claim without evidence (`tests/test_website.py`, `qrconnect site --check`) |
+| Documented NT8 compatibility | partial | `COMPATIBILITY.md` names one tested version; a matrix over versions needs licensed hosts |
+| Install and uninstall test passed | partial | clean-venv install and uninstall are in the CI `package` job; the installer-free path is the CI `executable` job (PyInstaller on ubuntu and windows: `version`, `doctor`, calendar templates, demo export, agent start) plus `tests/test_agent.py` and `tests/test_launcher.py`; the PowerShell installer and the signed Windows `.exe` have not run on a licensed host |
+| SIM order matrix passed | **open** | requires the licensed Windows host and the operator's explicit approval — no order function may be released before it |
+
+## §17.4 Measured runs — 2026-11-26 (Windows maintenance window + gate proofs)
+
+Three items that used to be "believed" are now measured. Each line names the command, so the next
+person repeats the measurement instead of the sentence.
+
+| What | Result | How it was measured |
+|---|---|---|
+| **No network call by default** (GAP §12 gate 10) | **PASS** — zero outbound connections | `scripts/gate10-no-network.sh`: every action (`demo`, `validate`, `export`, `doctor`, `calendar`, `types`) runs under `strace -f -e trace=connect,sendto,sendmsg`, kinds included; the parser rejects every target that is not loopback. The run carries a **positive control** (a connect to `1.1.1.1` must be reported) — without it "0 findings" would be indistinguishable from a blind measurement. A host-wide `ss` snapshot was tried first and is wrong: it reports other services' traffic as if it were the tool's |
+| **Verified release artefacts** (GAP §12 gate 7) | wheels/sdist build, bundle complete, sums match | `python -m build --no-isolation --outdir packages/sdk-python/dist ./packages/sdk-python` → wheel 238 716 B + sdist; `qrconnect release-bundle` → **17 members** (wheel, install/uninstall `.ps1`+`.sh`, NinjaScript sources, `SHA256SUMS`, `manifest.json`); `sha256sum -c SHA256SUMS` → **16/16 OK**; fresh venv + `pip install <wheel>` → `qrconnect doctor` ok and `qrconnect validate` on the installed demo → **PASS** |
+| **API documentation a stranger can follow** (GAP §12 gate 6) | **PASS** — 19 von 19 dokumentierten Pfaden antworten wie dokumentiert | `scripts/gate6-api-contract.py --base … --token-file …`: liest `/v1/openapi.json` und ruft jeden dort genannten Pfad gegen den laufenden Agenten. Maßstab ist **das Dokument selbst** — ein Status, den die Spec für diesen Pfad nennt, ist dokumentiert; ein nicht genannter ist der Befund. Schreibpfade werden mit einem Rumpf geprüft, der abgelehnt werden muss, damit die Probe nichts anlegt. Erster Lauf meldete 5 "Befunde", die alle dokumentierte 404 waren: falscher Maßstab im Prüfer, nicht in der API |
+| **Documentation complete** (GAP §12 gate 8, "the quickstart was run from the wheel") | **PASS** — every documented command answers as described | `scripts/gate8-quickstart.sh <wheel>`: fresh venv, `pip install <wheel>`, then each command from `docs/QUICKSTART.md` with its **documented** exit code (`0` PASS / `2` FAIL / `3` UNKNOWN). Measured: 17 of 17 steps as documented. Two first-run "findings" were wrong expectations in the checker, not defects: `types --check` is not in the quickstart at all (it needs the schemas from the repo, and the wheel deliberately carries no second copy), and `jobs run` returns **3 (UNKNOWN)** because the dataset has no calendar — which the quickstart states one paragraph earlier |
+| **net48 add-on build** | **0 errors**, both DLLs | built on the Windows host from a `tar` of the repo (`apps`, `packages`, `tests`), **without** `NinjaTraderDllDir`: `QrilConnector.Core.dll` 123 392 B, `QrilConnector.Nt8.dll` 71 168 B. The first run failed with `CS0103` (a helper in the wrong class) — that is the class of defect only a net48 build finds |
+
+**Not measured, and why:** the add-on was **not** installed into NinjaTrader. `bin\Custom` on that
+host carries the internal connector under the **same assembly names**; a copy would replace the feed
+that serves production instead of adding the pipe. The SIM order matrix and the reference-parity
+window therefore stay open — they need either a separate NinjaTrader installation or a deliberate
+swap decision, not another build.

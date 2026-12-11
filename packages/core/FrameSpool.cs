@@ -6,6 +6,21 @@ using System.Text;
 namespace QrilConnector.Core
 {
     /// <summary>
+    /// Art eines gepufferten Frames — nur für die Verlustbuchhaltung. Der Puffer
+    /// unterscheidet damit, WAS er unter Last wegwirft; ``Quote`` bleibt die
+    /// Steuerentscheidung (Quote-Vorrang), ``Art`` ist die Messung danach.
+    /// </summary>
+    public enum FrameArt : byte
+    {
+        /// <summary>Kurs/Tick (``md.tick`` mit ``last``) — ein Datenpunkt.</summary>
+        Kurs = 0,
+        /// <summary>Konto-/Order-/Statusmeldung.</summary>
+        Konto = 1,
+        /// <summary>Kerze (``md.bar``) — mit ihr fällt eine ganze Minute Volumen.</summary>
+        Kerze = 2,
+    }
+
+    /// <summary>
     /// Minimaler Logausgang der Kernbibliothek. Die Core weiss nicht, wohin
     /// geschrieben werden soll (NT8-Dateilog, Konsole, Test) — der Host setzt
     /// <see cref="Sink"/>. Fehlt er, passiert nichts: Loggen darf nie werfen.
@@ -69,17 +84,34 @@ namespace QrilConnector.Core
         private long _dropped;
         private long _droppedQuotes;
         private long _droppedKurs;
+        //: Getrennte Buchhaltung der verworfenen KERZEN. Eine Kerze ist kein
+        //: Datenpunkt: mit ihr faellt eine ganze Minute Volumen aus dem Bestand.
+        //: Ohne diese zwei Zahlen war der Verlust am 03.12.2026 nur „1–3 %" aus
+        //: einer Gegenrechnung — nicht die Menge, die der Puffer selbst wegwarf.
+        private long _droppedKerzen;
+        private decimal _verlorenesKerzenvolumen;
+        //: Frames, die ueber die Kapazitaet hinaus geschrieben wurden, weil vorne
+        //: ein Einmal-Frame lag (Balken/Fill/Konto). Kein Verlust, nur Wachstum.
+        private long _ueberKapazitaet;
+        private DateTime _letzteUeberKapazitaet = DateTime.MinValue;
         private int _count;
         //: Frames seit dem letzten Festplatten-Sync (siehe Add).
         private int _seitFlush;
         private long _readOffset;
         //: Zuletzt geschriebener Checkpoint — Schreibvorgänge werden gedrosselt.
         private long _letzterCkptTick;
-        /// <summary>Ein Datensatz im Puffer: wo er endet und ob er entbehrlich ist.</summary>
+        /// <summary>Ein Datensatz im Puffer: wo er endet, ob er entbehrlich ist
+        /// und — für die Verlustbuchhaltung — welche Art und welches Volumen er trägt.</summary>
         private struct Eintrag
         {
             public long Ende;
             public bool Quote;
+            public FrameArt Art;
+            public decimal Volumen;
+            //: Darf dieser Frame bei vollem Puffer verdraengt werden? Ticks und
+            //: Quotes ja — ein Balken, ein Fill oder eine Kontomeldung nein:
+            //: die existieren genau einmal (Regel 4a, `qrl-order-state-reconciliation`).
+            public bool Entbehrlich;
         }
         //: Alle Datensätze zwischen Lesestand und Schreibende, in Reihenfolge.
         //: <c>Count</c> dieser Warteschlange ist die Wahrheit über <see cref="_count"/>.
@@ -146,6 +178,13 @@ namespace QrilConnector.Core
         public long DroppedKurs { get { lock (_sync) return _droppedKurs; } }
 
         public long Dropped { get { lock (_sync) return _dropped; } }
+
+        /// <summary>Verworfene KERZEN (``md.bar``) — je Kerze eine Minute Volumen.</summary>
+        public long DroppedBars { get { lock (_sync) return _droppedKerzen; } }
+
+        /// <summary>Das in verworfenen Kerzen steckende Volumen (Kontrakte).</summary>
+        public decimal DroppedBarVolume { get { lock (_sync) return _verlorenesKerzenvolumen; } }
+
         /// <summary>Wie oft das Segment abgedreht wurde (Diagnose).</summary>
         public long Segmentwechsel { get { lock (_sync) return _wechsel; } }
         private long _wechsel;
@@ -177,8 +216,15 @@ namespace QrilConnector.Core
         /// darunter ``last``-Ticks. Sichtbar wurde das als Luecken im
         /// Ticksstrom bei vollstaendig stimmenden Kerzen. Quotes zuerst zu
         /// opfern haelt Kurs und Volumen vollstaendig.
+        /// <paramref name="entbehrlich"/> = der Frame darf bei vollem Puffer
+        /// verdraengt werden. Vorgabe ist <c>false</c>: Ein Balken, ein Fill oder
+        /// eine Kontomeldung existiert genau einmal und darf NICHT verschwinden,
+        /// weil Plattenplatz knapp wird. Nur Momentaufnahmen (Tick, Quote) ruft
+        /// der Client ausdruecklich als entbehrlich auf.
         /// </summary>
-        public bool Enqueue(string json, bool quote = false)
+        public bool Enqueue(string json, bool quote = false,
+                            FrameArt art = FrameArt.Kurs, decimal volumen = 0m,
+                            bool entbehrlich = false)
         {
             byte[] payload = Encoding.UTF8.GetBytes(json);
             if (payload.Length > Protocol.MaxFrameBytes)
@@ -209,14 +255,38 @@ namespace QrilConnector.Core
                 }
                 if (_count >= _maxRecords)
                 {
-                    // Ältestes verwerfen — aus dem INDEX, ohne Dateizugriff.
-                    if (!VerwerfeAeltestes())
+                    // Verdraengen ist nur vorne moeglich: der Leser arbeitet
+                    // sequenziell, ein Loch in der Mitte wuerde ihn stehen lassen.
+                    bool vorneEntbehrlich = _index.Count > 0 && _index.Peek().Entbehrlich;
+                    if (vorneEntbehrlich && VerwerfeAeltestes())
                     {
-                        // Kein Index, aber Zähler voll: der neue Frame ist der
-                        // Verlust — zählen, nicht still verschlucken.
+                        // verdraengt (Ticks/Quotes) — der neue Frame wird eingereiht
+                    }
+                    else if (entbehrlich)
+                    {
+                        // Der Neue ist selbst entbehrlich, vorne liegt ein
+                        // Einmal-Frame: ihn abweisen, den Bestand unangetastet
+                        // lassen. (Der Fall ohne Index zaehlt ebenfalls hier.)
                         _dropped++;
                         if (quote) _droppedQuotes++; else _droppedKurs++;
                         return false;
+                    }
+                    else
+                    {
+                        // Einmal-Frame bei vollem Puffer: NICHT verwerfen. Ein
+                        // Balken/Fill/Kontostand ist nicht nachbestellbar, ein
+                        // voller Puffer ist dagegen nur Plattenplatz. Gemessen
+                        // 04.12.2026: 2,77 Mio Verwuerfe ohne einen einzigen
+                        // Quote — genau die Frames, die der Server nicht
+                        // nachholen kann.
+                        _ueberKapazitaet++;
+                        if ((DateTime.UtcNow - _letzteUeberKapazitaet).TotalSeconds >= 60)
+                        {
+                            _letzteUeberKapazitaet = DateTime.UtcNow;
+                            Logger.Warn("Puffer ueber Kapazitaet: " + _count + " von "
+                                        + _maxRecords + " — Einmal-Frame wird NICHT verworfen ("
+                                        + _ueberKapazitaet + " seit Start)");
+                        }
                     }
                 }
 
@@ -235,7 +305,8 @@ namespace QrilConnector.Core
                 // den Marktdaten-Rueckstand auf 185 s wachsen.
                 _write.Flush(false);
                 long ende = start + 4 + payload.Length;
-                _index.Enqueue(new Eintrag { Ende = ende, Quote = quote });
+                _index.Enqueue(new Eintrag { Ende = ende, Quote = quote, Art = art,
+                                             Volumen = volumen, Entbehrlich = entbehrlich });
                 _count++;
             }
             return true;
@@ -462,6 +533,11 @@ namespace QrilConnector.Core
             _dropped++;
             if (alt.Quote) _droppedQuotes++;
             else _droppedKurs++;
+            if (alt.Art == FrameArt.Kerze)
+            {
+                _droppedKerzen++;
+                _verlorenesKerzenvolumen += alt.Volumen;
+            }
             SaveCheckpoint();
             // Auch das Verwerfen schiebt den Lesestand vor: ist damit der letzte
             // Eintrag des Altsegments weg, muss der Wechsel JETZT passieren. Sonst

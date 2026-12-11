@@ -27,6 +27,11 @@ namespace QrilConnector.SelfTest
             // Lastprüfstand: eigener Modus, damit der normale Selbsttest ohne Netz
             // und ohne Zeitabhängigkeit bleibt (``--last <url> <s> <frames/s>``).
             if (args.Length > 0 && args[0] == "--last") return LastProbe.Run(args);
+            //: Frame-Datei für die Gegenprobe auf der Python-Seite
+            //: (`scripts/check_history_frames.py`).
+            if (args.Length > 1 && args[0] == "--emit-history") return HistoryPipeChecks.Emit(args[1]);
+            //: Dasselbe für den Preis-Snapshot (OB-06), gelesen von `scripts/check_quote_frames.py`.
+            if (args.Length > 1 && args[0] == "--emit-quote") return HistoryPipeChecks.EmitQuote(args[1]);
 
             Console.WriteLine("QrilConnector.SelfTest");
             Protokoll();
@@ -39,9 +44,42 @@ namespace QrilConnector.SelfTest
             OrderWache();
             ImportQuittung();
             PositionsBestand();
+            Orderbestand();
             Uebertragungsnachweis();
+            Schalter();
+            _fehler += HistoryPipeChecks.Run();
+            _fehler += OrderGatewayChecks.Run();
             Console.WriteLine(_fehler == 0 ? "\nALLE PRÜFUNGEN GRÜN" : $"\n{_fehler} FEHLER");
             return _fehler == 0 ? 0 : 1;
+        }
+
+        /// <summary>
+        /// Die Schalter aus `C:\qril\connect.json` (Audit-Befund S9 und die Rohr-Abschaltung).
+        /// Jede Zeile ist eine Entscheidung, die das Add-on sonst stillschweigend für den
+        /// Betreiber trifft — deshalb steht sie hier mit beiden Richtungen.
+        /// </summary>
+        private static void Schalter()
+        {
+            Check("S9: ohne Datei bleibt ConnectOnStartup aus",
+                  !AddonSwitches.ConnectOnStartupAllowed(null));
+            Check("S9: leere Konfiguration schaltet nicht ein",
+                  !AddonSwitches.ConnectOnStartupAllowed("{}"));
+            Check("S9: connect_on_startup=0 bleibt aus",
+                  !AddonSwitches.ConnectOnStartupAllowed("{\"connect_on_startup\":0}"));
+            Check("S9: connect_on_startup=1 schaltet ein (ausdrücklich)",
+                  AddonSwitches.ConnectOnStartupAllowed("{\"connect_on_startup\":1}"));
+            Check("S9: kaputtes JSON entscheidet für die sichere Seite",
+                  !AddonSwitches.ConnectOnStartupAllowed("{kaputt"));
+            Check("S9: fremder Typ schaltet nicht ein",
+                  !AddonSwitches.ConnectOnStartupAllowed("{\"connect_on_startup\":\"ja\"}"));
+
+            Check("Rohr: ohne Datei an", AddonSwitches.HistoryPipeEnabled(null));
+            Check("Rohr: history_pipe=0 schaltet ab",
+                  !AddonSwitches.HistoryPipeEnabled("{\"history_pipe\":0}"));
+            Check("Rohr: history_pipe=1 bleibt an",
+                  AddonSwitches.HistoryPipeEnabled("{\"history_pipe\":1}"));
+            Check("Rohr: kaputtes JSON lässt es an",
+                  AddonSwitches.HistoryPipeEnabled("{kaputt"));
         }
 
         /// <summary>
@@ -61,6 +99,11 @@ namespace QrilConnector.SelfTest
                 var p = new OrderGuardPolicy
                 {
                     Enabled = true,
+                    //: Der Klassenstandard ist DryRun = true (fail-closed). Diese
+                    //: Prüfungen wollen aber den echten Sendefall belegen, also
+                    //: wird der Dry-Run hier ausdrücklich abgeschaltet — genau so,
+                    //: wie es eine Policy-Datei mit "dry_run": false tut.
+                    DryRun = false,
                     SimOnly = true,
                     MaxQuantity = maxMenge,
                     MaxNotional = maxNominal,
@@ -234,14 +277,61 @@ namespace QrilConnector.SelfTest
                 spool.Enqueue("{\"n\":3}");
                 Check("3 Datensätze im Puffer", spool.Pending == 3);
 
-                spool.Enqueue("{\"n\":4}");          // Überlauf → ältester fällt raus
-                Check("Überlauf verwirft den ÄLTESTEN", spool.Dropped == 1);
-                Check("weiterhin 3 Datensätze", spool.Pending == 3);
+                spool.Enqueue("{\"n\":4}");
+                // REGEL 4a (10.12.2026): Verdraengt wird nur, was ausdruecklich
+                // entbehrlich ist. Ein Balken, ein Fill oder eine Kontomeldung
+                // existiert genau einmal und ist nicht nachbestellbar — bei vollem
+                // Puffer wird er UEBER die Kapazitaet geschrieben (gedrosselte
+                // Warnung im Log), nicht weggeworfen. Bis 04.12.2026 verwarf der
+                // Puffer unter Last genau diese Einmal-Frames (2,77 Mio. ohne einen
+                // einzigen Quote).
+                Check("Einmal-Frame bei vollem Puffer wird nicht verworfen", spool.Dropped == 0);
+                Check("Puffer waechst ueber die Kapazitaet statt zu verlieren", spool.Pending == 4);
 
                 var drained = spool.Drain(10);
-                Check("Drain liefert 3", drained.Count == 3);
-                Check("ältester ist weg", drained[0] == "{\"n\":2}");
-                Check("neuester ist da", drained[2] == "{\"n\":4}");
+                Check("Drain liefert alle 4", drained.Count == 4);
+                Check("aeltester bleibt erhalten", drained[0] == "{\"n\":1}");
+                Check("neuester ist da", drained[3] == "{\"n\":4}");
+            }
+
+            // Gegenprobe: was AUSDRUECKLICH entbehrlich ist (Ticks, Quotes), wird
+            // bei vollem Puffer weiterhin verdraengt — der Puffer darf nicht
+            // unbegrenzt wachsen, nur weil Frames hereinkommen.
+            using (var spool = new FrameSpool(Path.Combine(dir, "entbehrlich.log"), maxRecords: 2))
+            {
+                Check("entbehrlicher Frame angenommen", spool.Enqueue("{\"q\":1}", entbehrlich: true));
+                Check("zweiter entbehrlicher Frame angenommen", spool.Enqueue("{\"q\":2}", entbehrlich: true));
+                Check("voller Puffer verdraengt den aeltesten ENTBEHRLICHEN",
+                      spool.Enqueue("{\"q\":3}", entbehrlich: true));
+                Check("Verdraengung wird als Kursverlust gezaehlt", spool.DroppedKurs == 1);
+                Check("Bestand bleibt bei der Kapazitaet", spool.Pending == 2);
+                var rest = spool.Drain(10);
+                Check("verdraengt wurde der aelteste",
+                      rest.Count == 2 && rest[0] == "{\"q\":2}" && rest[1] == "{\"q\":3}");
+            }
+
+            // Dritte Richtung: der NEUE Frame ist entbehrlich, vorne liegt ein
+            // Einmal-Frame. Dann wird der Neue abgewiesen — der Bestand bleibt
+            // unangetastet, und der Verlust wird gezaehlt.
+            using (var spool = new FrameSpool(Path.Combine(dir, "abweisung.log"), maxRecords: 1))
+            {
+                spool.Enqueue("{\"bar\":1}");
+                bool angenommen = spool.Enqueue("{\"tick\":1}", entbehrlich: true);
+                Check("entbehrlicher Frame weicht dem Einmal-Frame", !angenommen);
+                Check("Abweisung wird als Kursverlust gezaehlt", spool.DroppedKurs == 1);
+                Check("Einmal-Frame bleibt im Bestand", spool.Pending == 1);
+            }
+
+            // Kerzenverlust bleibt null, solange keine Kerze verdraengt wird —
+            // und das ist der Vertrag: eine verworfene Kerze waere eine verlorene
+            // Minute Volumen, die der Server nicht nachholen kann.
+            using (var spool = new FrameSpool(Path.Combine(dir, "kerzen.log"), maxRecords: 2))
+            {
+                for (int i = 0; i < 5; i++)
+                    spool.Enqueue("{\"bar\":" + i + "}", art: FrameArt.Kerze, volumen: 3m);
+                Check("keine Kerze verworfen", spool.DroppedBars == 0);
+                Check("kein Kerzenvolumen verloren", spool.DroppedBarVolume == 0m);
+                Check("alle Kerzen liegen im Puffer", spool.Pending == 5);
             }
 
             // Nach vollstaendigem Drain MUSS der Puffer weiter beschreibbar sein.
@@ -283,12 +373,16 @@ namespace QrilConnector.SelfTest
                 Check("Abweisung zaehlt als Quote", spool.DroppedQuotes == 1);
                 Check("abgewiesener Quote beruehrt den Bestand nicht", spool.Pending == 2);
 
-                // Kurs-Frame bei vollem Puffer: aeltester faellt raus, und er wird
-                // als KURS gezaehlt — die Zahl, die im Betrieb null bleiben muss.
+                // Kurs-Frame bei vollem Puffer: seit REGEL 4a wird ein Einmal-Frame
+                // NICHT mehr verdraengt, sondern ueber die Kapazitaet geschrieben.
+                // Die Zahl, die im Betrieb null bleiben muss, ist damit die
+                // richtige: DroppedKurs zaehlt nur noch ausdruecklich entbehrliche
+                // Frames. Verdraengung selbst ist oben in der Gegenprobe belegt.
                 spool.Enqueue("{\"type\":\"md.tick\",\"side\":\"last\"}");
                 spool.Enqueue("{\"type\":\"md.tick\",\"side\":\"last\"}");
                 spool.Enqueue("{\"type\":\"md.tick\",\"side\":\"last\"}");
-                Check("voller Puffer verdraengt den aeltesten Kurs", spool.DroppedKurs == 1);
+                Check("Einmal-Frames werden nicht verdraengt", spool.DroppedKurs == 0);
+                Check("Puffer haelt 5 statt 4", spool.Pending == 5);
                 Check("Verlust ist die Summe seiner Arten",
                       spool.Dropped == spool.DroppedQuotes + spool.DroppedKurs);
             }
@@ -608,6 +702,103 @@ namespace QrilConnector.SelfTest
         }
 
         /// <summary>
+        /// Vollbestand der Orders (Paket 4 des NT8-Auftrags). Geprüft wird die
+        /// DRAHTFORM und die Wiederverwendbarkeit des Arrays: der Server weist
+        /// einen Frame ohne account_id, snapshot_id, taken_at, complete oder
+        /// orders ab. ``PublishOrdersSnapshot`` klont die Liste, weil ein
+        /// JsonNode genau EINEN Parent hat — derselbe Knoten in zwei Rahmen
+        /// wirft "The node already has a parent", und das ist am Zielsystem
+        /// schon passiert.
+        /// </summary>
+        private static void Orderbestand()
+        {
+            Console.WriteLine("\nOrderbestand (Paket 4)");
+
+            var orders = new JsonArray(
+                new JsonObject
+                {
+                    ["client_order_id"] = "ord_1",
+                    ["venue_order_id"] = "12345",
+                    ["instrument_id"] = "MNQ 12-26",
+                    ["side"] = "BUY",
+                    ["order_type"] = "LIMIT",
+                    ["state"] = "Working",
+                    ["state_raw"] = "Working",
+                    ["qty"] = "2",
+                    ["filled_qty"] = "0",
+                    ["price"] = "29825.25"
+                });
+
+            var frame = new Frame(Protocol.OrdersSnapshot, new JsonObject
+            {
+                ["account_id"] = "LFE15077506140002",
+                ["snapshot_id"] = "LFE15077506140002-1a2b3c4d-17-o1-20261211T183000000Z",
+                ["taken_at"] = "2026-12-11T18:30:00.0000000Z",
+                ["taken_from"] = "2026-12-11T18:29:59.9000000Z",
+                ["taken_to"] = "2026-12-11T18:30:00.0000000Z",
+                ["complete"] = true,
+                ["orders"] = orders,
+                ["connection_status"] = "Connected",
+                ["error"] = null
+            }, seq: 21, deviceId: "dev_test");
+
+            var root = JsonNode.Parse(frame.ToJson())!.AsObject();
+            var body = root["body"]!.AsObject();
+            Check("Kanal acct", root["channel"]!.GetValue<string>() == "acct");
+            Check("Typ acct.orders_snapshot", root["type"]!.GetValue<string>() == "acct.orders_snapshot");
+            Check("Pflichtfeld account_id", body["account_id"]!.GetValue<string>().Length > 0);
+            Check("Pflichtfeld snapshot_id", body["snapshot_id"]!.GetValue<string>().Length > 0);
+            Check("Pflichtfeld taken_at", body["taken_at"]!.GetValue<string>().EndsWith("Z"));
+            Check("Pflichtfeld complete ist boolesch", body["complete"]!.GetValue<bool>());
+            Check("Pflichtfeld orders ist ein Array", body["orders"] is JsonArray);
+            Check("Kennung der Order geht mit", body["orders"]![0]!["client_order_id"]!.GetValue<string>() == "ord_1");
+            Check("Zustand als Rohwert", body["orders"]![0]!["state_raw"]!.GetValue<string>() == "Working");
+            Check("Kanalableitung stimmt", Protocol.ChannelOf(Protocol.OrdersSnapshot) == "acct");
+
+            // Derselbe JsonArray zweimal veröffentlichen: der Klon im Kern muss
+            // das tragen, sonst wirft der zweite Aufruf.
+            string dir = Path.Combine(Path.GetTempPath(), "qril_ord_snap_" + Guid.NewGuid().ToString("N"));
+            var opt = new ConnectorOptions
+            {
+                Url = "wss://example.invalid/connector/v1/ws",
+                DeviceId = "dev_test",
+                Secret = "geheim",
+                SpoolPath = Path.Combine(dir, "frames.log")
+            };
+            using (var client = new ConnectorClient(opt, new FakeHost()))
+            {
+                bool ersterOk = true, zweiterOk = true;
+                try
+                {
+                    client.PublishOrdersSnapshot("A1", "s1", DateTime.UtcNow, true, orders,
+                                                 "Connected", null);
+                    client.PublishOrdersSnapshot("A1", "s2", DateTime.UtcNow, true, orders,
+                                                 "Connected", null);
+                }
+                catch (InvalidOperationException ex)
+                {
+                    ersterOk = false;
+                    Console.WriteLine("  Hinweis: " + ex.Message);
+                }
+                catch (ArgumentException)
+                {
+                    zweiterOk = false;
+                }
+                Check("derselbe Bestand zweimal veröffentlichbar", ersterOk && zweiterOk);
+                Check("beide Rahmen liegen im Puffer", client.Pending == 2);
+                Check("Puffer kennt Kerzenverluste getrennt",
+                      client.DroppedBars == 0 && client.DroppedBarVolume == 0m);
+
+                // complete=false + Fehlertext müssen unverändert ankommen: der
+                // Server darf daraus NICHTS ableiten (kein "fehlt = storniert").
+                client.PublishOrdersSnapshot("A1", "s3", DateTime.UtcNow, false, new JsonArray(),
+                                             "Disconnected", "Account.Orders nicht lesbar");
+                Check("unvollständiger Bestand wird trotzdem gemeldet", client.Pending == 3);
+            }
+            try { Directory.Delete(dir, true); } catch { }
+        }
+
+        /// <summary>
         /// Ergaenzungsauftrag §1: Zaehler fuer erfasst/gepuffert/gesendet/
         /// bestaetigt/verworfen, getrennt nach Trades, Quotes und Balken.
         /// Geprueft wird die Zaehlweise — nicht die Anzeige.
@@ -654,6 +845,57 @@ namespace QrilConnector.SelfTest
             z.VerworfenVeraltet(6425);
             Check("veraltete Frames ohne Art in der Summe",
                   z.ToJson()["summe"]!["verworfen"]!.GetValue<long>() == 6426);
+
+            // Deckel gegen uebergrosse Frames (Befund 19.11.2026: 1 605 Instrumente
+            // = 287 525 B, jeder Sitzungsaufbau brach in Frame.ToJson() ab und das
+            // Geraet lief in eine Reconnect-Schleife). Die Einzelzeilen sind
+            // Diagnose, die Summen sind Buchhaltung.
+            var viele = new Integritaet();
+            for (int i = 0; i < 2000; i++)
+                viele.ErfasstUndGepuffert("trade", "Globex:INST " + i.ToString("D4"), true);
+            JsonObject voll = viele.ToJson();
+            Check("Instrumentenzeilen gedeckelt", voll["instrumente"]!.AsObject().Count == 200);
+            Check("Summe bleibt trotz Deckel vollstaendig",
+                  voll["summe"]!["erfasst"]!.GetValue<long>() == 2000);
+            Check("Rest wird als Zahl genannt",
+                  voll["instrumente_gesamt"]!.GetValue<int>() == 2000 &&
+                  voll["instrumente_weitere"]!.GetValue<int>() == 1800);
+
+            var helloBody = new JsonObject
+            {
+                ["device_id"] = "dev_test",
+                ["integritaet"] = voll,
+                ["instrumente"] = new JsonArray("Globex:NQ 12-26")
+            };
+            string hello = new Frame(Protocol.Hello, helloBody, deviceId: "dev_test").ToJson();
+            int helloBytes = System.Text.Encoding.UTF8.GetByteCount(hello);
+            Check("hello mit 2 000 Instrumenten bleibt unter MaxFrameBytes",
+                  helloBytes <= Protocol.MaxFrameBytes);
+
+            // Ohne Deckel waere genau dieser Frame zu gross — der Nachweis, dass der
+            // Deckel die Ursache trifft und nicht nur die Zeilenzahl. Nachgebaut mit
+            // der Zeilenform, die der Zaehler vor dem Deckel geschrieben hat.
+            var ungedeckelt = new JsonObject();
+            for (int i = 0; i < 2000; i++)
+            {
+                ungedeckelt["Globex:INST " + i.ToString("D4")] = new JsonObject
+                {
+                    ["erfasst"] = 1, ["gepuffert"] = 1, ["gesendet"] = 0,
+                    ["bestaetigt"] = 0, ["verworfen"] = 0, ["verworfen_voll"] = 0,
+                    ["verworfen_veraltet"] = 0, ["letzte_seq_bestaetigt"] = 0
+                };
+            }
+            var rohBody = new JsonObject { ["device_id"] = "dev_test", ["integritaet"] = new JsonObject { ["instrumente"] = ungedeckelt } };
+            bool zuGross = false;
+            try
+            {
+                new Frame(Protocol.Hello, rohBody).ToJson();
+            }
+            catch (InvalidOperationException)
+            {
+                zuGross = true;
+            }
+            Check("ungedeckelter Block sprengt MaxFrameBytes", zuGross);
 
             // Am echten Client: Publizieren zaehlt, ohne dass gesendet wurde.
             string dir = Path.Combine(Path.GetTempPath(), "qril_integ_" + Guid.NewGuid().ToString("N"));

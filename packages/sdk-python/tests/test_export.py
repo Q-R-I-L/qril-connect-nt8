@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import errno
 import hashlib
 import json
 import pathlib
 
 import pytest
 
-from qril_connect.export import (
+from qril_connect.exporters.export import (
     BARS_DIR,
     COMPLETE,
     IN_PROGRESS,
@@ -108,6 +109,29 @@ def test_aborted_export_is_partial_and_says_so(tmp_path, source_csv):
     assert not (out / "quality_report.json").exists()
 
 
+def test_a_full_disk_leaves_a_partial_manifest(tmp_path, source_csv):
+    """§17.2 "disk full": the write path must not end up looking complete.
+
+    A real full file system is not reproducible in a test, so the failure is injected where a
+    full disk hits: the write itself. What is asserted is the contract — any exception on the
+    write path leaves `PARTIAL`, the files that exist are listed, and no quality report claims
+    the dataset is judged.
+    """
+    source, rows = source_csv
+    out = tmp_path / "ds"
+
+    def disk_full() -> None:
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    with pytest.raises(OSError):
+        export_rows(rows, ExportRequest(source=source, out=out, tz=TZ), before_partition=disk_full)
+
+    manifest = json.loads((out / MANIFEST_NAME).read_text())
+    assert manifest["export_status"] == PARTIAL
+    assert "No space left on device" in manifest["interrupted_by"]
+    assert not (out / "quality_report.json").exists()
+
+
 def test_resume_completes_what_the_abort_left(tmp_path, source_csv):
     source, rows = source_csv
     out = tmp_path / "ds"
@@ -139,6 +163,43 @@ def test_csv_and_parquet_in_one_run(tmp_path, source_csv):
     formats = {entry["format"] for entry in manifest["files"]}
     assert formats == {"parquet", "csv"}
     assert (out / BARS_DIR / "MNQ/MNQ_12-26/20260914.csv").is_file()
+
+
+def test_exported_rows_counts_each_row_once_when_two_formats_are_written(tmp_path, source_csv):
+    """A row written as CSV *and* Parquet is one exported row, not two.
+
+    The manifest used to sum `rows` over the file list, which doubles the count as soon as a second
+    format is requested — while `source_rows` stays honest, so the two numbers contradicted each
+    other in the same document.
+    """
+    source, rows = source_csv
+    out = tmp_path / "ds"
+    manifest = export_rows(
+        rows, ExportRequest(source=source, out=out, tz=TZ, formats=("parquet", "csv"))
+    )
+    partitions = manifest["counts"]["partitions"]
+    assert len(manifest["files"]) == 2 * partitions  # the double write really happened
+    assert manifest["counts"]["exported_rows"] == len(rows)
+    assert manifest["counts"]["exported_rows"] == manifest["counts"]["source_rows"]
+
+
+def test_progress_states_an_exact_total_before_the_first_partition(tmp_path, source_csv):
+    """A percentage needs a count, not an estimate: the total is known after reading the source."""
+    source, rows = source_csv
+    out = tmp_path / "ds"
+    calls: list[dict] = []
+    manifest = export_rows(
+        rows, ExportRequest(source=source, out=out, tz=TZ), on_progress=calls.append
+    )
+
+    partitions = manifest["counts"]["partitions"]
+    assert calls[0] == {"partitions": 0, "partitions_total": partitions, "rows": 0}
+    assert {call["partitions_total"] for call in calls} == {partitions}
+    assert [call["partitions"] for call in calls] == sorted(
+        call["partitions"] for call in calls
+    )
+    assert calls[-1]["partitions"] == partitions
+    assert calls[-1]["rows"] == len(rows)
 
 
 def test_manifest_checksums_match_the_files(tmp_path, exported):
@@ -188,3 +249,12 @@ def test_mixed_instruments_are_refused(tmp_path, source_csv):
 
     with pytest.raises(UsageError):
         export_rows(mixed, ExportRequest(source=source, out=tmp_path / "mixed", tz=TZ))
+
+
+def test_reading_a_dataset_accepts_a_plain_string_path(exported):
+    """The first call a new user makes must not require importing pathlib."""
+    from qril_connect.io_parquet import read_bars_parquet_dir
+
+    rows = read_bars_parquet_dir(str(exported / "bars"))
+    assert rows
+    assert {"instrument", "contract", "bar_utc_us"} <= set(rows[0])

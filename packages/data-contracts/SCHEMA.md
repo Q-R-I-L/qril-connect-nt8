@@ -10,9 +10,56 @@ the rules that a JSON Schema cannot express.
 | Tick | `tick.schema.json` | one trade or quote update |
 | Instrument | `instrument.schema.json` | static instrument facts |
 | Contract | `contract.schema.json` | native contract plus the roll decision behind a derived series |
-| Session | `session.schema.json` | trading session calendar (the only basis for judging a missing day) |
+| Session | `session.schema.json` | trading session calendar (the only basis for judging a missing day); holiday overrides carry `segments` / `halt_at` |
 | Export manifest | `export_manifest.schema.json` | one record per export: inputs, outputs, refusals, conventions |
 | Quality report | `quality_report.schema.json` | per-cell verdicts with evidence |
+| Execution | `execution.schema.json` | one fill as the broker reported it |
+| Order | `order.schema.json` | one order with its closed state list |
+| Position | `position.schema.json` | a position snapshot as reported |
+| Account snapshot | `account_snapshot.schema.json` | reported account measures at one moment |
+| Export job | `export_job.schema.json` | request, progress and checkpoint of one export job |
+| Dataset registration | `dataset_manifest.schema.json` | the dataset as a citable object, with validation and research state |
+
+## Native records and derived records are different records
+
+Four pairs are easy to confuse, and confusing them silently changes what a research result means:
+
+| Native (as reported) | Derived (computed) | Rule |
+|---|---|---|
+| `execution` — one fill | trade round-trip | Several executions make one round-trip. The derived round-trip never replaces the fills. |
+| `order` — one order, closed state list | position | A position is a snapshot as reported (`position.schema.json`), not the sum of the tool's own fills. |
+| `position` / `account_snapshot` | performance series | Numbers here are reported, never computed. A computed value carries its own price basis and belongs to a derived record. |
+| `export_manifest` — one export run | `dataset_manifest` — the dataset as an object | The manifest says which files exist and what was refused; the registration says what may be cited, validated and approved. |
+
+`null` and `0` are not interchangeable anywhere in these schemas: `commission: null` means the broker
+did not report a fee, `commission: 0` means it reported zero. `commission_source` must name where the
+number came from — a fee with no stated origin is a guess with decimals.
+
+## Research state is not validation state
+
+`dataset_manifest.quality.status` is `PASS`, `FAIL` or `UNKNOWN` and starts at `UNKNOWN`. Importing a
+dataset does not create a report, and a report does not create an approval:
+`research.status` moves `unregistered → registered → approved` (or `withdrawn`) only by a human
+decision that names its purpose. A dataset used for hold-out evaluation must say so *before* results
+are computed — `holdout` is `null` when nobody stated it, which is not the same as `false`.
+
+
+## Typed bindings are generated, not written
+
+```bash
+qrconnect types              # regenerate qril_connect/contracts.py and packages/sdk-typescript/src/contracts.ts
+qrconnect types --check      # exit 1 when either binding no longer matches these schemas
+```
+
+The schemas above are the only source. A hand-written second copy of a contract drifts the first
+time somebody edits one side, and the drift is invisible until a consumer decodes a field that
+moved. The generator therefore carries the rules that matter: `required` decides required,
+`["string", "null"]` keeps the `null`, `enum` becomes a closed literal, a nested object becomes its
+own declaration, and a type the generator does not understand is rendered as `Any`/`unknown` —
+visible in review, never guessed.
+
+The generated files are checked in, because a consumer should not need a build step to read the
+contract; `--check` keeps them honest.
 
 ## Versioning
 
@@ -41,6 +88,14 @@ understand. A dataset whose version is unknown is `UNKNOWN`, not "probably fine"
   A UTC day boundary splits a futures session in half and invents a missing day every night.
 - No local timestamp is ever stored as if it were UTC. The manifest carries the zone that was used,
   so a wrong zone is a visible property of the dataset, not a silent mutation.
+- A **session is identified by the local day it opens**, not by the day a bar falls on. CME equity
+  futures open 17:00 CT and close 16:00 CT the next day; a bar at 02:00 Tuesday belongs to Monday's
+  session. `session_for(instant)` answers that question, and both validators use it.
+- A holiday that is not `closed` must say **how much** of the day survives: `segments` overrides the
+  template for the day (an empty array = no session opens) and `halt_at` cuts short the session that
+  *ends* on that day. A `early_close` without either is **unmodelled** — the validator reports
+  `UNKNOWN` for that day instead of inventing a close time. Shipped templates:
+  `calendars/cme-equity-index-eth-2026.json` and `…-rth-2026.json`.
 
 ## Verdicts, and the one rule that matters
 

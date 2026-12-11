@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://qril.io/schema/qril-connect/order/1.0.0.json",
+  "title": "Order",
+  "description": "One order as the platform reported it. The state list is closed on purpose: `unclear` exists so that a lost confirmation becomes a recorded fact instead of an excuse to resubmit. `unclear` is never retried automatically.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version", "account_id", "instrument", "contract", "order_id",
+    "client_order_id", "side", "order_type", "quantity", "state",
+    "utc_created_us", "utc_updated_us", "source"
+  ],
+  "properties": {
+    "schema_version": { "const": "1.0.0" },
+    "account_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "instrument": { "type": "string", "pattern": "^[A-Z0-9]{1,6}$" },
+    "contract": { "type": "string", "minLength": 1, "maxLength": 32 },
+    "order_id": { "type": "string", "minLength": 1, "maxLength": 128, "description": "Broker-side identifier, null-free: an order the platform has not named yet is not a record of an order." },
+    "client_order_id": { "type": "string", "minLength": 1, "maxLength": 128, "description": "Caller-supplied idempotency key. Required, because an order without one cannot be reconciled after a lost confirmation." },
+    "parent_order_id": { "type": ["string", "null"], "description": "Set for bracket legs; null for the entry order." },
+    "oco_group": { "type": ["string", "null"], "maxLength": 64, "description": "Bracket group id. Two orders in one group are mutually exclusive by construction, not by luck." },
+    "side": { "enum": ["buy", "sell"] },
+    "order_type": { "enum": ["market", "limit", "stop", "stop_limit"] },
+    "quantity": { "type": "number", "exclusiveMinimum": 0 },
+    "filled_quantity": { "type": "number", "minimum": 0, "description": "Cumulative, never a delta." },
+    "limit_price": { "type": ["number", "null"], "exclusiveMinimum": 0 },
+    "stop_price": { "type": ["number", "null"], "exclusiveMinimum": 0 },
+    "state": {
+      "enum": [
+        "pending_submit", "submitted", "accepted", "working", "partially_filled",
+        "filled", "cancel_pending", "cancelled", "rejected", "expired", "unclear"
+      ],
+      "description": "unclear = submission left the process but no confirmation arrived. Terminal: filled, cancelled, rejected, expired. Renewing an unclear order is a human decision, not a retry loop."
+    },
+    "reject_reason": { "type": ["string", "null"], "maxLength": 512 },
+    "is_simulated": { "type": "boolean", "description": "SIM or live, as reported. A record that does not say must be treated as live." },
+    "utc_created_us": { "type": "integer", "minimum": 0 },
+    "utc_updated_us": { "type": "integer", "minimum": 0 },
+    "source": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "dataset_id": { "type": ["string", "null"] },
+    "import_job_id": { "type": ["string", "null"] }
+  }
+}

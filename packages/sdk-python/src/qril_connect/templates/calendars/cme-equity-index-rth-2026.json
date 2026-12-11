@@ -1,0 +1,65 @@
+{
+  "schema_version": "1.0.0",
+  "name": "CME equity index futures — RTH (08:30 – 15:15 CT)",
+  "timezone": "America/Chicago",
+  "segments": [
+    { "day_of_week": 0, "start": "08:30", "end": "15:15", "crosses_midnight": false },
+    { "day_of_week": 1, "start": "08:30", "end": "15:15", "crosses_midnight": false },
+    { "day_of_week": 2, "start": "08:30", "end": "15:15", "crosses_midnight": false },
+    { "day_of_week": 3, "start": "08:30", "end": "15:15", "crosses_midnight": false },
+    { "day_of_week": 4, "start": "08:30", "end": "15:15", "crosses_midnight": false }
+  ],
+  "holidays": [
+    { "date": "2026-01-01", "kind": "closed", "name": "New Year's Day" },
+    { "date": "2026-04-03", "kind": "closed", "name": "Good Friday" },
+    {
+      "date": "2026-05-25",
+      "kind": "closed",
+      "name": "Memorial Day",
+      "note": "Globex halts for the holiday; there is no RTH session"
+    },
+    {
+      "date": "2026-06-19",
+      "kind": "closed",
+      "name": "Juneteenth",
+      "note": "No RTH session; Globex halts at 12:00 CT"
+    },
+    {
+      "date": "2026-07-03",
+      "kind": "early_close",
+      "name": "Independence Day (observed)",
+      "segments": [
+        { "day_of_week": 4, "start": "08:30", "end": "12:15", "crosses_midnight": false }
+      ],
+      "note": "Early close 12:15 CT"
+    },
+    { "date": "2026-09-07", "kind": "closed", "name": "Labor Day" },
+    {
+      "date": "2026-11-26",
+      "kind": "closed",
+      "name": "Thanksgiving",
+      "note": "No RTH session"
+    },
+    {
+      "date": "2026-11-27",
+      "kind": "early_close",
+      "name": "Day after Thanksgiving",
+      "segments": [
+        { "day_of_week": 5, "start": "08:30", "end": "12:15", "crosses_midnight": false }
+      ],
+      "note": "Early close 12:15 CT"
+    },
+    {
+      "date": "2026-12-24",
+      "kind": "early_close",
+      "name": "Christmas Eve",
+      "segments": [
+        { "day_of_week": 4, "start": "08:30", "end": "12:15", "crosses_midnight": false }
+      ],
+      "note": "Early close 12:15 CT"
+    },
+    { "date": "2026-12-25", "kind": "closed", "name": "Christmas Day" },
+    { "date": "2027-01-01", "kind": "closed", "name": "New Year's Day" }
+  ],
+  "source": "CME Group Holiday and Trading Hours (equity index, checked 2026-11-23). Regular session 08:30-15:15 CT; half days close 12:15 CT. Case-by-case exceptions remain possible and are a user decision, not a default."
+}

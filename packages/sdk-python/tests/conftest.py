@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 
-from qril_connect.export import ExportRequest, export_rows
+from qril_connect.exporters.export import ExportRequest, export_rows
 from qril_connect.model import US_PER_MINUTE, day_in_tz
 
 TZ = "America/New_York"
@@ -67,6 +67,26 @@ def write_source(path: pathlib.Path, rows: list[dict[str, Any]]) -> pathlib.Path
         for row in rows:
             writer.writerow({name: row[name] for name in columns})
     return path
+
+
+@pytest.fixture(autouse=True)
+def isolated_state(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every test gets its own state root.
+
+    The tool writes a token, a job queue, an event log and possibly a configuration file into the
+    user's state directory. A suite that inherits the operator's real one would read their config,
+    append to their log, and — worst — make a bundle's byte-equality test depend on what another
+    test logged a moment earlier.
+    """
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "xdg-state"))
+    for name in (
+        "QRCONNECT_STATE",
+        "QRCONNECT_CONFIG",
+        "QRCONNECT_JOBS",
+        "QRCONNECT_TOKEN",
+        "QRCONNECT_LOG_LEVEL",
+    ):
+        monkeypatch.delenv(name, raising=False)
 
 
 @pytest.fixture

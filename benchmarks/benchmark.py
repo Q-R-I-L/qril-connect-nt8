@@ -27,9 +27,9 @@ from collections.abc import Iterator
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "packages/sdk-python/src"))
 
-from qril_connect.export import ExportRequest, export_rows  # noqa: E402
+from qril_connect.exporters.export import ExportRequest, export_rows  # noqa: E402
 from qril_connect.io_parquet import sha256_file  # noqa: E402
-from qril_connect.quality import validate_dataset  # noqa: E402
+from qril_connect.validators.quality import validate_dataset  # noqa: E402
 
 TZ = "America/New_York"
 
@@ -75,6 +75,9 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--rows", type=int, default=500_000)
     parser.add_argument("--json", action="store_true")
+    #: Bars held in memory before a sorted run is written. A huge number measures the old
+    #: behaviour (everything in memory); the default measures the bounded path. Same bytes.
+    parser.add_argument("--buffer-rows", type=int, default=200_000)
     args = parser.parse_args()
 
     rows = synthetic_rows(args.rows)
@@ -94,7 +97,10 @@ def main() -> int:
     del rows
     out = work / "dataset"
     started = time.perf_counter()
-    manifest = export_rows(_iter_csv(source), ExportRequest(source=source, out=out, tz=TZ))
+    manifest = export_rows(
+        _iter_csv(source),
+        ExportRequest(source=source, out=out, tz=TZ, sort_buffer_rows=args.buffer_rows),
+    )
     export_seconds = time.perf_counter() - started
 
     parquet_bytes = sum(
@@ -123,6 +129,8 @@ def main() -> int:
             "files": len(manifest["files"]),
             "parquet_mb": round(parquet_bytes / 1_000_000, 1),
             "csv_source_mb": round(source.stat().st_size / 1_000_000, 1),
+            "sort_buffer_rows": args.buffer_rows,
+            "external_sort": bool(manifest["request"].get("external_sort")),
         },
         "timings": {
             "csv_write_s": round(csv_seconds, 2),

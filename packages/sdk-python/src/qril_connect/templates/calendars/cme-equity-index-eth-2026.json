@@ -1,0 +1,91 @@
+{
+  "schema_version": "1.0.0",
+  "name": "CME equity index futures — ETH (Sun 17:00 – Fri 16:00 CT)",
+  "timezone": "America/Chicago",
+  "segments": [
+    { "day_of_week": 6, "start": "17:00", "end": "16:00", "crosses_midnight": true },
+    { "day_of_week": 0, "start": "17:00", "end": "16:00", "crosses_midnight": true },
+    { "day_of_week": 1, "start": "17:00", "end": "16:00", "crosses_midnight": true },
+    { "day_of_week": 2, "start": "17:00", "end": "16:00", "crosses_midnight": true },
+    { "day_of_week": 3, "start": "17:00", "end": "16:00", "crosses_midnight": true }
+  ],
+  "holidays": [
+    {
+      "date": "2026-01-01",
+      "kind": "closed",
+      "name": "New Year's Day",
+      "note": "Globex closed; reopens Sunday 17:00 CT"
+    },
+    {
+      "date": "2026-04-03",
+      "kind": "closed",
+      "name": "Good Friday",
+      "note": "CME equity index futures are closed on Good Friday"
+    },
+    {
+      "date": "2026-05-25",
+      "kind": "halt",
+      "name": "Memorial Day",
+      "halt_at": "12:00",
+      "note": "Trading halts 12:00 CT and reopens 17:00 CT the same day; the session that opened Sunday is cut short"
+    },
+    {
+      "date": "2026-06-19",
+      "kind": "halt",
+      "name": "Juneteenth",
+      "halt_at": "12:00",
+      "note": "Trading halts 12:00 CT and reopens 17:00 CT the same day"
+    },
+    {
+      "date": "2026-07-03",
+      "kind": "early_close",
+      "name": "Independence Day (observed)",
+      "halt_at": "12:15",
+      "segments": [],
+      "note": "Early close 12:15 CT; no evening session opens"
+    },
+    {
+      "date": "2026-09-07",
+      "kind": "halt",
+      "name": "Labor Day",
+      "halt_at": "12:00",
+      "note": "Trading halts 12:00 CT and reopens 17:00 CT the same day"
+    },
+    {
+      "date": "2026-11-26",
+      "kind": "halt",
+      "name": "Thanksgiving",
+      "halt_at": "12:00",
+      "note": "Trading halts 12:00 CT and reopens 17:00 CT the same day"
+    },
+    {
+      "date": "2026-11-27",
+      "kind": "early_close",
+      "name": "Day after Thanksgiving",
+      "halt_at": "12:15",
+      "segments": [],
+      "note": "Early close 12:15 CT; no evening session opens"
+    },
+    {
+      "date": "2026-12-24",
+      "kind": "early_close",
+      "name": "Christmas Eve",
+      "halt_at": "12:15",
+      "segments": [],
+      "note": "Early close 12:15 CT; no evening session opens"
+    },
+    {
+      "date": "2026-12-25",
+      "kind": "closed",
+      "name": "Christmas Day",
+      "note": "Globex closed; reopens Sunday 17:00 CT"
+    },
+    {
+      "date": "2027-01-01",
+      "kind": "closed",
+      "name": "New Year's Day",
+      "note": "Globex closed"
+    }
+  ],
+  "source": "CME Group Holiday and Trading Hours (equity index, checked 2026-11-23). Martin Luther King Jr. Day and Presidents Day are normal Globex sessions and therefore not listed. Hours are subject to change; confirm with CME before a holiday session."
+}

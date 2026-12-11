@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://qril.io/schema/qril-connect/dataset_manifest/1.0.0.json",
+  "title": "Dataset registration",
+  "description": "The registry record for one dataset, so that a research result can name exactly what it was computed on. It is not the export manifest: export_manifest describes one export run (files, checksums, refusals), this record describes the dataset as a citable object and carries its validation state and research approval. Import does not grant validation, and registration does not grant approval.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version", "dataset_id", "created_at", "tool", "provenance",
+    "schema_versions", "period", "counts", "quality", "research"
+  ],
+  "properties": {
+    "schema_version": { "const": "1.0.0" },
+    "dataset_id": { "type": "string", "minLength": 1, "maxLength": 128, "description": "Content-derived id (hash of instruments, contracts, period and source checksum). Two exports of one source share it; two different datasets must not." },
+    "created_at": { "type": "string", "format": "date-time" },
+    "tool": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "version"],
+      "properties": {
+        "name": { "const": "qril-connect" },
+        "version": { "type": "string" },
+        "commit": { "type": ["string", "null"] }
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source_kind", "source_hash", "instruments", "contracts"],
+      "properties": {
+        "source_kind": { "enum": ["nt8_db", "nt8_export", "csv", "parquet", "synthetic"] },
+        "source_hash": { "type": "string", "pattern": "^[a-f0-9]{64}$", "description": "sha256 of the source input. A dataset without a source hash cannot be reproduced and is not registrable." },
+        "instruments": { "type": "array", "minItems": 1, "items": { "type": "string", "pattern": "^[A-Z0-9]{1,6}$" } },
+        "contracts": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1, "maxLength": 32 } },
+        "export_job_id": { "type": ["string", "null"] },
+        "export_manifest_sha256": { "type": ["string", "null"], "pattern": "^[a-f0-9]{64}$", "description": "Checksum of the export manifest this dataset was built from, when there is one." }
+      }
+    },
+    "schema_versions": {
+      "type": "object",
+      "description": "Record-level schema versions the dataset actually contains. A reader that does not know a version must refuse the dataset, not guess.",
+      "additionalProperties": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" },
+      "minProperties": 1
+    },
+    "period": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["start_utc_us", "end_utc_us", "timezone", "timestamp_semantics"],
+      "properties": {
+        "start_utc_us": { "type": "integer", "minimum": 0 },
+        "end_utc_us": { "type": "integer", "minimum": 0 },
+        "timezone": { "type": "string", "description": "IANA zone the source was recorded in. Required: a dataset whose zone is unknown cannot be judged for completeness." },
+        "timestamp_semantics": { "enum": ["open", "close"] }
+      }
+    },
+    "counts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rows", "partitions"],
+      "properties": {
+        "rows": { "type": "integer", "minimum": 0 },
+        "partitions": { "type": "integer", "minimum": 0 },
+        "bytes": { "type": ["integer", "null"], "minimum": 0 }
+      }
+    },
+    "quality": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "ruleset_version"],
+      "properties": {
+        "status": { "enum": ["PASS", "FAIL", "UNKNOWN"], "description": "UNKNOWN until a report exists. A dataset that was never judged is not PASS." },
+        "ruleset_version": { "type": "string" },
+        "report_sha256": { "type": ["string", "null"], "pattern": "^[a-f0-9]{64}$" },
+        "report_generated_at": { "type": ["string", "null"], "format": "date-time" },
+        "calendar_provided": { "type": "boolean", "description": "Without a session calendar, coverage is UNKNOWN by construction — this flag makes that visible at the registry level." }
+      }
+    },
+    "research": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status"],
+      "properties": {
+        "status": {
+          "enum": ["unregistered", "registered", "approved", "withdrawn"],
+          "description": "Research state, separate from validation. An approved dataset is one a human cleared for a stated purpose; import alone never reaches this state."
+        },
+        "purpose": { "type": ["string", "null"], "maxLength": 256, "description": "What the approval covers, e.g. in-sample exploration vs. hold-out evaluation." },
+        "approved_by": { "type": ["string", "null"], "maxLength": 128 },
+        "approved_at": { "type": ["string", "null"], "format": "date-time" },
+        "holdout": { "type": ["boolean", "null"], "description": "null = not stated. A dataset used for hold-out evaluation must say so before results are computed, not after." }
+      }
+    }
+  }
+}

@@ -39,7 +39,7 @@ coverage `UNKNOWN`. The demo contains exactly the three defects above; a test as
 | `qrconnect verify DIR --reference NT8.csv --tz ZONE` | compare against an independent NinjaTrader export |
 | `qrconnect continuous DIR --out DIR2 --rule volume\|calendar` | derived continuous series, never back-adjusted |
 | `qrconnect manifest DIR` | recompute every recorded checksum |
-| `qrconnect serve DIR --port 8765` | read-only local API, loopback only |
+| `qrconnect serve DIR --port 8765` | local API, loopback only; runs the export queue |
 | `qrconnect mock` | that API over synthetic data, for client development |
 | `qrconnect mcp DIR` | read-only MCP over stdio — four tools, no paths, no writes |
 | `qrconnect doctor` | installation self-check and an honest "what is missing" |
@@ -59,7 +59,9 @@ manifest. An interrupted run leaves `export_status: PARTIAL` behind.
 - **Manifest on every export** with SHA-256 per file and the requested period.
 - **`UNKNOWN` is a result.** No calendar → completeness is unknown, never `PASS`.
 - **Evidence with every finding** — file, timestamp, expected value.
-- **Loopback only.** The API refuses a non-loopback bind (test), and has no write endpoint at all.
+- **Loopback only.** The API refuses a non-loopback bind (test). Its only write path is the export
+  queue (`POST /v1/jobs`), and that one requires the bearer token in a header — the browser cookie
+  is refused, so a page cannot queue work on this machine.
 - **`PARTIAL` is a status, not a footnote.** An aborted export says so in its manifest and has no
   quality report; `--resume` finishes what the abort left, skipping only partitions whose
   checksum still matches.

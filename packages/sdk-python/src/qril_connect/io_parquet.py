@@ -12,7 +12,7 @@ import csv
 import hashlib
 import io
 import pathlib
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from typing import Any
 
 import pyarrow as pa
@@ -97,17 +97,35 @@ def write_bars_csv(path: pathlib.Path, bars: Iterable[Bar]) -> dict[str, Any]:
     return {"path": path.name, "sha256": sha256_file(path), "rows": len(ordered)}
 
 
-def read_bars_parquet(path: pathlib.Path) -> list[dict[str, Any]]:
-    table: pa.Table = pq.read_table(path)
+def read_bars_parquet(path: pathlib.Path | str) -> list[dict[str, Any]]:
+    table: pa.Table = pq.read_table(pathlib.Path(path))
     rows: list[dict[str, Any]] = table.to_pylist()
     return rows
 
 
-def read_bars_parquet_dir(directory: pathlib.Path) -> list[dict[str, Any]]:
+def read_bars_parquet_dir(directory: pathlib.Path | str) -> list[dict[str, Any]]:
+    """Read every parquet file below a directory, sorted by path.
+
+    A `str` is accepted because this is the first function a new user calls, and making them
+    import `pathlib` to read their own dataset is a papercut with no upside.
+    """
     rows: list[dict[str, Any]] = []
-    for path in sorted(directory.rglob("*.parquet")):
-        rows.extend(read_bars_parquet(path))
+    for _path, chunk in iter_bars_parquet_dir(directory):
+        rows.extend(chunk)
     return rows
+
+
+def iter_bars_parquet_dir(
+    directory: pathlib.Path | str,
+) -> Iterator[tuple[pathlib.Path, list[dict[str, Any]]]]:
+    """Yield `(path, rows)` one partition at a time, sorted by path.
+
+    The dataset is partitioned per contract and day, so one file is a bounded unit: a caller
+    that only needs summaries (the validator) never has to hold the whole dataset. Sorting by
+    path keeps the order identical to `read_bars_parquet_dir`.
+    """
+    for path in sorted(pathlib.Path(directory).rglob("*.parquet")):
+        yield path, read_bars_parquet(path)
 
 
 def csv_text(rows: list[dict[str, Any]], columns: list[str] | None = None) -> str:

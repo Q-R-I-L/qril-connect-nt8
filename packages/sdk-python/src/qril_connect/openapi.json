@@ -3,9 +3,194 @@
   "info": {
     "title": "QRIL Connect local API",
     "version": "0.1.0",
-    "description": "Read-only, loopback-only API over exported datasets. No write endpoints exist in this version, by design: a research data tool must never be able to place an order."
+    "description": "Local API over exported datasets, on loopback only, with one write path: the export queue. Every request needs a bearer token in the Authorization header \u2014 loopback is not authentication, because any local process can reach a loopback port, and the token is created on first start with mode 600 outside the dataset directory. Writes accept only the header, never the browser cookie, so a page the user happens to have open cannot queue work here. Nothing in this API can place, change or cancel an order."
   },
-  "servers": [{ "url": "http://127.0.0.1:8765" }],
+  "servers": [
+    {
+      "url": "http://127.0.0.1:8765"
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Value of the file printed by 'qrconnect serve' (default: $XDG_STATE_HOME/qril-connect/api-token), or $QRCONNECT_TOKEN."
+      }
+    },
+    "responses": {
+      "Unauthorized": {
+        "description": "missing or wrong bearer token; nothing about the path is disclosed",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "error": {
+                  "const": "unauthorized"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "JobRequest": {
+        "type": "object",
+        "required": [
+          "csv"
+        ],
+        "description": "One export. Validated before the job is stored: a source that cannot be read, a finished dataset, a second writer or a full disk is a rejection, not a queue entry.",
+        "properties": {
+          "csv": {
+            "type": "string",
+            "description": "absolute path of the source file, on the machine running the agent"
+          },
+          "dataset": {
+            "type": "string",
+            "description": "name below the served root; alternative to 'out', refused together with it"
+          },
+          "out": {
+            "type": "string",
+            "description": "absolute output directory; a dataset directory has one writer"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "bars",
+              "ticks"
+            ],
+            "default": "bars"
+          },
+          "tz": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "zone of a local timestamp; absent and no utc column is a rejection, never a guess"
+          },
+          "timeframe": {
+            "type": "string",
+            "default": "1m"
+          },
+          "semantics": {
+            "type": "string",
+            "enum": [
+              "close",
+              "open"
+            ],
+            "default": "close"
+          },
+          "formats": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "parquet",
+                "csv"
+              ]
+            },
+            "default": [
+              "parquet"
+            ]
+          },
+          "calendar": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "trading-hours template file, optional"
+          },
+          "start": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "end": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "resume": {
+            "type": "boolean",
+            "default": false
+          },
+          "dataset_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "OrderRequest": {
+        "type": "object",
+        "required": [
+          "account",
+          "instrument",
+          "side",
+          "quantity"
+        ],
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "preview",
+              "submit"
+            ],
+            "default": "preview",
+            "description": "'preview' judges and stops; 'submit' sends, and only when the policy is armed"
+          },
+          "account": {
+            "type": "string"
+          },
+          "instrument": {
+            "type": "string"
+          },
+          "contract": {
+            "type": "string"
+          },
+          "side": {
+            "type": "string",
+            "enum": [
+              "BUY",
+              "SELL"
+            ]
+          },
+          "quantity": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "order_type": {
+            "type": "string",
+            "enum": [
+              "MARKET",
+              "LIMIT"
+            ],
+            "default": "MARKET"
+          },
+          "limit_price": {
+            "type": "number",
+            "description": "required for LIMIT; a MARKET order with a notional limit is refused, because its price is unknown"
+          },
+          "client_order_id": {
+            "type": "string",
+            "description": "used once; a repeat is refused"
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
   "paths": {
     "/v1/health": {
       "get": {
@@ -18,15 +203,37 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["status", "tool", "version"],
+                  "required": [
+                    "status",
+                    "tool",
+                    "version",
+                    "worker"
+                  ],
                   "properties": {
-                    "status": { "const": "ok" },
-                    "tool": { "const": "qril-connect" },
-                    "version": { "type": "string" }
+                    "status": {
+                      "const": "ok"
+                    },
+                    "tool": {
+                      "const": "qril-connect"
+                    },
+                    "version": {
+                      "type": "string"
+                    },
+                    "worker": {
+                      "type": "boolean",
+                      "description": "whether a queued export will actually start in this process"
+                    },
+                    "writes": {
+                      "type": "string",
+                      "description": "the write path this build offers; 'jobs' means create/cancel/resume an export and nothing else"
+                    }
                   }
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           }
         }
       }
@@ -48,12 +255,43 @@
                       "items": {
                         "type": "object",
                         "properties": {
-                          "name": { "type": "string" },
-                          "dataset_id": { "type": ["string", "null"] },
-                          "exported_rows": { "type": ["integer", "null"] },
-                          "status": { "enum": ["PASS", "FAIL", "UNKNOWN", null] },
-                          "quality_status": { "enum": ["PASS", "FAIL", "UNKNOWN", null] },
-                          "created_at": { "type": ["string", "null"] }
+                          "name": {
+                            "type": "string"
+                          },
+                          "dataset_id": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "exported_rows": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ]
+                          },
+                          "status": {
+                            "enum": [
+                              "PASS",
+                              "FAIL",
+                              "UNKNOWN",
+                              null
+                            ]
+                          },
+                          "quality_status": {
+                            "enum": [
+                              "PASS",
+                              "FAIL",
+                              "UNKNOWN",
+                              null
+                            ]
+                          },
+                          "created_at": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
                         }
                       }
                     }
@@ -61,6 +299,82 @@
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/v1/executions": {
+      "get": {
+        "operationId": "getExecutionDatasets",
+        "summary": "The trade-sync datasets with per-tree file and row counts from their manifests",
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "datasets"
+                  ],
+                  "properties": {
+                    "datasets": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "name",
+                          "trees",
+                          "by_tree"
+                        ],
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "path": {
+                            "type": "string"
+                          },
+                          "trees": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "by_tree": {
+                            "type": "object",
+                            "description": "files and manifest rows per tree"
+                          },
+                          "dataset_id": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "exported_rows": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ]
+                          },
+                          "quality_status": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           }
         }
       }
@@ -70,11 +384,870 @@
         "operationId": "getQualityReport",
         "summary": "Quality report of one dataset (quality_report/1.0.0)",
         "parameters": [
-          { "name": "name", "in": "path", "required": true, "schema": { "type": "string" } }
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
         ],
         "responses": {
-          "200": { "description": "quality report" },
-          "404": { "description": "no report for this dataset" }
+          "200": {
+            "description": "quality report"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "no report for this dataset"
+          }
+        }
+      }
+    },
+    "/v1/jobs": {
+      "get": {
+        "operationId": "listJobs",
+        "summary": "The export queue, oldest first (job records, no data paths replaced)",
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "jobs"
+                  ],
+                  "properties": {
+                    "state": {
+                      "type": "string",
+                      "description": "state directory this queue reads"
+                    },
+                    "jobs": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "job_id",
+                          "state"
+                        ],
+                        "properties": {
+                          "job_id": {
+                            "type": "string"
+                          },
+                          "state": {
+                            "enum": [
+                              "QUEUED",
+                              "RUNNING",
+                              "COMPLETE",
+                              "PARTIAL",
+                              "CANCELLED",
+                              "FAILED",
+                              "INTERRUPTED"
+                            ]
+                          },
+                          "kind": {
+                            "enum": [
+                              "bars",
+                              "ticks"
+                            ]
+                          },
+                          "source": {
+                            "type": "string"
+                          },
+                          "out": {
+                            "type": "string"
+                          },
+                          "partitions": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ]
+                          },
+                          "rows": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ]
+                          },
+                          "dataset_id": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "quality_status": {
+                            "enum": [
+                              "PASS",
+                              "FAIL",
+                              "UNKNOWN",
+                              null
+                            ]
+                          },
+                          "error": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createJob",
+        "summary": "Queue an export; nothing is written outside the state directory until a worker runs",
+        "description": "Requires the bearer token in the header; the browse cookie is refused. A queued job is picked up by the server's worker, so a client shows progress rather than a promise.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JobRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "queued",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "job"
+                  ],
+                  "properties": {
+                    "job": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "body is not a JSON object, is oversized, or lacks a required field"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "409": {
+            "description": "job rejected: the source, the target or the space says no; the detail names which"
+          },
+          "413": {
+            "description": "body larger than 64 KiB"
+          }
+        }
+      }
+    },
+    "/v1/jobs/{job_id}": {
+      "get": {
+        "operationId": "getJob",
+        "summary": "One job record, including its state history",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "job record"
+          },
+          "400": {
+            "description": "not a job id this queue could have written"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "no such job"
+          }
+        }
+      }
+    },
+    "/v1/datasets/{name}/manifest": {
+      "get": {
+        "operationId": "getManifest",
+        "summary": "Export manifest of one dataset (checksums, counts, provenance, status)",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "export manifest"
+          },
+          "400": {
+            "description": "invalid dataset name"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "no manifest for this dataset"
+          }
+        }
+      }
+    },
+    "/v1/openapi.json": {
+      "get": {
+        "operationId": "openapi",
+        "summary": "This document",
+        "responses": {
+          "200": {
+            "description": "OpenAPI 3.1 description"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/v1/datasets/{name}/ticks": {
+      "get": {
+        "operationId": "getTicks",
+        "summary": "Ticks of one dataset, paged in time order (read-only, bounded)",
+        "description": "Returns ticks from the dataset's `ticks/` tree, oldest first. Paging is by `after` (UTC microseconds, exclusive): a client that pages on `count` alone repeats rows on ties. One day of ticks is held in memory at a time.",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100000,
+              "default": 1000
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "description": "return only ticks strictly later than this UTC-microsecond stamp",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "contract",
+            "in": "query",
+            "required": false,
+            "description": "exact contract name, e.g. 'MNQ 12-26'",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "a page of ticks with count, has_more and next_after"
+          },
+          "400": {
+            "description": "invalid dataset name, limit or after"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "no such dataset, or the dataset holds no ticks"
+          }
+        }
+      }
+    },
+    "/v1/events": {
+      "get": {
+        "operationId": "getEvents",
+        "summary": "Server-sent events: job state changes while the stream is open",
+        "description": "`text/event-stream`. The first event is `hello` with the current job count; then one `job` event per job whose state differs from what this stream last saw. A client that needs the historical picture reads `/v1/jobs`; the stream reports changes, not history.",
+        "parameters": [
+          {
+            "name": "heartbeat",
+            "in": "query",
+            "required": false,
+            "description": "keep-alive comment interval in seconds",
+            "schema": {
+              "type": "number",
+              "minimum": 0.05,
+              "maximum": 300,
+              "default": 15
+            }
+          },
+          {
+            "name": "max_events",
+            "in": "query",
+            "required": false,
+            "description": "close the stream after this many events (0 = never)",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "an open event stream (text/event-stream)"
+          },
+          "400": {
+            "description": "heartbeat or max_events is not a valid number"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/v1/jobs/{job_id}/cancel": {
+      "post": {
+        "operationId": "cancelJob",
+        "summary": "Stop a queued job now, or a running one after its current partition",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "the job record as stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "job"
+                  ],
+                  "properties": {
+                    "job": {
+                      "type": "object",
+                      "description": "record: state, progress, request, error, history"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "no such job"
+          },
+          "409": {
+            "description": "the job exists but its state refuses the action (complete, one writer, no space)"
+          }
+        }
+      }
+    },
+    "/v1/jobs/{job_id}/resume": {
+      "post": {
+        "operationId": "resumeJob",
+        "summary": "Re-queue an unfinished job; partitions whose checksum matches are skipped",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "the job record as stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "job"
+                  ],
+                  "properties": {
+                    "job": {
+                      "type": "object",
+                      "description": "record: state, progress, request, error, history"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "no such job"
+          },
+          "409": {
+            "description": "the job exists but its state refuses the action (complete, one writer, no space)"
+          }
+        }
+      }
+    },
+    "/v1/sources": {
+      "get": {
+        "operationId": "listSources",
+        "summary": "CSV files an export can start from \u2014 names, sizes and times; no file is opened",
+        "parameters": [
+          {
+            "name": "dir",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "absolute directory; default: the served root"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dir",
+                    "count",
+                    "sources"
+                  ],
+                  "properties": {
+                    "dir": {
+                      "type": "string"
+                    },
+                    "count": {
+                      "type": "integer"
+                    },
+                    "truncated": {
+                      "type": "boolean"
+                    },
+                    "sources": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "path": {
+                            "type": "string"
+                          },
+                          "size_bytes": {
+                            "type": "integer"
+                          },
+                          "modified_utc_us": {
+                            "type": "integer"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "dir is not absolute"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "no such directory"
+          }
+        }
+      }
+    },
+    "/v1/policy": {
+      "get": {
+        "operationId": "getOrderPolicy",
+        "summary": "The order policy the guard reads, its problems, and the verdict it implies",
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "path",
+                    "policy",
+                    "problems",
+                    "verdict"
+                  ],
+                  "properties": {
+                    "path": {
+                      "type": "string"
+                    },
+                    "exists": {
+                      "type": "boolean"
+                    },
+                    "policy": {
+                      "type": "object"
+                    },
+                    "problems": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "verdict": {
+                      "type": "string",
+                      "description": "orders DISABLED / DRY-RUN / ARMED / REFUSED, with the reason"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/v1/connections": {
+      "get": {
+        "operationId": "getConnections",
+        "summary": "What the add-on says about itself on the pipe, including what it cannot do",
+        "parameters": [
+          {
+            "name": "required",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "comma-separated capabilities that must be offered, e.g. history,quotes"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "status",
+                    "reason",
+                    "pipe"
+                  ],
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "description": "OK / NOT_CONNECTED / INCOMPATIBLE / UNKNOWN"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "pipe": {
+                      "type": "string"
+                    },
+                    "agent": {
+                      "type": "object"
+                    },
+                    "addon": {
+                      "type": [
+                        "object",
+                        "null"
+                      ]
+                    },
+                    "required": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "missing": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "unconfirmed": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/v1/quotes": {
+      "get": {
+        "operationId": "getQuote",
+        "summary": "One price snapshot with the freshness verdict the agent computed",
+        "parameters": [
+          {
+            "name": "instrument",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "contract",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "max_age",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "default": 60
+            },
+            "description": "seconds after which the price is STALE"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "quote",
+                    "verdict"
+                  ],
+                  "properties": {
+                    "quote": {
+                      "type": "object"
+                    },
+                    "verdict": {
+                      "type": "object",
+                      "description": "status FRESH/STALE/UNKNOWN plus the age it was judged by"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "instrument, contract or max age missing/invalid"
+          },
+          "503": {
+            "description": "no answer on the pipe; verdict UNKNOWN, quote null"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/v1/diagnostics": {
+      "get": {
+        "operationId": "getDiagnostics",
+        "summary": "Doctor lines, bounded resource figures, resolved config and recent events",
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "version",
+                    "doctor",
+                    "resources",
+                    "config"
+                  ],
+                  "properties": {
+                    "version": {
+                      "type": "string"
+                    },
+                    "root": {
+                      "type": "string"
+                    },
+                    "state_dir": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "doctor": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "resources": {
+                      "type": "object"
+                    },
+                    "config": {
+                      "type": "object"
+                    },
+                    "events": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/v1/integrations/qril": {
+      "get": {
+        "operationId": "getQrilPairing",
+        "summary": "The QRIL pairing record and its problems; offline, nothing is sent",
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "paired",
+                    "transport"
+                  ],
+                  "properties": {
+                    "paired": {
+                      "type": "boolean"
+                    },
+                    "state_dir": {
+                      "type": "string"
+                    },
+                    "path": {
+                      "type": "string"
+                    },
+                    "endpoint": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "account_id": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "membership": {
+                      "type": "string"
+                    },
+                    "expires_at": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "problem": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "transport": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/v1/orders": {
+      "post": {
+        "operationId": "judgeOrder",
+        "summary": "Judge one order against the policy; send it only when the policy says so",
+        "description": "Refusals are answers with a code and reasons. A send that cannot reach the add-on is reported as unknown, never as success.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "judged and allowed without sending (dry run), or previewed"
+          },
+          "202": {
+            "description": "written to the add-on's pipe and acknowledged"
+          },
+          "400": {
+            "description": "the request is not a complete order; `reasons` lists what is missing"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "409": {
+            "description": "refused by the guard; `decision.code` and `decision.reasons` say why"
+          },
+          "502": {
+            "description": "the pipe failed \u2014 whether the order arrived is unknown; do not resubmit blindly"
+          }
         }
       }
     }

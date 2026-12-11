@@ -1,0 +1,746 @@
+{
+  "meta": {
+    "note": "One entry per string, English first. `en` is the default and the only language a release may ship without; `de` is a resource pack. Both dictionaries are generated from this file by design/tools/gen_theme.py, so a missing translation cannot exist — the generator refuses an entry without both.",
+    "rule": "No sentence in a view. A visible label comes from here by key; a key that is not in this file is a build failure in tests/test_design_system.py."
+  },
+  "App.Title": {
+    "en": "QRIL Connect",
+    "de": "QRIL Connect"
+  },
+  "App.Subtitle": {
+    "en": "NinjaTrader 8 Edition",
+    "de": "NinjaTrader 8 Edition"
+  },
+  "App.Version": {
+    "en": "Version",
+    "de": "Version"
+  },
+  "Nav.Dashboard": {
+    "en": "Dashboard",
+    "de": "Übersicht"
+  },
+  "Nav.Historical": {
+    "en": "Historical Data Studio",
+    "de": "Historische Daten"
+  },
+  "Nav.Integrity": {
+    "en": "Data Integrity Lab",
+    "de": "Datenintegrität"
+  },
+  "Nav.TradeSync": {
+    "en": "Trade & Execution Sync",
+    "de": "Trade- & Execution-Sync"
+  },
+  "Nav.Quotes": {
+    "en": "Quote Monitor",
+    "de": "Kursmonitor"
+  },
+  "Nav.Orders": {
+    "en": "Order Management",
+    "de": "Orderverwaltung"
+  },
+  "Nav.Qril": {
+    "en": "QRIL Integration",
+    "de": "QRIL-Anbindung"
+  },
+  "Nav.Developer": {
+    "en": "Developer Center",
+    "de": "Entwicklerbereich"
+  },
+  "Nav.Health": {
+    "en": "System Health",
+    "de": "Systemzustand"
+  },
+  "Nav.Settings": {
+    "en": "Settings",
+    "de": "Einstellungen"
+  },
+  "Nav.Limits": {
+    "en": "Limits",
+    "de": "Grenzen"
+  },
+  "State.Loading": {
+    "en": "Loading",
+    "de": "Wird geladen"
+  },
+  "State.Empty": {
+    "en": "Nothing here yet",
+    "de": "Noch nichts vorhanden"
+  },
+  "State.Success": {
+    "en": "OK",
+    "de": "OK"
+  },
+  "State.Warning": {
+    "en": "Warning",
+    "de": "Warnung"
+  },
+  "State.Error": {
+    "en": "Error",
+    "de": "Fehler"
+  },
+  "State.Offline": {
+    "en": "Offline",
+    "de": "Nicht erreichbar"
+  },
+  "State.Stale": {
+    "en": "Stale",
+    "de": "Veraltet"
+  },
+  "State.PermissionDenied": {
+    "en": "Token refused",
+    "de": "Token abgelehnt"
+  },
+  "State.Unknown": {
+    "en": "Unknown",
+    "de": "Unbekannt"
+  },
+  "Connection.Agent": {
+    "en": "Local agent",
+    "de": "Lokaler Agent"
+  },
+  "Connection.Nt8": {
+    "en": "NinjaTrader 8",
+    "de": "NinjaTrader 8"
+  },
+  "Connection.Qril": {
+    "en": "QRIL",
+    "de": "QRIL"
+  },
+  "Connection.Connected": {
+    "en": "Connected",
+    "de": "Verbunden"
+  },
+  "Connection.NotConnected": {
+    "en": "Not connected",
+    "de": "Nicht verbunden"
+  },
+  "Connection.Check": {
+    "en": "Check connection",
+    "de": "Verbindung prüfen"
+  },
+  "Connection.Latency": {
+    "en": "Latency",
+    "de": "Latenz"
+  },
+  "Connection.NotMeasured": {
+    "en": "not measured",
+    "de": "nicht gemessen"
+  },
+  "Common.Refresh": {
+    "en": "Refresh",
+    "de": "Aktualisieren"
+  },
+  "Common.Details": {
+    "en": "Details",
+    "de": "Details"
+  },
+  "Common.Open": {
+    "en": "Open",
+    "de": "Öffnen"
+  },
+  "Common.Close": {
+    "en": "Close",
+    "de": "Schließen"
+  },
+  "Common.Cancel": {
+    "en": "Cancel",
+    "de": "Abbrechen"
+  },
+  "Common.Rows": {
+    "en": "Rows",
+    "de": "Zeilen"
+  },
+  "Common.Files": {
+    "en": "Files",
+    "de": "Dateien"
+  },
+  "Common.Dataset": {
+    "en": "Dataset",
+    "de": "Datensatz"
+  },
+  "Common.Quality": {
+    "en": "Quality",
+    "de": "Qualität"
+  },
+  "Common.Contract": {
+    "en": "Contract",
+    "de": "Kontrakt"
+  },
+  "Common.Instrument": {
+    "en": "Instrument",
+    "de": "Instrument"
+  },
+  "Common.Period": {
+    "en": "Period",
+    "de": "Zeitraum"
+  },
+  "Common.None": {
+    "en": "none",
+    "de": "keine"
+  },
+  "Common.NotValidated": {
+    "en": "not validated",
+    "de": "nicht geprüft"
+  },
+  "Common.LastUpdated": {
+    "en": "Last update",
+    "de": "Letzte Aktualisierung"
+  },
+  "Common.TimeZone": {
+    "en": "Time zone",
+    "de": "Zeitzone"
+  },
+  "Common.Reason": {
+    "en": "Reason",
+    "de": "Grund"
+  },
+  "Dashboard.Title": {
+    "en": "Overview",
+    "de": "Überblick"
+  },
+  "Dashboard.Datasets": {
+    "en": "Datasets",
+    "de": "Datensätze"
+  },
+  "Dashboard.QualityPass": {
+    "en": "Quality PASS",
+    "de": "Qualität PASS"
+  },
+  "Dashboard.QualityFail": {
+    "en": "Quality FAIL",
+    "de": "Qualität FAIL"
+  },
+  "Dashboard.QualityUnknown": {
+    "en": "Quality UNKNOWN",
+    "de": "Qualität UNBEKANNT"
+  },
+  "Dashboard.JobsQueued": {
+    "en": "Jobs queued",
+    "de": "Aufträge in Warteschlange"
+  },
+  "Dashboard.JobsRunning": {
+    "en": "Jobs running",
+    "de": "Laufende Aufträge"
+  },
+  "Dashboard.Activity": {
+    "en": "Activity",
+    "de": "Aktivität"
+  },
+  "Dashboard.SystemStatus": {
+    "en": "System status",
+    "de": "Systemzustand"
+  },
+  "Dashboard.NoDatasets": {
+    "en": "No dataset in this root. Export one, then reload.",
+    "de": "Kein Datensatz in diesem Verzeichnis. Erst exportieren, dann neu laden."
+  },
+  "Historical.Title": {
+    "en": "Historical data",
+    "de": "Historische Daten"
+  },
+  "Historical.Datasets": {
+    "en": "Datasets in this root",
+    "de": "Datensätze in diesem Verzeichnis"
+  },
+  "Historical.Manifest": {
+    "en": "Manifest",
+    "de": "Manifest"
+  },
+  "Historical.RequestedPeriod": {
+    "en": "Requested period",
+    "de": "Angeforderter Zeitraum"
+  },
+  "Historical.ExportJob": {
+    "en": "Export job",
+    "de": "Exportauftrag"
+  },
+  "Historical.Rows": {
+    "en": "Rows / files",
+    "de": "Zeilen / Dateien"
+  },
+  "Integrity.Title": {
+    "en": "Data integrity",
+    "de": "Datenintegrität"
+  },
+  "Integrity.Cells": {
+    "en": "Cells",
+    "de": "Zellen"
+  },
+  "Integrity.Failing": {
+    "en": "Failing",
+    "de": "Fehlgeschlagen"
+  },
+  "Integrity.Findings": {
+    "en": "Findings",
+    "de": "Befunde"
+  },
+  "Integrity.TopCodes": {
+    "en": "Most frequent codes",
+    "de": "Häufigste Codes"
+  },
+  "Integrity.Unvalidated": {
+    "en": "Never validated — run quality validation on the agent.",
+    "de": "Nie geprüft — Qualitätsprüfung auf dem Agenten starten."
+  },
+  "Trade.Title": {
+    "en": "Trade & execution sync",
+    "de": "Trade- & Execution-Sync"
+  },
+  "Trade.Account": {
+    "en": "Account",
+    "de": "Konto"
+  },
+  "Trade.Simulation": {
+    "en": "Simulation",
+    "de": "Simulation"
+  },
+  "Trade.Executions": {
+    "en": "Executions",
+    "de": "Ausführungen"
+  },
+  "Trade.Trades": {
+    "en": "Derived trades",
+    "de": "Abgeleitete Trades"
+  },
+  "Trade.NoLiveState": {
+    "en": "Live orders are not readable through the API in this build.",
+    "de": "Live-Orders sind in diesem Build nicht über die API lesbar."
+  },
+  "Quotes.Title": {
+    "en": "Quote monitor",
+    "de": "Kursmonitor"
+  },
+  "Quotes.Snapshot": {
+    "en": "Snapshot",
+    "de": "Momentaufnahme"
+  },
+  "Quotes.NoStream": {
+    "en": "One price per request, with its age. Not a stream.",
+    "de": "Ein Kurs je Abruf, mit Alter. Kein Stream."
+  },
+  "Orders.Title": {
+    "en": "Order management",
+    "de": "Orderverwaltung"
+  },
+  "Orders.Blocked": {
+    "en": "Order entry is blocked in this build",
+    "de": "Ordereingabe ist in diesem Build gesperrt"
+  },
+  "Orders.BlockedReason": {
+    "en": "The P0 gates (local risk limits, account allowlist, kill switch, client order id) are not released. The buttons are absent rather than greyed out, because a greyed button invites a workaround.",
+    "de": "Die P0-Gates (lokale Risikolimits, Account-Allowlist, Kill-Switch, Client-Order-ID) sind nicht freigegeben. Die Schaltflächen fehlen statt ausgegraut zu sein, weil ein ausgegrauter Knopf zum Workaround einlädt."
+  },
+  "Qril.Title": {
+    "en": "QRIL integration",
+    "de": "QRIL-Anbindung"
+  },
+  "Qril.Paired": {
+    "en": "Paired",
+    "de": "Gekoppelt"
+  },
+  "Qril.NotPaired": {
+    "en": "Not paired",
+    "de": "Nicht gekoppelt"
+  },
+  "Qril.Optional": {
+    "en": "Optional and off by default. Nothing is sent from this window.",
+    "de": "Optional und standardmäßig aus. Aus diesem Fenster wird nichts gesendet."
+  },
+  "Developer.Title": {
+    "en": "Developer center",
+    "de": "Entwicklerbereich"
+  },
+  "Developer.ApiPaths": {
+    "en": "Local API paths",
+    "de": "Pfade der lokalen API"
+  },
+  "Developer.Token": {
+    "en": "Token",
+    "de": "Token"
+  },
+  "Developer.LoopbackOnly": {
+    "en": "Loopback only; every path needs the bearer token.",
+    "de": "Nur Loopback; jeder Pfad verlangt den Bearer-Token."
+  },
+  "Health.Title": {
+    "en": "System health",
+    "de": "Systemzustand"
+  },
+  "Health.Doctor": {
+    "en": "Diagnostics",
+    "de": "Diagnose"
+  },
+  "Health.Resources": {
+    "en": "Resources",
+    "de": "Ressourcen"
+  },
+  "Settings.Title": {
+    "en": "Settings",
+    "de": "Einstellungen"
+  },
+  "Settings.ReadOnly": {
+    "en": "Read-only in this build: configuration comes from the agent, not from this window.",
+    "de": "In diesem Build nur lesend: die Konfiguration kommt vom Agenten, nicht aus diesem Fenster."
+  },
+  "Settings.Language": {
+    "en": "Language",
+    "de": "Sprache"
+  },
+  "Settings.DatasetRoot": {
+    "en": "Dataset root",
+    "de": "Datenverzeichnis"
+  },
+  "Limits.Title": {
+    "en": "What this release does not do",
+    "de": "Was dieser Stand nicht kann"
+  },
+  "Limits.NoLiveStream": {
+    "en": "No live market data stream. Snapshots only.",
+    "de": "Kein Live-Marktdatenstrom. Nur Momentaufnahmen."
+  },
+  "Limits.NoOrderRouting": {
+    "en": "No order routing without a policy: the guard is fail-closed, dry run by default, and SIM-only unless the policy says otherwise.",
+    "de": "Kein Order-Routing ohne Policy: die Wache ist fail-closed, standardmässig Dry-Run und nur SIM, solange die Policy nichts anderes sagt."
+  },
+  "Limits.NoNcd": {
+    "en": "No .ncd reader.",
+    "de": "Kein .ncd-Leser."
+  },
+  "Limits.NoTelemetry": {
+    "en": "No telemetry, no network call of its own.",
+    "de": "Keine Telemetrie, kein eigener Netzaufruf."
+  },
+  "Error.AgentUnreachable": {
+    "en": "The local agent is not answering on this port.",
+    "de": "Der lokale Agent antwortet auf diesem Port nicht."
+  },
+  "Error.AgentUnreachableHint": {
+    "en": "Start it with `qrconnect agent`, then refresh. The window does not retry on its own.",
+    "de": "Mit `qrconnect agent` starten, dann aktualisieren. Das Fenster versucht es nicht selbsttätig erneut."
+  },
+  "Error.TokenRefused": {
+    "en": "The token was refused (401).",
+    "de": "Der Token wurde abgelehnt (401)."
+  },
+  "Error.TokenRefusedHint": {
+    "en": "Use the token file the agent printed, or the pairing URL. A refused token is not retried.",
+    "de": "Die vom Agenten genannte Token-Datei oder die Pairing-URL verwenden. Ein abgelehnter Token wird nicht wiederholt."
+  },
+  "Error.BadAnswer": {
+    "en": "The agent answered with something this window cannot read.",
+    "de": "Der Agent hat etwas geantwortet, das dieses Fenster nicht lesen kann."
+  },
+  "Error.UnknownState": {
+    "en": "Cannot be judged from here — the reason is shown, not a number.",
+    "de": "Von hier aus nicht beurteilbar — der Grund wird gezeigt, keine Zahl."
+  },
+  "Column.Dataset": {
+    "en": "Dataset",
+    "de": "Datensatz"
+  },
+  "Column.Id": {
+    "en": "Dataset id",
+    "de": "Datensatz-ID"
+  },
+  "Column.Rows": {
+    "en": "Rows",
+    "de": "Zeilen"
+  },
+  "Column.Status": {
+    "en": "Export status",
+    "de": "Exportstatus"
+  },
+  "Column.Quality": {
+    "en": "Quality",
+    "de": "Qualität"
+  },
+  "Column.Job": {
+    "en": "Job",
+    "de": "Auftrag"
+  },
+  "Column.State": {
+    "en": "State",
+    "de": "Zustand"
+  },
+  "Column.Kind": {
+    "en": "Kind",
+    "de": "Art"
+  },
+  "Column.Error": {
+    "en": "Error",
+    "de": "Fehler"
+  },
+  "Column.Verdict": {
+    "en": "Verdict",
+    "de": "Urteil"
+  },
+  "Column.Cells": {
+    "en": "Cells",
+    "de": "Zellen"
+  },
+  "Column.Failing": {
+    "en": "Failing",
+    "de": "Fehlgeschlagen"
+  },
+  "Column.Findings": {
+    "en": "Findings",
+    "de": "Befunde"
+  },
+  "Column.Path": {
+    "en": "Path",
+    "de": "Pfad"
+  },
+  "Column.Summary": {
+    "en": "What it answers",
+    "de": "Was er antwortet"
+  },
+  "Column.Partitions": {
+    "en": "Partitions",
+    "de": "Partitionen"
+  },
+  "Column.Source": {
+    "en": "Source",
+    "de": "Quelle"
+  },
+  "Export.Title": {
+    "en": "Export",
+    "de": "Export"
+  },
+  "Export.Subtitle": {
+    "en": "Export historical data from NinjaTrader 8, check it, and keep it.",
+    "de": "Historische Marktdaten aus NinjaTrader 8 exportieren, prüfen und verwalten."
+  },
+  "Export.Source": {
+    "en": "Source file",
+    "de": "Quelldatei"
+  },
+  "Export.SourceDir": {
+    "en": "Folder the agent lists",
+    "de": "Ordner, den der Agent auflistet"
+  },
+  "Export.LoadSources": {
+    "en": "Load sources",
+    "de": "Quellen laden"
+  },
+  "Export.Dataset": {
+    "en": "Dataset name",
+    "de": "Datensatzname"
+  },
+  "Export.Kind": {
+    "en": "Kind",
+    "de": "Art"
+  },
+  "Export.Bars": {
+    "en": "Bars",
+    "de": "Bars"
+  },
+  "Export.Ticks": {
+    "en": "Ticks",
+    "de": "Ticks"
+  },
+  "Export.Timeframe": {
+    "en": "Resolution",
+    "de": "Auflösung"
+  },
+  "Export.TimeZone": {
+    "en": "Zone of local timestamps",
+    "de": "Zone lokaler Zeitstempel"
+  },
+  "Export.Formats": {
+    "en": "Formats",
+    "de": "Formate"
+  },
+  "Export.Start": {
+    "en": "Start export",
+    "de": "Export starten"
+  },
+  "Export.Resume": {
+    "en": "Continue an existing dataset",
+    "de": "Vorhandenen Datensatz fortsetzen"
+  },
+  "Export.Stop": {
+    "en": "Stop",
+    "de": "Abbrechen"
+  },
+  "Export.ResumeJob": {
+    "en": "Resume job",
+    "de": "Job fortsetzen"
+  },
+  "Export.Worker": {
+    "en": "Queue worker",
+    "de": "Queue-Worker"
+  },
+  "Export.WorkerOff": {
+    "en": "The agent runs no worker: a queued job does not start on its own. Restart it without --no-worker.",
+    "de": "Der Agent läuft ohne Worker: ein eingereihter Job startet nicht von selbst. Neu starten ohne --no-worker."
+  },
+  "Export.NoSources": {
+    "en": "No CSV in this folder. The list comes from the agent, because the data lives where the agent runs.",
+    "de": "Keine CSV in diesem Ordner. Die Liste kommt vom Agenten, weil die Daten dort liegen, wo der Agent läuft."
+  },
+  "Export.NeedSource": {
+    "en": "Choose a source file first.",
+    "de": "Zuerst eine Quelldatei wählen."
+  },
+  "Export.NeedDataset": {
+    "en": "Name the dataset; it becomes the folder below the root.",
+    "de": "Datensatz benennen; daraus wird der Ordner unterhalb der Wurzel."
+  },
+  "Export.NeedZone": {
+    "en": "This source has no UTC column, so name the zone its local timestamps are in.",
+    "de": "Diese Quelle hat keine UTC-Spalte — die Zone ihrer lokalen Zeitstempel angeben."
+  },
+  "Export.Queued": {
+    "en": "Queued. The agent picks it up itself; the state below is its answer.",
+    "de": "Eingereiht. Der Agent nimmt sie selbst auf; der Zustand unten ist seine Antwort."
+  },
+  "Export.Rejected": {
+    "en": "The agent refused the job. The sentence below is its own reason, not a retry hint.",
+    "de": "Der Agent hat den Job abgelehnt. Der Satz unten ist sein Grund, kein Hinweis zum Wiederholen."
+  },
+  "Export.Progress": {
+    "en": "Progress",
+    "de": "Fortschritt"
+  },
+  "Export.NoJob": {
+    "en": "No job in this queue yet.",
+    "de": "Noch kein Job in dieser Queue."
+  },
+  "Export.Partitions": {
+    "en": "Partitions written",
+    "de": "Geschriebene Partitionen"
+  },
+  "Export.RowsWritten": {
+    "en": "Rows written",
+    "de": "Geschriebene Zeilen"
+  },
+  "Export.Owner": {
+    "en": "Queue directory",
+    "de": "Queue-Verzeichnis"
+  },
+  "Dashboard.Connection": {
+    "en": "Connection",
+    "de": "Verbindung"
+  },
+  "Dashboard.Exports": {
+    "en": "Data exports",
+    "de": "Datenexporte"
+  },
+  "Dashboard.Sync": {
+    "en": "Trade sync",
+    "de": "Trade-Sync"
+  },
+  "Dashboard.Health": {
+    "en": "Data health",
+    "de": "Datenzustand"
+  },
+  "Dashboard.NoActivity": {
+    "en": "No job yet. An export you start appears here with its state.",
+    "de": "Noch kein Job. Ein gestarteter Export erscheint hier mit seinem Zustand."
+  },
+  "Orders.Policy": {
+    "en": "Order policy",
+    "de": "Order-Policy"
+  },
+  "Orders.Verdict": {
+    "en": "Verdict",
+    "de": "Urteil"
+  },
+  "Orders.Account": {
+    "en": "Account",
+    "de": "Konto"
+  },
+  "Orders.Instrument": {
+    "en": "Instrument",
+    "de": "Instrument"
+  },
+  "Orders.Side": {
+    "en": "Side",
+    "de": "Seite"
+  },
+  "Orders.Quantity": {
+    "en": "Quantity",
+    "de": "Menge"
+  },
+  "Orders.Type": {
+    "en": "Type",
+    "de": "Typ"
+  },
+  "Orders.Price": {
+    "en": "Limit price",
+    "de": "Limitpreis"
+  },
+  "Orders.Preview": {
+    "en": "Check against the policy",
+    "de": "Gegen die Policy prüfen"
+  },
+  "Orders.Send": {
+    "en": "Send order",
+    "de": "Order senden"
+  },
+  "Orders.Buy": {
+    "en": "Buy",
+    "de": "Kaufen"
+  },
+  "Orders.Sell": {
+    "en": "Sell",
+    "de": "Verkaufen"
+  },
+  "Orders.Market": {
+    "en": "Market",
+    "de": "Market"
+  },
+  "Orders.Limit": {
+    "en": "Limit",
+    "de": "Limit"
+  },
+  "Orders.Decision": {
+    "en": "Decision",
+    "de": "Entscheidung"
+  },
+  "Orders.NoPolicy": {
+    "en": "No policy file. The guard is fail-closed: every order is refused until one exists.",
+    "de": "Keine Policy-Datei. Die Wache ist fail-closed: jede Order wird abgelehnt, bis eine existiert."
+  },
+  "Orders.UnknownSend": {
+    "en": "The order may or may not have arrived. Check NinjaTrader before sending it again.",
+    "de": "Die Order kann angekommen sein oder nicht. Vor dem erneuten Senden in NinjaTrader prüfen."
+  },
+  "Quotes.Read": {
+    "en": "Read one price",
+    "de": "Einen Kurs abrufen"
+  },
+  "Quotes.MaxAge": {
+    "en": "Max age (s)",
+    "de": "Höchstalter (s)"
+  },
+  "Quotes.Price": {
+    "en": "Last",
+    "de": "Letzter"
+  },
+  "Quotes.Age": {
+    "en": "Age (s)",
+    "de": "Alter (s)"
+  },
+  "Quotes.Taken": {
+    "en": "Taken",
+    "de": "Abgerufen"
+  },
+  "Trade.Files": {
+    "en": "Files",
+    "de": "Dateien"
+  },
+  "Trade.Datasets": {
+    "en": "Trade-sync datasets",
+    "de": "Trade-Sync-Datensätze"
+  },
+  "Trade.Source": {
+    "en": "Written by `qrconnect executions` / `positions` / `accounts`. No live sync from NinjaTrader: the datasets are files, and this page reads their manifests.",
+    "de": "Geschrieben von `qrconnect executions` / `positions` / `accounts`. Kein Live-Sync aus NinjaTrader: die Datensätze sind Dateien, diese Seite liest ihre Manifeste."
+  },
+  "Export.Throughput": {
+    "en": "Rows/s (measured)",
+    "de": "Zeilen/s (gemessen)"
+  }
+}

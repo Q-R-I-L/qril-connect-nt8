@@ -242,6 +242,14 @@ namespace QrilConnector.Core
         /// Betrieb null bleiben: wächst sie, verliert der Chart Volumen.
         /// </summary>
         public long DroppedKurs { get { return _spool.DroppedKurs; } }
+        /// <summary>
+        /// Verworfene KERZEN. Getrennt gezaehlt, weil eine Kerze nicht „ein
+        /// Datenpunkt" ist: ihr Verlust nimmt die ganze Minute Volumen aus dem
+        /// Bestand — und genau diese Größe war im NT8-Auftrag offen.
+        /// </summary>
+        public long DroppedBars { get { return _spool.DroppedBars; } }
+        /// <summary>Das in verworfenen Kerzen enthaltene Volumen (Kontrakte).</summary>
+        public decimal DroppedBarVolume { get { return _spool.DroppedBarVolume; } }
         public int Pending { get { return _spool.Pending; } }
 
         /// <summary>Uebertragungsnachweis je Ereignisart und Instrument (§1).</summary>
@@ -293,7 +301,7 @@ namespace QrilConnector.Core
                 ["side"] = side,
                 ["dq"] = dq.ToWire()
             };
-            Enqueue(Protocol.Tick, body);
+            Enqueue(Protocol.Tick, body, FrameArt.Kurs, size);
         }
 
         /// <summary>
@@ -341,7 +349,11 @@ namespace QrilConnector.Core
             {
                 body["price_definition"] = priceDefinition;
             }
-            Enqueue(Protocol.Bar, body);
+            // Volumen MITGEBEN: verwirft der Puffer die Kerze unter Last, ist das
+            // die verlorene Kontraktzahl — die Zahl, die der NT8-Auftrag vom
+            // 03.12.2026 („Verlustmenge qualifizieren") verlangt. Ohne sie waere
+            // der Verlust nur ein Zaehler ohne Größe.
+            Enqueue(Protocol.Bar, body, FrameArt.Kerze, volume);
         }
 
         public void PublishAccount(string accountId, string broker, string status,
@@ -369,7 +381,7 @@ namespace QrilConnector.Core
                 }
                 body["items"] = kasten;
             }
-            Enqueue(Protocol.Account, body);
+            Enqueue(Protocol.Account, body, FrameArt.Konto);
         }
 
         /// <summary>
@@ -544,6 +556,46 @@ namespace QrilConnector.Core
             Enqueue(Protocol.PositionsSnapshot, body);
         }
 
+        /// <summary>
+        /// Vollbestand der Orders am Handelsrechner (``acct.orders_snapshot``).
+        /// </summary>
+        /// <remarks>
+        /// Warum ein eigener Frame: ``exec.order_state`` meldet nur ÄNDERUNGEN.
+        /// Geht eine Meldung verloren, bleibt die Order im Ledger für immer
+        /// ``UNKNOWN`` — am Zielsystem 03.12.2026: 76 Orders. Der Bestand ist der
+        /// vierte Zeuge und die einzige Aussage der PLATTFORM darüber, was
+        /// tatsächlich am Markt liegt.
+        /// <para><b>``complete`` ist Pflicht, nicht Dekoration.</b> Nur wenn die
+        /// Schleife über <c>Account.Orders</c> fehlerfrei durchlief, darf der
+        /// Server „fehlt in der Liste" überhaupt erwägen. Eine Ausnahme setzt
+        /// <c>complete=false</c> und den Fehlertext — sie wird nicht verschluckt.</para>
+        /// </remarks>
+        public void PublishOrdersSnapshot(string accountId, string snapshotId, DateTime takenAt,
+                                          bool complete, JsonArray orders,
+                                          string connectionStatus, string error,
+                                          DateTime? takenFrom = null, DateTime? takenTo = null)
+        {
+            var body = new JsonObject
+            {
+                ["account_id"] = accountId ?? string.Empty,
+                ["snapshot_id"] = snapshotId ?? string.Empty,
+                ["taken_at"] = Protocol.TimeOrNull(takenAt),
+                // Lese- und Meldezeitpunkt getrennt: eine Order, die WÄHREND des
+                // Auslesens entsteht, darf nicht als „fehlt" gelten.
+                ["taken_from"] = takenFrom.HasValue ? Protocol.TimeOrNull(takenFrom.Value) : null,
+                ["taken_to"] = takenTo.HasValue ? Protocol.TimeOrNull(takenTo.Value) : null,
+                ["complete"] = complete,
+                // Tiefe Kopie: der Aufrufer behaelt seine Liste, und derselbe
+                // Knoten kann nicht in zwei Rahmen haengen ("The node already has
+                // a parent" — am Zielsystem schon einmal passiert).
+                ["orders"] = orders == null ? new JsonArray() : (JsonArray)orders.DeepClone(),
+                ["connection_status"] = connectionStatus ?? string.Empty,
+                ["error"] = string.IsNullOrEmpty(error) ? null : error,
+                ["origin"] = _host.Platform
+            };
+            Enqueue(Protocol.OrdersSnapshot, body);
+        }
+
         /// <summary>Ein Fill. Herkunft und Zeitpunkt sind Pflicht, nichts wird geschätzt.</summary>
         public void PublishFill(string clientOrderId, string fillId, decimal quantity,
                                 decimal price, decimal? commission = null, DateTime? time = null,
@@ -611,7 +663,8 @@ namespace QrilConnector.Core
         }
 
         // ── intern ────────────────────────────────────────────────
-        private void Enqueue(string type, JsonObject body)
+        private bool Enqueue(string type, JsonObject body,
+                             FrameArt frameArt = FrameArt.Kurs, decimal volumen = 0m)
         {
             // Sequenz beim EINREIHEN vergeben, nicht beim Senden: der Puffer ist
             // FIFO und es gibt genau einen Sender, also ist Einreih- gleich
@@ -625,14 +678,15 @@ namespace QrilConnector.Core
             // einziger Tick fehlte (alle gemeldeten Nummern lagen in der Ablage).
             // Reihenfolge im Puffer == Reihenfolge der Nummern ist die Bedingung
             // dafür, dass die Lückenbuchhaltung überhaupt etwas aussagt.
+            bool ergebnis = false;
             lock (_einreih)
             {
                 string stream = StreamOf(type, body);
                 // Quotes (bid/ask) sind entbehrlich, wenn der Puffer voll ist:
                 // sie zuerst zu opfern haelt Kurs und Volumen vollstaendig.
+                string side = body["side"]?.GetValue<string>() ?? "";
                 bool quote = type == Protocol.Tick
-                    && (body["side"]?.GetValue<string>() == "bid"
-                        || body["side"]?.GetValue<string>() == "ask");
+                    && (side == "bid" || side == "ask");
                 string art = Integritaet.Art(type, body["side"]?.GetValue<string>());
                 string instr = body["instrument_id"]?.GetValue<string>() ?? "";
                 // **Policy ``quotes`` (Befund 03.11.2026).** Ohne Leser im Server
@@ -643,6 +697,9 @@ namespace QrilConnector.Core
                 if (quote && !_opt.QuotesSenden)
                 {
                     _integrity.ErfasstUndGepuffert(art, instr, false);
+                    // Bewusst nicht gesendet (Policy), nicht "vom Puffer abgewiesen":
+                    // fuer den Aufrufer ist der Fall erledigt, kein Nachsenden.
+                    ergebnis = true;
                 }
                 else
                 {
@@ -654,14 +711,24 @@ namespace QrilConnector.Core
                     seq = _seq.Next(stream);       // Transportsequenz je Strom
                 }
                 var frame = new Frame(type, body, seq, _opt.DeviceId);
-                bool angenommen = _spool.Enqueue(frame.ToJson(), quote);
+                // Entbehrlich sind nur Momentaufnahmen: ein Tick (last) und ein
+                // Quote. Balken, Fills, Orderzustaende und Kontomeldungen
+                // existieren genau einmal — sie duerfen bei vollem Puffer NICHT
+                // verdraengt werden (Regel 4a, gemessen 04.12.2026: 2,77 Mio
+                // Verwuerfe, davon 0 Quotes).
+                bool entbehrlich = quote
+                    || (type == Protocol.Tick && side == "last");
+                bool angenommen = _spool.Enqueue(frame.ToJson(), quote, frameArt,
+                                                 volumen, entbehrlich);
                 // Erfasst wird JEDES Ereignis, das der Adapter liefert — auch das
                 // verworfene. Ohne diese Zeile waere „verworfen" unsichtbar und
                 // der Verlust erst am Server als Luecke sichtbar (§1).
                 _integrity.ErfasstUndGepuffert(art, instr, angenommen);
+                ergebnis = angenommen;
                 }
             }
             lock (_sync) Monitor.PulseAll(_sync);
+            return ergebnis;
         }
 
         private static string StreamOf(string type, JsonObject body)
@@ -1534,7 +1601,8 @@ namespace QrilConnector.Core
                     _letzterStand = sent;
                     Logger.Warn("Puffer: " + _spool.Pending + " offen | gesendet " + sent
                                 + " (" + rate + "/10s) | verworfen " + _spool.Dropped
-                                + " (davon Quotes " + _spool.DroppedQuotes + ")");
+                                + " (davon Quotes " + _spool.DroppedQuotes
+                                + ", Kurs " + _spool.DroppedKurs + ")");
                     // MESSWERTE AN DEN SERVER (Auftrag §5.5): dieselben Zahlen, die
                     // hier im Log stehen, gehen als Status-Frame raus — sonst ist
                     // die Abnahme nur mit Log-Graben auf dem Kundendesktop moeglich.

@@ -1,0 +1,175 @@
+<UserControl x:Class="QRIL.Connect.Desktop.Views.HistoricalView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!--
+    Design 02, in the subset the agent can actually answer.
+
+    Left column: the export form — source (the list comes from the agent, because the data lives
+    where the agent runs, not where the window is), dataset name, kind, resolution, the zone of a
+    local timestamp, formats, resume. One primary button, and it queues a real job through
+    POST /v1/jobs.
+
+    Right column: what this root holds and what the queue is doing. The agent reports partitions and
+    rows written; since it also states how many partitions the run will write, the page prints
+    "2 / 3 (67 %)" — a count over a count, never an estimate. What it still does not print is an
+    ETA or a throughput: Design 02 shows "6.8 M bars/s" and a remaining time, and neither exists as
+    a measurement. A figure that moves without data behind it is the decoration the order forbids (§4).
+  -->
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+      <RowDefinition Height="Auto" />
+    </Grid.RowDefinitions>
+
+    <!-- header -->
+    <Grid Grid.Row="0" Margin="0,0,0,8">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="Auto" />
+      </Grid.ColumnDefinitions>
+      <StackPanel Grid.Column="0">
+        <TextBlock Text="{StaticResource Export.Title}" Style="{StaticResource Text.H1}" />
+        <TextBlock Text="{StaticResource Export.Subtitle}" Style="{StaticResource Text.Muted}" Margin="0,2,0,0" />
+      </StackPanel>
+      <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+        <Button x:Name="LoadSourcesButton" Style="{StaticResource Button.Secondary}"
+                Content="{StaticResource Export.LoadSources}" Click="OnLoadSourcesClicked" Margin="0,0,8,0" />
+        <Button x:Name="RefreshButton" Style="{StaticResource Button.Secondary}"
+                Content="{StaticResource Common.Refresh}" Click="OnRefreshClicked" />
+      </StackPanel>
+    </Grid>
+    <Border Grid.Row="1" Style="{StaticResource Divider}" />
+
+    <!-- body -->
+    <Grid Grid.Row="2" Margin="0,12,0,0">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="360" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+
+      <!-- the form -->
+      <Border Grid.Column="0" Style="{StaticResource Card}" Margin="0,0,12,0" VerticalAlignment="Stretch">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel>
+            <TextBlock Text="{StaticResource Export.SourceDir}" Style="{StaticResource Text.Label}" />
+            <TextBox x:Name="SourceDirBox" Style="{StaticResource Input.Text}" Margin="0,4,0,10" />
+
+            <TextBlock Text="{StaticResource Export.Source}" Style="{StaticResource Text.Label}" />
+            <TextBox x:Name="SourceBox" Style="{StaticResource Input.Text}" Margin="0,4,0,6" />
+            <ScrollViewer MaxHeight="96" VerticalScrollBarVisibility="Auto" Margin="0,0,0,4">
+              <WrapPanel x:Name="SourceList" Orientation="Horizontal" />
+            </ScrollViewer>
+            <TextBlock x:Name="SourcesNote" Style="{StaticResource Text.Muted}" Margin="0,0,0,10"
+                       TextWrapping="Wrap" Visibility="Collapsed" />
+
+            <TextBlock Text="{StaticResource Export.Dataset}" Style="{StaticResource Text.Label}" />
+            <TextBox x:Name="DatasetBox" Style="{StaticResource Input.Text}" Margin="0,4,0,10" />
+
+            <TextBlock Text="{StaticResource Export.Kind}" Style="{StaticResource Text.Label}" />
+            <StackPanel Orientation="Horizontal" Margin="0,4,0,10">
+              <Button x:Name="KindBarsButton" Style="{StaticResource Button.Primary}"
+                      Content="{StaticResource Export.Bars}" Click="OnKindBarsClicked" Margin="0,0,8,0" />
+              <Button x:Name="KindTicksButton" Style="{StaticResource Button.Secondary}"
+                      Content="{StaticResource Export.Ticks}" Click="OnKindTicksClicked" />
+            </StackPanel>
+
+            <TextBlock Text="{StaticResource Export.Timeframe}" Style="{StaticResource Text.Label}" />
+            <TextBox x:Name="TimeframeBox" Style="{StaticResource Input.Text}" Text="1m" Margin="0,4,0,10" />
+
+            <TextBlock Text="{StaticResource Export.TimeZone}" Style="{StaticResource Text.Label}" />
+            <TextBox x:Name="ZoneBox" Style="{StaticResource Input.Text}" Text="UTC" Margin="0,4,0,10" />
+
+            <TextBlock Text="{StaticResource Export.Formats}" Style="{StaticResource Text.Label}" />
+            <StackPanel Margin="0,4,0,10">
+              <CheckBox x:Name="FormatParquet" Style="{StaticResource Check.Field}" Content="Parquet" IsChecked="True" />
+              <CheckBox x:Name="FormatCsv" Style="{StaticResource Check.Field}" Content="CSV" />
+            </StackPanel>
+
+            <CheckBox x:Name="ResumeCheck" Style="{StaticResource Check.Field}"
+                      Content="{StaticResource Export.Resume}" Margin="0,0,0,12" />
+
+            <Button x:Name="StartButton" Style="{StaticResource Button.Primary}"
+                    Content="{StaticResource Export.Start}" Click="OnStartClicked"
+                    MinHeight="{StaticResource Size.Control.Height.Large}" HorizontalAlignment="Stretch" />
+
+            <TextBlock x:Name="FormStatus" Style="{StaticResource Text.Muted}" Margin="0,10,0,0"
+                       TextWrapping="Wrap" Visibility="Collapsed" />
+            <TextBlock x:Name="WorkerNote" Style="{StaticResource Text.Muted}" Margin="0,8,0,0"
+                       TextWrapping="Wrap" Visibility="Collapsed" />
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+
+      <!-- what the root holds, and the queue -->
+      <Grid Grid.Column="1">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="*" />
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <TextBlock Grid.Row="0" Text="{StaticResource Historical.Datasets}" Style="{StaticResource Text.H3}" Margin="0,0,0,8" />
+        <DataGrid Grid.Row="1" x:Name="DatasetGrid" Style="{StaticResource Grid.Base}" MinHeight="120">
+          <DataGrid.Columns>
+            <DataGridTextColumn Header="{StaticResource Column.Dataset}" Binding="{Binding Name}" Width="2*" />
+            <DataGridTextColumn Header="{StaticResource Column.Rows}" Binding="{Binding ExportedRows, StringFormat={}{0:N0}}"
+                                Width="*" ElementStyle="{StaticResource Text.Number}" />
+            <DataGridTextColumn Header="{StaticResource Common.Files}" Binding="{Binding FileCount}"
+                                Width="*" ElementStyle="{StaticResource Text.Number}" />
+            <DataGridTextColumn Header="{StaticResource Column.Status}" Binding="{Binding ExportStatus}" Width="*" />
+            <DataGridTextColumn Header="{StaticResource Column.Quality}" Binding="{Binding QualityStatus}" Width="*" />
+            <DataGridTextColumn Header="{StaticResource Common.Period}" Binding="{Binding PeriodStart}" Width="*" />
+          </DataGrid.Columns>
+        </DataGrid>
+
+        <TextBlock Grid.Row="2" Text="{StaticResource Historical.ExportJob}" Style="{StaticResource Text.H3}" Margin="0,16,0,8" />
+        <DataGrid Grid.Row="3" x:Name="JobGrid" Style="{StaticResource Grid.Base}" MinHeight="120"
+                  SelectionChanged="OnJobSelected">
+          <DataGrid.Columns>
+            <DataGridTextColumn Header="{StaticResource Column.Job}" Binding="{Binding JobId}" Width="2*" />
+            <DataGridTextColumn Header="{StaticResource Column.State}" Binding="{Binding State}" Width="*" />
+            <DataGridTextColumn Header="{StaticResource Column.Kind}" Binding="{Binding Kind}" Width="*" />
+            <DataGridTextColumn Header="{StaticResource Column.Partitions}" Binding="{Binding Partitions}"
+                                Width="*" ElementStyle="{StaticResource Text.Number}" />
+            <DataGridTextColumn Header="{StaticResource Column.Rows}" Binding="{Binding Rows, StringFormat={}{0:N0}}"
+                                Width="*" ElementStyle="{StaticResource Text.Number}" />
+            <DataGridTextColumn Header="{StaticResource Column.Error}" Binding="{Binding Error}" Width="3*" />
+          </DataGrid.Columns>
+        </DataGrid>
+      </Grid>
+    </Grid>
+
+    <!-- the selected job, and what may be done with it -->
+    <Border Grid.Row="3" Style="{StaticResource Card}" Margin="0,12,0,0">
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <StackPanel Grid.Column="0">
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Text="{StaticResource Export.Progress}" Style="{StaticResource Text.Label}"
+                       VerticalAlignment="Center" Margin="0,0,10,0" />
+            <Border x:Name="JobPill" Style="{StaticResource Pill.Unknown}">
+              <TextBlock x:Name="JobState" Style="{StaticResource Pill.Text}"
+                         Foreground="{StaticResource Brush.fg.secondary}" />
+            </Border>
+          </StackPanel>
+          <TextBlock x:Name="JobDetail" Style="{StaticResource Text.Muted}" Margin="0,8,0,0" TextWrapping="Wrap" />
+          <TextBlock x:Name="JobError" Style="{StaticResource Text.Muted}" Margin="0,4,0,0" TextWrapping="Wrap"
+                     Foreground="{StaticResource Brush.bad.fg}" Visibility="Collapsed" />
+        </StackPanel>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+          <Button x:Name="ResumeJobButton" Style="{StaticResource Button.Secondary}"
+                  Content="{StaticResource Export.ResumeJob}" Click="OnResumeJobClicked"
+                  Margin="0,0,8,0" IsEnabled="False" />
+          <Button x:Name="StopJobButton" Style="{StaticResource Button.Danger}"
+                  Content="{StaticResource Export.Stop}" Click="OnStopJobClicked" IsEnabled="False" />
+        </StackPanel>
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>

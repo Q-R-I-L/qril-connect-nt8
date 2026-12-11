@@ -88,7 +88,13 @@ def verify_manifest(dataset_dir: pathlib.Path) -> list[str]:
     manifest = json.loads(path.read_text(encoding="utf-8"))
     problems: list[str] = []
     for entry in manifest.get("files", []):
-        target = dataset_dir / "bars" / entry["path"]
+        # Two layouts exist: bar and tick exports keep their partitions under `bars/`, while the
+        # execution export writes `executions/…` and `trades/…` from the dataset root. The manifest
+        # records the path relative to the layout's own root, so resolve against both rather than
+        # assume one — a wrong assumption reports a healthy dataset as broken.
+        target = dataset_dir / entry["path"]
+        if not target.exists() and (dataset_dir / "bars" / entry["path"]).exists():
+            target = dataset_dir / "bars" / entry["path"]
         if not target.exists():
             problems.append(f"missing file: {entry['path']}")
             continue

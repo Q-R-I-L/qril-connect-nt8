@@ -9,9 +9,7 @@ from pathlib import Path
 import pytest
 
 from qril_connect import cli
-from qril_connect.io_parquet import sha256_file
-from qril_connect.model import UsageError
-from qril_connect.tick import (
+from qril_connect.exporters.tick import (
     TICKS_DIR,
     export_ticks,
     read_ticks_dir,
@@ -19,6 +17,8 @@ from qril_connect.tick import (
     ticks_from_rows,
     validate_ticks,
 )
+from qril_connect.io_parquet import sha256_file
+from qril_connect.model import UsageError
 
 TZ = "America/New_York"
 

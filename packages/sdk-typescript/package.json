@@ -1,0 +1,26 @@
+{
+  "name": "@qril/connect-contracts",
+  "version": "0.1.0",
+  "private": true,
+  "description": "TypeScript types for the QRIL Connect data contracts (generated from the JSON Schemas) and a dependency-free client for the local API.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "types": "./src/client.d.ts",
+  "files": [
+    "src/contracts.ts",
+    "src/client.js",
+    "src/client.d.ts",
+    "README.md"
+  ],
+  "scripts": {
+    "check": "node scripts/check.mjs && node scripts/check-client.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "exports": {
+    ".": "./src/client.js",
+    "./contracts": "./src/contracts.ts",
+    "./client": "./src/client.js"
+  }
+}

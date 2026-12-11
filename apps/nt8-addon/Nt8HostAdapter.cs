@@ -67,6 +67,39 @@ namespace QrilConnector.Nt8
 
         /// <summary>Konfiguration der Orderwache (Allowlist, Limits, Freigabe).</summary>
         public OrderGuard Wache => _wache;
+
+        //: Woher die Wache ihre Grenzen nimmt: aus der Policy-Datei des AGENTEN.
+        //: Das Add-on liest sie nur — geschrieben wird sie von `qrconnect guard write`.
+        //: Damit gibt es genau eine Stelle, an der Orderversand freigegeben wird, und
+        //: sie ist eine Datei mit Pfad, Prüfsumme und Diff.
+        private readonly OrderPolicyWatcher _policyWatcher = new OrderPolicyWatcher();
+        private OrderPolicyLoad _policy = OrderPolicyLoad.Missing(OrderPolicyFile.DefaultPath());
+
+        /// <summary>Zuletzt gelesene Policy (Zustand, Pfad, Fehler) — für Diagnose und UI.</summary>
+        public OrderPolicyLoad Policy => _policy;
+
+        /// <summary>Die Policy-Datei neu lesen und in die bestehende Wache übernehmen.</summary>
+        public OrderPolicyLoad ReloadPolicy()
+        {
+            PolicyAnwenden(OrderPolicyFile.Load(_policyWatcher.Path));
+            return _policy;
+        }
+
+        private void PolicyAnwenden(OrderPolicyLoad geladen)
+        {
+            if (geladen == null) return;
+            _policy = geladen;
+            //: fail-closed: eine kaputte Datei schaltet ab, sie lässt nicht „fast alles" durch.
+            _wache.UpdatePolicy(geladen.Ok ? geladen.Policy : OrderGuardPolicy.FailClosed());
+            string zeile = "Orderwache: policy " + geladen.Status + " (" + geladen.Path + ")";
+            if (geladen.Ok)
+                zeile += " enabled=" + (geladen.Policy.Enabled ? "ja" : "nein") +
+                         " dry_run=" + (geladen.Policy.DryRun ? "ja" : "nein") +
+                         " konten=" + geladen.Policy.AllowedAccounts.Count;
+            else if (geladen.Errors.Count > 0)
+                zeile += " — " + string.Join("; ", geladen.Errors);
+            _log(zeile);
+        }
         private readonly object _sync = new object();
 
         private bool _statusGebunden;
@@ -106,6 +139,10 @@ namespace QrilConnector.Nt8
         //: ``complete = false`` heisst: die Erfassung ist gescheitert — der
         //: Empfänger darf daraus NICHTS ableiten (kein „flach", kein „0").
         public Action<string, string, DateTime, bool, JsonArray, JsonArray, string, string, DateTime, DateTime> OnPositionsSnapshot;
+        //: Vollbestand der Orders (Paket 4): vollstaendig, orders[], connectionStatus,
+        //: fehler, takenFrom, takenTo. Der vierte Zeuge neben OrderUpdate,
+        //: ExecutionUpdate und dem Ledger des Servers.
+        public Action<string, string, DateTime, bool, JsonArray, string, string, DateTime, DateTime> OnOrdersSnapshot;
         public Action<string, string, decimal, string, string> OnAccount;
         //: Historie-Import (jobId, chunkNo, instrumentId, records).
         public Action<string, int, string, JsonArray> OnHistChunk;
@@ -116,6 +153,9 @@ namespace QrilConnector.Nt8
         public Nt8HostAdapter(Action<string> log)
         {
             _log = log ?? (_ => { });
+            //: Beim Start einmal lesen: eine vorhandene Policy gilt sofort, eine fehlende
+            //: oder kaputte lässt alles aus (fail-closed).
+            PolicyAnwenden(_policyWatcher.Poll());
         }
 
         public string Platform => "ninjatrader";
@@ -563,6 +603,119 @@ namespace QrilConnector.Nt8
             }
         }
 
+        // ── Orderbestand (Paket 4 des NT8-Auftrags) ──────────────────────────
+        // ``OrderUpdate`` feuert nur bei AENDERUNG. Geht eine Meldung verloren
+        // (Transport, Verwurf, Neustart), bleibt die Order in QRIL fuer immer
+        // UNKNOWN — am Zielsystem 03.12.2026: 76 Orders. Der Bestand aus
+        // ``Account.Orders`` ist der vierte Zeuge: er sagt, was am Markt LIEGT.
+        //: Takt fuer den Orderbestand (300 s). Haeufiger waere Last ohne neue
+        //: Aussage; seltener liesse einen Reconnect zu lange blind.
+        private System.Threading.Timer _ordersTakt;
+        private DateTime _letzterOrderbestand = DateTime.MinValue;
+
+        /// <summary>Vollbestand der Orders aller gebundenen Konten (Takt).</summary>
+        private void OrderbestandTakt()
+        {
+            try
+            {
+                Account[] kopie;
+                lock (_sync) { kopie = new Account[_konten.Count]; _konten.CopyTo(kopie); }
+                foreach (Account a in kopie) OrderbestandMelden(a);
+            }
+            catch (Exception ex) { _log("Orderbestand (Takt) nicht lesbar: " + ex.Message); }
+        }
+
+        /// <summary>
+        /// Den Orderbestand eines Kontos als VOLLBESTAND melden.
+        ///
+        /// Drei Aussagen wie beim Positionsbestand: ``complete`` nur, wenn die
+        /// Schleife ueber <c>Account.Orders</c> fehlerfrei durchlief und JEDE
+        /// Order eine Kennung hatte; sonst der Fehlertext. ``snapshot_id`` mit
+        /// Konto + Sitzung + Zaehler + Zeit, damit ein verspaeteter Bestand
+        /// nicht einen neueren ueberschreibt. Und je Order Kennung, Venue-Kennung,
+        /// Instrument, Seite, Typ, Menge, gefuellt, Preis/Stop und Zustand — genau
+        /// die Felder, mit denen der Server den Ledger abgleichen kann.
+        /// </summary>
+        private void OrderbestandMelden(Account a)
+        {
+            if (a == null) return;
+            var senke = OnOrdersSnapshot;
+            if (senke == null) return;               // alter Kern ohne diesen Frame
+
+            DateTime takenFrom = DateTime.UtcNow;
+            DateTime takenAt = takenFrom;
+            var zeilen = new JsonArray();
+            var fehler = new List<string>();
+            bool vollstaendig = true;
+            string status;
+            try { status = a.ConnectionStatus.ToString(); } catch { status = "Unbekannt"; }
+
+            try
+            {
+                foreach (Order o in a.Orders)
+                {
+                    if (o == null)
+                    {
+                        vollstaendig = false;
+                        fehler.Add("Order ohne Objekt");
+                        continue;
+                    }
+                    // Manuell im Control-Center gesetzte Orders tragen Name = ""
+                    // (leerer String, nicht null) — die OrderId ist dann die
+                    // einzige Kennung. Genau daran scheiterte am 23.10. die
+                    // Zuordnung von Handorders.
+                    string cid = o.Name;
+                    if (string.IsNullOrEmpty(cid)) cid = o.OrderId;
+                    if (string.IsNullOrEmpty(cid))
+                    {
+                        vollstaendig = false;
+                        fehler.Add("Order ohne Kennung");
+                        continue;
+                    }
+                    var z = new JsonObject
+                    {
+                        ["client_order_id"] = cid,
+                        ["venue_order_id"] = o.OrderId ?? string.Empty,
+                        ["instrument_id"] = o.Instrument == null ? string.Empty : o.Instrument.FullName,
+                        ["side"] = SeiteProp(o),
+                        ["order_type"] = OrdertypProp(o),
+                        ["state"] = MapState(o.OrderState) ?? string.Empty,
+                        ["state_raw"] = MapStateRaw(o.OrderState)
+                    };
+                    decimal? menge = ZahlPropOrNull(o, "Quantity");
+                    if (menge.HasValue) z["qty"] = Protocol.Dec(menge.Value);
+                    z["filled_qty"] = Protocol.Dec((decimal)o.Filled);
+                    decimal? preis = ZahlPropOrNull(o, "LimitPrice");
+                    if (preis.HasValue && preis.Value > 0m) z["price"] = Protocol.Dec(preis.Value);
+                    decimal? stop = ZahlPropOrNull(o, "StopPrice");
+                    if (stop.HasValue && stop.Value > 0m) z["stop"] = Protocol.Dec(stop.Value);
+                    DateTime zeit = ZeitProp(o, "Time");
+                    if (zeit != DateTime.MinValue) z["created_at"] = Protocol.Time(zeit);
+                    zeilen.Add(z);
+                }
+            }
+            catch (Exception ex)
+            {
+                vollstaendig = false;
+                fehler.Add(ex.GetType().Name + ": " + ex.Message);
+                _log("Orderbestand unvollstaendig (" + a.Name + "): " + ex.Message);
+            }
+
+            DateTime takenTo = DateTime.UtcNow;
+            string konto = a.Name ?? string.Empty;
+            lock (_bestandSync)
+            {
+                if (takenAt < _letzterOrderbestand) return;      // Ueberholung
+                long nr = ++_snapshotZaehler;
+                string snapshotId = konto + "-" + _sitzung + "-o" + nr.ToString(CultureInfo.InvariantCulture)
+                    + "-" + takenAt.ToString("yyyyMMdd'T'HHmmssfff'Z'", CultureInfo.InvariantCulture);
+                string fehlerText = fehler.Count == 0 ? null : string.Join(" | ", fehler);
+                senke(konto, snapshotId, takenAt, vollstaendig, zeilen, status,
+                      fehlerText, takenFrom, takenTo);
+                _letzterOrderbestand = takenAt;
+            }
+        }
+
         /// <summary>Konten binden. Wird bei State.Active des Add-ons gerufen.</summary>
         public void Attach()
         {
@@ -580,6 +733,7 @@ namespace QrilConnector.Nt8
                     // Bestand sofort melden — sonst haengt die Flaeche an einem
                     // Stand, den nur ein Ereignis aktualisiert haette.
                     PositionenMelden(a);
+                    OrderbestandMelden(a);
                 }
                 // AccountStatusUpdate haengt am TYP, nicht am Konto (CS0176).
                 if (!_statusGebunden)
@@ -597,6 +751,13 @@ namespace QrilConnector.Nt8
                 {
                     _positionsTakt = new System.Threading.Timer(_ => PositionenTakt(), null,
                                                                 30000, 30000);
+                }
+                // Orderbestand seltener (300 s): er aendert sich nur, wenn jemand
+                // handelt, und jede Meldung ist ein vollstaendiger Frame.
+                if (_ordersTakt == null)
+                {
+                    _ordersTakt = new System.Threading.Timer(_ => OrderbestandTakt(), null,
+                                                             300000, 300000);
                 }
             }
         }
@@ -622,6 +783,11 @@ namespace QrilConnector.Nt8
                 {
                     try { _positionsTakt.Dispose(); } catch { }
                     _positionsTakt = null;
+                }
+                if (_ordersTakt != null)
+                {
+                    try { _ordersTakt.Dispose(); } catch { }
+                    _ordersTakt = null;
                 }
                 foreach (var r in _requests.Values)
                 {
@@ -1350,6 +1516,10 @@ namespace QrilConnector.Nt8
             error = string.Empty;
             try
             {
+                //: Geänderte Policy greift ohne NT8-Neustart (der riss die Datenstrecke ab).
+                //: Ein `stat` je Order, nicht je Tick.
+                PolicyAnwenden(_policyWatcher.Poll());
+
                 string kontoName = Str(intent, "account_id");
                 string instName = StripVenue(Str(intent, "instrument_id"));
                 Account konto = null;

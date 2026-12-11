@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The native shell: navigation, connection bar, status bar, and the views that read the agent's
+    loopback API. It holds no export logic and no order path — the process boundary the order asks
+    for (§1) is exactly the reason the agent owns both.
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>QRIL.Connect.Desktop</RootNamespace>
+    <AssemblyName>QRIL.Connect.Desktop</AssemblyName>
+    <ApplicationIcon />
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <Version>0.1.0</Version>
+    <Company>QRIL</Company>
+    <Product>QRIL Connect</Product>
+    <Description>QRIL Connect — NinjaTrader 8 Edition: local control centre for historical data exports.</Description>
+    <!-- The window renders with the app manifest's DPI awareness; 100-200 % is a test matrix item
+         (UI-07), not a guess to be made here. -->
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\QRIL.Connect.DesignSystem\QRIL.Connect.DesignSystem.csproj" />
+  </ItemGroup>
+
+</Project>

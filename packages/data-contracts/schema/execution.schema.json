@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://qril.io/schema/qril-connect/execution/1.0.0.json",
+  "title": "Execution (fill)",
+  "description": "One fill as the broker reported it, not a trade round-trip. Several executions make one round-trip, and that derivation is a separate record: native executions are never overwritten by a derived trade. An execution without a broker-side identifier is not imported, because deduplication is only possible when the source names the fill.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version", "account_id", "instrument", "contract", "execution_id",
+    "order_id", "side", "quantity", "price", "utc_us", "source"
+  ],
+  "properties": {
+    "schema_version": { "const": "1.0.0" },
+    "account_id": { "type": "string", "minLength": 1, "maxLength": 64, "description": "Broker account identifier. Accounts are never mixed in one dataset." },
+    "instrument": { "type": "string", "pattern": "^[A-Z0-9]{1,6}$" },
+    "contract": { "type": "string", "minLength": 1, "maxLength": 32 },
+    "execution_id": { "type": "string", "minLength": 1, "maxLength": 128, "description": "Broker-side unique identifier of this fill. The deduplication key: importing the same execution twice must collapse on this field." },
+    "order_id": { "type": "string", "minLength": 1, "maxLength": 128, "description": "Broker-side order identifier this fill belongs to." },
+    "client_order_id": { "type": ["string", "null"], "maxLength": 128, "description": "The caller's own identifier, when the submission carried one. null means none was sent, never a generated stand-in." },
+    "side": { "enum": ["buy", "sell"], "description": "Side of the fill itself. A sell fill may close a long position." },
+    "position_effect": { "enum": ["open", "close", "unknown", null], "description": "unknown is a value: a broker that does not report it must not be guessed by comparing against a position the tool reconstructed itself." },
+    "quantity": { "type": "number", "exclusiveMinimum": 0, "description": "Always positive; direction is carried by side. A partial fill is its own execution." },
+    "price": { "type": "number", "exclusiveMinimum": 0 },
+    "utc_us": { "type": "integer", "minimum": 0, "description": "UTC microseconds of the fill." },
+    "commission": { "type": ["number", "null"], "description": "null means the broker did not report it. 0 means it reported zero — the two are not interchangeable." },
+    "commission_source": { "enum": ["broker", "provider", "schedule", "unknown", null], "description": "Where the commission number came from. A fee with no stated origin is a guess with decimals." },
+    "fees_currency": { "type": ["string", "null"], "pattern": "^[A-Z]{3}$" },
+    "liquidity": { "enum": ["maker", "taker", "unknown", null] },
+    "venue": { "type": ["string", "null"], "maxLength": 64 },
+    "source": { "type": "string", "minLength": 1, "maxLength": 64, "description": "e.g. nt8, a provider name, or a CSV import label." },
+    "dataset_id": { "type": ["string", "null"] },
+    "import_job_id": { "type": ["string", "null"] },
+    "validation_state": { "enum": ["PASS", "FAIL", "UNKNOWN"], "description": "UNKNOWN is the default until the record was checked against a second source or a broker statement." }
+  }
+}

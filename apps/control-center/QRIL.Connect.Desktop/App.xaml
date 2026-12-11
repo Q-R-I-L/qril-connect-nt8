@@ -1,0 +1,10 @@
+<Application x:Class="QRIL.Connect.Desktop.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!--
+    No StartupUri: the window is created in code after the theme is applied. A window that renders
+    once with default WPF styling and then swaps palettes is a visible flash, and on a 4K screen it
+    is a long one.
+  -->
+  <Application.Resources />
+</Application>

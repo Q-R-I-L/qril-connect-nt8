@@ -24,10 +24,10 @@ import re
 from collections import defaultdict
 from typing import Any
 
-from .export import BARS_DIR, COMPLETE, partition_path, require_manifest
+from .exporters.export import BARS_DIR, COMPLETE, partition_path, require_manifest
 from .io_parquet import read_bars_parquet_dir, write_bars_parquet
 from .manifest import build_manifest, write_manifest
-from .model import Bar, QcError, UsageError, day_in_tz
+from .model import SCHEMA_VERSION, Bar, QcError, UsageError, day_in_tz
 
 VOLUME = "volume"
 CALENDAR = "calendar"
@@ -115,6 +115,10 @@ def _roll_by_volume(
                     "day": day.isoformat(),
                     "from": active,
                     "to": best,
+                    # The volumes that decided the roll are part of the record: a later report can
+                    # then say whether the roll went into thin volume without re-reading the source.
+                    "volume_from": contract_day_volume[active].get(day, 0),
+                    "volume_to": contract_day_volume[best][day],
                     "reason": (
                         f"volume: {best} {contract_day_volume[best][day]} > "
                         f"{active} {contract_day_volume[active].get(day, 0)}"
@@ -160,6 +164,8 @@ def _roll_by_calendar(
                 "day": roll_day.isoformat(),
                 "from": current,
                 "to": following,
+                "volume_from": contract_day_volume[current].get(roll_day, 0),
+                "volume_to": contract_day_volume[following].get(roll_day, 0),
                 "reason": (
                     f"calendar: {roll_days} session(s) before expiry {expiry.isoformat()}"
                     f" ({timezone})"
@@ -167,6 +173,76 @@ def _roll_by_calendar(
             }
         )
     return rolls
+
+
+def roll_plan(
+    source_dir: pathlib.Path | str,
+    *,
+    rule: str = VOLUME,
+    roll_days: int = 0,
+    contracts_file: pathlib.Path | str | None = None,
+    tz: str = "America/New_York",
+) -> dict[str, Any]:
+    """What the roll rule would decide, without writing a derived series.
+
+    This is the part a user needs to see *before* a continuous series exists: which contract is
+    active when, on which day the roll happens, and the evidence. `continuous` uses the same two
+    rule functions, so the plan and the series cannot disagree.
+    """
+    source_dir = pathlib.Path(source_dir)
+    if rule not in ROLL_RULES:
+        raise UsageError(f"unknown roll rule {rule!r}: expected one of {', '.join(ROLL_RULES)}")
+    rows = read_bars_parquet_dir(source_dir / BARS_DIR)
+    if not rows:
+        raise QcError(f"no bars under {source_dir / BARS_DIR}")
+
+    instruments = sorted({row["instrument"] for row in rows})
+    if len(instruments) != 1:
+        raise UsageError(f"source mixes instruments {instruments}: plan one instrument at a time")
+    instrument = instruments[0]
+
+    volume: dict[str, dict[dt.date, int]] = defaultdict(lambda: defaultdict(int))
+    bars: dict[str, int] = defaultdict(int)
+    expected_by_contract: dict[str, dict[dt.date, int]] = defaultdict(lambda: defaultdict(int))
+    for row in rows:
+        day = day_in_tz(row["bar_utc_us"], tz)
+        volume[row["contract"]][day] += int(row["volume"])
+        expected_by_contract[row["contract"]][day] += 1
+        bars[row["contract"]] += 1
+
+    expiries = _load_contract_metadata(pathlib.Path(contracts_file) if contracts_file else None)
+    if rule == CALENDAR:
+        rolls = _roll_by_calendar(dict(volume), expiries, roll_days, tz)
+    else:
+        rolls = _roll_by_volume(dict(volume))
+
+    contracts = []
+    for contract in sorted(volume, key=lambda c: (contract_order(c), c)):
+        days = sorted(volume[contract])
+        contracts.append(
+            {
+                "contract": contract,
+                "bars": bars[contract],
+                "sessions": len(days),
+                "first_day": days[0].isoformat(),
+                "last_day": days[-1].isoformat(),
+                "volume": sum(volume[contract].values()),
+            }
+        )
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "dataset": str(source_dir),
+        "instrument": instrument,
+        "rule": rule,
+        "roll_days": roll_days if rule == CALENDAR else None,
+        "zone": tz,
+        "contracts": contracts,
+        "rolls": rolls,
+        "note": (
+            "a plan, not a series: nothing was written and no price was adjusted. "
+            "`qrconnect continuous` applies exactly these decisions."
+        ),
+    }
 
 
 def build_continuous(

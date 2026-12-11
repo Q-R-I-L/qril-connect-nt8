@@ -8,7 +8,7 @@ namespace QrilConnector.Core
 {
     /// <summary>
     /// Protokoll v1 — die Client-Seite desselben Vertrags, den
-    /// die Gegenstelle serverseitig durchsetzt.
+    /// <c>connector_gateway/protocol.py</c> serverseitig durchsetzt.
     /// </summary>
     /// <remarks>
     /// Drei Regeln sind hier **Bauart**, nicht Disziplin:
@@ -27,7 +27,7 @@ namespace QrilConnector.Core
         public const int Version = 1;
         public const int MaxFrameBytes = 256 * 1024;
 
-        // Typen (identisch zur Gegenstelle)
+        // Typen (identisch zu connector_gateway/protocol.py)
         public const string Hello = "hello";
         public const string HelloAck = "hello_ack";
         public const string Heartbeat = "heartbeat";
@@ -59,6 +59,13 @@ namespace QrilConnector.Core
         //: „Position 0" von „Meldung kam nie an" nicht unterscheidbar — genau
         //: daran war am 28.10.2026 nicht entscheidbar, ob ein Konto flach ist.
         public const string PositionsSnapshot = "acct.positions_snapshot";
+        //: VOLLBESTAND der Orders am Handelsrechner (Paket 4, additiv).
+        //: ``exec.order_state`` meldet nur Aenderungen; fehlt eine Meldung,
+        //: bleibt die Order im Ledger fuer immer UNKNOWN (76 Orders am 03.12.).
+        //: Dieser Frame ist der vierte Zeuge — mit Kennung, Vollstaendigkeit
+        //: und Meldezeitpunkt, damit „fehlt" nicht wie „storniert" aussieht.
+        public const string OrdersSnapshot = "acct.orders_snapshot";
+
         //: Historie-Import: Server fragt an, der Adapter schickt Tagesbloecke.
         public const string HistRequest = "hist.request";
         public const string HistChunk = "hist.chunk";

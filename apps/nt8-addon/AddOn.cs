@@ -22,6 +22,7 @@ namespace QrilConnector.Nt8
     public class QrilConnectorAddOn : AddOnBase
     {
         private QrilRuntime _runtime;
+        private HistoryPipeHost _historyPipe;
 
         protected override void OnStateChange()
         {
@@ -29,7 +30,8 @@ namespace QrilConnector.Nt8
             {
                 case State.SetDefaults:
                     Name = "QRIL Connector";
-                    Description = "Sendet Marktdaten und Kontozustand an QRIL (ausgehender Kanal).";
+                    Description = "Sendet Marktdaten und Kontozustand an QRIL (ausgehender Kanal) "
+                                  + "und liefert Historie über das lokale Rohr aus.";
                     break;
 
                 case State.Active:
@@ -42,13 +44,98 @@ namespace QrilConnector.Nt8
                     {
                         QrilLog.Write("Start fehlgeschlagen: " + ex);
                     }
+                    //: Der Historien-Dienst hängt ABSICHTLICH nicht an der
+                    //: QRIL-Konfiguration: er ist der Kern des offenen Produkts
+                    //: („Export ohne manuellen CSV-Schritt"). Ohne
+                    //: `C:\qril\connector.json` blieb das Add-on bisher passiv —
+                    //: dann gäbe es auch keinen Weg, Historie zu holen.
+                    StartHistoryPipe();
                     break;
 
                 case State.Terminated:
+                    StopHistoryPipe();
                     try { _runtime?.Dispose(); } catch { }
                     _runtime = null;
                     QrilLog.Write("Add-on beendet");
                     break;
+            }
+        }
+
+        /// <summary>
+        /// Startet den Rohrhahn (`\\.\pipe\qril-connect`, Protokoll 1: Historie und Snapshot).
+        /// Abschaltbar über `C:\qril\connect.json` → <c>{"history_pipe": 0}</c>;
+        /// Quelle ist `Nt8HistorySource` (BarsRequest).
+        /// </summary>
+        private void StartHistoryPipe()
+        {
+            try
+            {
+                if (HistoryPipeEnabled() == false)
+                {
+                    QrilLog.Write("history: abgeschaltet (connect.json: history_pipe=0)");
+                    return;
+                }
+                Version version = typeof(QrilConnectorAddOn).Assembly.GetName().Version;
+                string addonVersion = version != null ? version.ToString() : "0";
+                string ntVersion = "";
+                try { ntVersion = typeof(Account).Assembly.GetName().Version?.ToString() ?? ""; }
+                catch { }
+                //: Ein Rohr, zwei Fähigkeiten: Historie (WP-04) und Preis-Snapshot (OB-06).
+                var server = new AddonServer(
+                    new Nt8HistorySource(QrilLog.Write), addonVersion, ntVersion, QrilLog.Write,
+                    new Nt8QuoteSource(QrilLog.Write), OrderSink());
+                _historyPipe = new HistoryPipeHost(server, HistoryWire.PipeName, QrilLog.Write);
+                _historyPipe.Start();
+            }
+            catch (Exception ex)
+            {
+                // Ein Rohr, das nicht startet, darf den Live-Kanal nicht mitreissen.
+                QrilLog.Write("history: pipe not started: " + ex.GetType().Name + ": " + ex.Message);
+                _historyPipe = null;
+            }
+        }
+
+        /// <summary>
+        /// Der Order-Sink haengt am LAUFENDEN Adapter — nur der kennt die Wache mit der Policy.
+        ///
+        /// Ohne Adapter (Start fehlgeschlagen, oder der Rohrdienst startet vor ihm) wird kein Sink
+        /// angeboten: der Gruss sagt dann "keine Orders", und der Agent antwortet
+        /// `NO_ORDER_SERVICE`, statt eine Order zu schicken, die niemand prueft.
+        /// </summary>
+        private IOrderSink OrderSink()
+        {
+            Nt8HostAdapter host = _runtime == null ? null : _runtime.Host;
+            if (host == null)
+            {
+                QrilLog.Write("orders: kein Adapter — der Rohrdienst bietet order.submit nicht an");
+                return null;
+            }
+            return new HostOrderSink(host);
+        }
+
+        private void StopHistoryPipe()
+        {
+            try { _historyPipe?.Dispose(); } catch { }
+            _historyPipe = null;
+        }
+
+        /// <summary>Standard AN. Nur ein ausdrückliches 0 schaltet ab.</summary>
+        private static bool HistoryPipeEnabled()
+        {
+            return AddonSwitches.HistoryPipeEnabled(ConfigText());
+        }
+
+        private static string? ConfigText()
+        {
+            const string path = @"C:\qril\connect.json";
+            try
+            {
+                return File.Exists(path) ? File.ReadAllText(path) : null;
+            }
+            catch
+            {
+                // Nicht lesbar = keine Schalter = sichere Vorgaben.
+                return null;
             }
         }
     }
@@ -65,12 +152,28 @@ namespace QrilConnector.Nt8
             new Dictionary<string, Dictionary<string, decimal>>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, DateTime> _kontoPublish =
             new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
+        //: Zuletzt gesehener Verbindungszustand je Konto. Ein Wechsel (z. B.
+        //: ``Connected`` nach einem Reconnect) ist ein NEUER autoritativer
+        //: Stand und wird sofort gemeldet — nicht erst, wenn NT8 zufaellig das
+        //: naechste AccountItem feuert. Ohne diesen Anlass blieb der Kasten
+        //: nach Pairing/Reconnect leer.
+        private readonly Dictionary<string, string> _kontoStatus =
+            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         private readonly object _kontoLock = new object();
         public const string ConfigPath = @"C:\qril\connector.json";
 
         private readonly Action<string> _log;
         private ConnectorClient _client;
         private Nt8HostAdapter _host;
+
+        /// <summary>
+        /// Der Adapter fuer den Rohrdienst (Order-Sink). Absichtlich `internal`: die Wache mit der
+        /// Policy lebt hier, und ein zweiter Adapter wuerde die Konto-Events doppelt binden.
+        /// </summary>
+        internal Nt8HostAdapter Host
+        {
+            get { return _host; }
+        }
         //: Ticks, die aelter als diese Grenze sind, gelten als Nachlieferung.
         //: Konfigurierbar (connector.json: max_tick_lag_seconds), weil der Wert eine
         //: Eigenschaft der PLATTFORM ist, nicht des Connectors: gemessen 22.10. lag
@@ -79,6 +182,17 @@ namespace QrilConnector.Nt8
         //: Messung neu zu bauen.
         private double VerzugsgrenzeSekunden = 900.0;
         private long _verworfen;
+        //: Summen ueber die ganze Laufzeit (werden NICHT je Meldung zurueckgesetzt).
+        //: Ohne sie war „verworfen" nur ein Fensterwert und die Frage aus dem
+        //: NT8-Auftrag („Verlustmenge qualifizieren") nicht zu beantworten.
+        private long _verworfenGesamt;
+        private decimal _verworfenVolumen;
+        //: Drosselung und Stand der Kerzenverlust-Meldung. Der Zeitstempel ist ein
+        //: DateTime (nicht long): auf net48 ist ``DateTime - long`` nicht definiert,
+        //: und der Fehler faellt erst im Windows-Build auf.
+        private DateTime _letzteKerzenMeldung = DateTime.MinValue;
+        private long _letzteKerzenZahl;
+        private decimal _letztesKerzenVolumen;
         private double _summeVerzug;
         private long _anzahlVerzug;
         //: Gleitendes Fenster der Tick-Verzoegerung (Sekunden), 2048 Proben.
@@ -147,6 +261,26 @@ namespace QrilConnector.Nt8
         }
 
         /// <summary>
+        /// Darf das Add-on `ConnectOnStartup` setzen? **Standard AUS** (Audit-Befund S9): der
+        /// Schalter verändert dauerhaft eine Einstellung des Handelsrechners, also nur auf
+        /// ausdrückliches `"connect_on_startup": 1` in `C:\qril\connect.json`.
+        /// </summary>
+        private static bool ConnectOnStartupAllowed()
+        {
+            const string path = @"C:\qril\connect.json";
+            string text = null;
+            try
+            {
+                if (File.Exists(path)) text = File.ReadAllText(path);
+            }
+            catch
+            {
+                // Nicht lesbar = keine Schalter = sichere Vorgabe (aus).
+            }
+            return AddonSwitches.ConnectOnStartupAllowed(text);
+        }
+
+        /// <summary>
         /// Sorgt dafür, dass die Handelsverbindung steht — dauerhaft und ohne Klick.
         /// </summary>
         /// <remarks>
@@ -159,6 +293,11 @@ namespace QrilConnector.Nt8
         /// NT8 merkt es sich) und `Connection.Connect` als Sofortmaßnahme, falls
         /// die Verbindung trotzdem steht. Beides nur für echte Handelsverbindungen —
         /// Playback wird nicht angefasst.
+        ///
+        /// **Seit dem Security-Befund S9 ist der erste Hebel opt-in:** er verändert eine
+        /// Einstellung des Handelsrechners dauerhaft, also nur wenn `C:\qril\connect.json`
+        /// ausdrücklich `{"connect_on_startup": 1}` sagt (`AddonSwitches`, prüfbar im Selbsttest).
+        /// Der zweite Hebel (Sofortverbindung) wird unverändert nicht benutzt.
         /// </remarks>
         private void SichereVerbindung()
         {
@@ -172,7 +311,7 @@ namespace QrilConnector.Nt8
                         string provider = c.Options.Provider.ToString();
                         if (provider.IndexOf("Playback", StringComparison.OrdinalIgnoreCase) >= 0) continue;
 
-                        if (!c.Options.ConnectOnStartup)
+                        if (!c.Options.ConnectOnStartup && ConnectOnStartupAllowed())
                         {
                             c.Options.ConnectOnStartup = true;
                             _log("Verbindung " + c.Options.Name + " (" + provider
@@ -269,7 +408,12 @@ namespace QrilConnector.Nt8
                 // hello/ack (Ergaenzungsauftrag §1). Die Serverdiagnose nennt
                 // fehlende Berichte "Add-on aelter als 0.6.0" — eine Fassung,
                 // die das kann und sich 0.5.0 nennt, macht diese Aussage falsch.
-                ConnectorVersion = "0.6.0",
+                // 0.7.1 (2026-12-11): Paket 4 (acct.orders_snapshot beim Binden und
+                // alle 300 s) und die Puffer-Policy, die Einmal-Frames nicht mehr
+                // verdraengt. Ohne die Versionsnummer war am Server nicht erkennbar,
+                // ob der Orderbestand ueberhaupt gesendet werden kann — das Geraet
+                // meldete nach dem Bau weiter die alte Fassung.
+                ConnectorVersion = "0.7.1",
                 HeartbeatSeconds = Int("heartbeat_s", 5),
                 SpoolCapacity = Int("spool_capacity", 20000),
                 // 0 = Quotes (bid/ask) nicht senden. Sie haben im Server keinen
@@ -373,6 +517,26 @@ namespace QrilConnector.Nt8
                     try { _aggregator.Flush(DateTime.UtcNow); } catch { }
                     try { _sekundenAggregator?.Flush(DateTime.UtcNow); } catch { }
                     try { _client.FlushSpoolToDisk(); } catch { }
+                    // Verlustbuchhaltung sichtbar halten: eine verworfene Kerze ist
+                    // eine verlorene Minute Volumen. Der Auftrag vom 03.12.2026
+                    // verlangt die MENGE, nicht nur „es wurde etwas verworfen".
+                    try
+                    {
+                        long kerzen = _client.DroppedBars;
+                        decimal volumen = _client.DroppedBarVolume;
+                        if ((kerzen != _letzteKerzenZahl || volumen != _letztesKerzenVolumen)
+                            && (DateTime.UtcNow - _letzteKerzenMeldung).TotalSeconds >= 60)
+                        {
+                            _letzteKerzenMeldung = DateTime.UtcNow;
+                            _letzteKerzenZahl = kerzen;
+                            _letztesKerzenVolumen = volumen;
+                            _log("Kerzenverlust im Puffer: " + kerzen + " Kerzen, "
+                                 + volumen + " Kontrakte Volumen (Puffer offen "
+                                 + _client.Pending + ", Kursverluste gesamt "
+                                 + _client.DroppedKurs + ")");
+                        }
+                    }
+                    catch { }
                 },
                 null, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(2));
 
@@ -425,6 +589,10 @@ namespace QrilConnector.Nt8
                 if (alter > VerzugsgrenzeSekunden)
                 {
                     _verworfen++;
+                    _verworfenGesamt++;
+                    // Verlustmenge, nicht nur Verlustzahl: je Tick ist die Menge
+                    // bekannt, also ist die fehlende Kontraktzahl exakt summierbar.
+                    if (seite == "last") _verworfenVolumen += menge;
                     _juengsterVerworfen = zeit;
                     if ((DateTime.UtcNow - _letzteVerwurfMeldung).TotalSeconds >= 60)
                     {
@@ -432,7 +600,9 @@ namespace QrilConnector.Nt8
                         _log("Tick-Nachlieferung verworfen: " + _verworfen
                              + " Ticks, juengster " + _juengsterVerworfen.ToString("HH:mm:ss")
                              + " (Verzug " + (int)alter + " s > Grenze " + (int)VerzugsgrenzeSekunden
-                             + " s) - kein Live-Tick innerhalb der Grenze");
+                             + " s) - kein Live-Tick innerhalb der Grenze; gesamt "
+                             + _verworfenGesamt + " Ticks / " + _verworfenVolumen
+                             + " Kontrakte Volumen");
                         _verworfen = 0;
                     }
                     return;
@@ -514,6 +684,14 @@ namespace QrilConnector.Nt8
                                          flach, status, fehler, von, bis) =>
                 _client.PublishPositionsSnapshot(konto, snapshotId, takenAt, vollstaendig,
                                                  positionen, flach, status, fehler, von, bis);
+            // Orderbestand (Paket 4): die Liste, die am Geraet wirklich liegt.
+            // ``exec.order_state`` meldet nur Aenderungen — fehlt eine, bliebe die
+            // Order im Ledger fuer immer UNKNOWN. Fehlt der Kern-Frame, bleibt der
+            // Haken null und der Adapter meldet nichts (kein stiller Teilerfolg).
+            _host.OnOrdersSnapshot = (konto, snapshotId, takenAt, vollstaendig, orders,
+                                      status, fehler, von, bis) =>
+                _client.PublishOrdersSnapshot(konto, snapshotId, takenAt, vollstaendig, orders,
+                                              status, fehler, von, bis);
             _host.OnAccount = (konto, item, wert, provider, status) =>
                 KontoVerarbeiten(konto, item, wert, provider, status);
             // Historie-Import: Anfrage vom Server → Adapter, Antwort als Bloecke zurück.
@@ -565,9 +743,17 @@ namespace QrilConnector.Nt8
                     _kontoItems[konto] = items;
                 }
                 items[item] = wert;
+                // Zustandswechsel = Initial-Snapshot: beim Binden/Reconnect wird
+                // der vorhandene Kasten EINMAL sofort gemeldet (die Drossel unten
+                // gilt nur fuer Folgeitems). ``status`` geht unveraendert mit;
+                // die Gegenstelle entscheidet, ob sie den Stand bestaetigt.
+                string vorher;
+                bool statusWechsel = !_kontoStatus.TryGetValue(konto, out vorher)
+                                     || !string.Equals(vorher, status, StringComparison.OrdinalIgnoreCase);
+                if (statusWechsel) _kontoStatus[konto] = status ?? string.Empty;
                 DateTime letzte;
                 _kontoPublish.TryGetValue(konto, out letzte);
-                senden = (DateTime.UtcNow - letzte).TotalMilliseconds >= 1000;
+                senden = statusWechsel || (DateTime.UtcNow - letzte).TotalMilliseconds >= 1000;
                 if (senden)
                 {
                     _kontoPublish[konto] = DateTime.UtcNow;
@@ -641,7 +827,22 @@ namespace QrilConnector.Nt8
     internal static class QrilLog
     {
         public const string Path = @"C:\qril\connector.log";
+
+        /// <summary>
+        /// Rotationsgrenze. Eine Logdatei ohne Grenze ist keine Diagnose, sondern
+        /// ein Risiko: am Zielsystem stand sie am 10.12.2026 bei 785 MB, und beim
+        /// Sitzungsende wurde sie geloescht — die Vorgeschichte fehlte genau dann,
+        /// wenn man sie braucht. Bei 8 MiB wird gedreht, eine Vorfassung bleibt.
+        /// </summary>
+        private const long MaxBytes = 8L * 1024 * 1024;
+        /// <summary>Nicht jede Zeile kostet ein stat(): alle 200 Zeilen nachsehen.</summary>
+        private const int PruefIntervall = 200;
+
         private static readonly object Sync = new object();
+        private static int _seitPruefung;
+        //: -1 = noch nicht gelesen. Danach eine Schaetzung, die bei jeder
+        //: Gelegenheitspruefung durch die echte Dateigroesse ersetzt wird.
+        private static long _groesse = -1;
 
         public static void Write(string message)
         {
@@ -651,11 +852,40 @@ namespace QrilConnector.Nt8
                 lock (Sync)
                 {
                     Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Path));
+                    RotiereFallsNoetig();
                     File.AppendAllText(Path, zeile + Environment.NewLine);
+                    if (_groesse >= 0) _groesse += zeile.Length + Environment.NewLine.Length;
                 }
             }
             catch { /* Log darf nie den Betrieb stören */ }
             try { Console.WriteLine("[QRIL] " + message); } catch { }
+        }
+
+        /// <summary>Dreht die Datei, wenn sie die Grenze ueberschritten hat.</summary>
+        private static void RotiereFallsNoetig()
+        {
+            if (_groesse < 0)
+            {
+                long vorhanden = 0;
+                try { var fi = new FileInfo(Path); vorhanden = fi.Exists ? fi.Length : 0; } catch { }
+                _groesse = vorhanden;
+            }
+            if (++_seitPruefung < PruefIntervall) return;
+            _seitPruefung = 0;
+            long laenge;
+            try
+            {
+                var info = new FileInfo(Path);
+                if (!info.Exists) { _groesse = 0; return; }
+                laenge = info.Length;
+            }
+            catch { return; }
+            if (laenge < MaxBytes) { _groesse = laenge; return; }
+
+            string alt = Path + ".1";
+            try { if (File.Exists(alt)) File.Delete(alt); } catch { }
+            try { File.Move(Path, alt); } catch { }
+            _groesse = 0;
         }
     }
 }
