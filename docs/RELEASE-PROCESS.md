@@ -87,6 +87,27 @@ they already have. Datasets are never rewritten by an upgrade — `qrconnect man
 - **Signing.** The artefacts are checksummed, not signed. A `.sig` file implies a key a reader can
   verify against; there is no such key yet.
 
+## PyPI — prepared, not published
+
+The `pypi` job in `.github/workflows/release.yml` is inert unless someone dispatches the workflow
+with `publish_pypi: true`. It refuses any version that is not final (`X.Y.Z`) and publishes through
+the environment `pypi`, so a reviewer sees the run before it happens. Three switch-ons are needed
+outside this repository, in this order:
+
+1. **Claim the name.** Create the project `qril-connect` on PyPI (or reserve it). Whoever claims a
+   name owns it; a version cannot be deleted, only yanked.
+2. **Register the trusted publisher.** PyPI → project → *Publishing* → add a GitHub publisher with
+   owner `Q-R-I-L`, repository `qril-connect-nt8`, workflow `release.yml`, environment `pypi`. No
+   API token is created or stored — the job authenticates with an OIDC token.
+3. **Protect the environment.** Repository → Settings → Environments → `pypi` → required reviewer.
+   Without this the job would run unattended.
+
+Then, and only then, is `pip install qril-connect` a sentence a README may contain. Until all three
+exist, the install instruction stays "from a checkout".
+
+The same questions apply to npm (nothing is published there either) and are deliberately left open:
+a JavaScript package name is as irreversible as a Python one.
+
 ## Repository settings that are not part of a release
 
 While the repository is private on a free plan, `main` cannot be protected by the platform (HTTP

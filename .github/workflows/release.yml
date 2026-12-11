@@ -17,6 +17,10 @@ on:
       tag:
         description: "Existing tag to build a release for (e.g. v0.1.0)"
         required: true
+      publish_pypi:
+        description: "Also publish to PyPI (irreversible; needs environment 'pypi' with a reviewer)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -113,3 +117,49 @@ jobs:
             packages/sdk-python/dist/SHA256SUMS \
             bundle/*.zip
           echo "Draft release created. Publishing it, and uploading to PyPI/npm, stays a manual step."
+
+  pypi:
+    # Publishing a package name is irreversible: a version can be yanked, never
+    # deleted, and the name belongs to whoever claimed it first. It therefore runs
+    # only on a manual dispatch that sets `publish_pypi`, and only through the
+    # environment `pypi` — a repository setting that requires a reviewer.
+    #
+    # Prerequisites, all of them, before this can work (see docs/RELEASE-PROCESS.md):
+    #   1. the version in pyproject.toml is FINAL (`0.2.0`), never `.dev0`/`.rc`;
+    #   2. the project `qril-connect` exists on PyPI and has this repository,
+    #      this workflow file and the environment `pypi` registered as a trusted
+    #      publisher (OIDC — no API token is stored anywhere);
+    #   3. the environment `pypi` has a required reviewer.
+    # A failure here must not be repaired by adding a token: the point of the
+    # trusted publisher is that no long-lived secret exists.
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_pypi == true
+    needs: gates
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Refuse a development version
+        working-directory: packages/sdk-python
+        run: |
+          python - <<'PY'
+          import pathlib, re, sys
+          text = pathlib.Path("pyproject.toml").read_text(encoding="utf-8")
+          version = re.search(r'^version = "([^"]+)"', text, re.M).group(1)
+          print("version:", version)
+          if not re.fullmatch(r"\d+\.\d+\.\d+", version):
+              sys.exit(f"refusing to publish a non-final version: {version}")
+          PY
+      - name: Build sdist and wheel
+        run: |
+          python -m pip install --upgrade pip build
+          python -m build --outdir dist ./packages/sdk-python
+          ls -l dist
+      - name: Publish
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist/
