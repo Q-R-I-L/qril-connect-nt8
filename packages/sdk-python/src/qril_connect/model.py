@@ -18,7 +18,7 @@ from zoneinfo import ZoneInfo
 SCHEMA_VERSION = "1.0.0"
 RULESET_VERSION = "1.0.0"
 TOOL_NAME = "qril-connect"
-TOOL_VERSION = "0.1.0.dev0"
+TOOL_VERSION = "0.1.0"
 
 US_PER_SECOND = 1_000_000
 US_PER_MINUTE = 60 * US_PER_SECOND

@@ -13,9 +13,9 @@ statement that the add-on works — the add-on is not in the artefact set (see
 below).
 
 Versioning is semantic, in `packages/sdk-python/pyproject.toml`, and the
-CHANGELOG entry for the version must exist before the tag. Today the package
-version is `0.1.0.dev0`; the first tag is therefore `v0.1.0` with the version
-bumped and the CHANGELOG section renamed from *Unreleased* to that number.
+CHANGELOG entry for the version must exist before the tag. The current version is
+`0.1.0` and the first tag is `v0.1.0`; the next release bumps both and renames the
+CHANGELOG section from *Unreleased* to that number.
 
 ## Preconditions (all of them, not a selection)
 

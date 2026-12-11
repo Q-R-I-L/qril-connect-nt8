@@ -3,10 +3,10 @@
 The research side of QRIL Connect for NinjaTrader 8: read history, write research-ready Parquet,
 and get a quality report that says what you can and cannot prove about the data.
 
-**Status: pre-release (`0.1.0.dev0`). Not announced. The NinjaTrader add-on is not in this release.**
+**Status: `0.1.0`, first tagged release — pre-release. Not announced. The NinjaTrader add-on is not in this release.**
 
 ```bash
-pip install qril-connect
+pip install -e "packages/sdk-python"   # from a checkout; not on PyPI yet
 qrconnect demo --out demo          # synthetic data, no NinjaTrader, no market data
 qrconnect validate demo/with_calendar
 ```

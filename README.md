@@ -21,7 +21,7 @@ cells     90 total, 87 pass, 3 fail, 0 unknown
 findings  3
 ```
 
-**Status: pre-release (`0.1.0.dev0`). Not announced, not supported, not ready for users.**
+**Status: `0.1.0`, first tagged release — still pre-release: not announced, not supported, not ready for users.**
 The Python data core works and is tested; the NinjaTrader add-on and the desktop app ship with 0.2.
 
 ## What it looks like

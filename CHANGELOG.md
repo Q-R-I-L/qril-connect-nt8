@@ -4,7 +4,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 versioning: [Semantic Versioning](https://semver.org/). Dates are release dates;
 entries under *Unreleased* are on `main` but not published.
 
-## [Unreleased]
+## [0.1.0] — 2026-12-11
+
+First tagged release. Data core only — no NinjaTrader add-on, no GUI.
 
 ### Added — 0.1 completion (data core, still no add-on)
 
