@@ -1,0 +1,135 @@
+name: release
+
+# A tag becomes a draft release with the artefacts this project actually builds.
+# It does NOT publish to PyPI or anywhere else: publishing is a separate, gated
+# decision that a human makes, not something a tag push does on its own.
+#
+# Why the add-on is not in the artefact set: `apps/nt8-addon` compiles only against
+# a licensed NinjaTrader 8 installation, which no hosted runner has. The release
+# notes must say that, and the add-on is built on a licensed Windows machine by
+# the documented procedure in COMPATIBILITY.md — never shipped as a DLL from CI.
+#
+# The release notes are generated from the commit list, and the CHANGELOG section
+# for the tag is the place a reader should start. If those disagree, the tag is
+# wrong, not the notes.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to build a release for (e.g. v0.1.0)"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  gates:
+    # The same gates as CI, on the ref being released. A tag that would fail CI
+    # must not produce a release page, because the release page is what people
+    # download and quote.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: packages/sdk-python/pyproject.toml
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install "./packages/sdk-python[dev]"
+      - name: Lint
+        run: ruff check packages/sdk-python
+      - name: Types (strict)
+        working-directory: packages/sdk-python
+        run: mypy --strict
+      - name: Tests with coverage gate
+        working-directory: packages/sdk-python
+        run: pytest -q --cov=qril_connect --cov-report=term:skip-covered --cov-fail-under=85
+      - name: Schemas are valid JSON and declare their identity
+        run: |
+          python - <<'PY'
+          import glob, json, sys
+          paths = sorted(glob.glob("packages/data-contracts/schema/*.schema.json"))
+          bad = []
+          for path in paths:
+              try:
+                  data = json.load(open(path, encoding="utf-8"))
+              except Exception as exc:
+                  bad.append(f"{path}: {exc}")
+                  continue
+              if "$id" not in data or "title" not in data:
+                  bad.append(f"{path}: missing $id or title")
+          print(f"{len(paths)} schemas checked")
+          if bad:
+              print("\n".join(bad)); sys.exit(1)
+          PY
+      - name: Secret scan
+        run: |
+          docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:latest \
+            detect --source=/repo --config=/repo/.gitleaks.toml --redact -v
+
+  artefacts:
+    needs: gates
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Build wheel and sdist
+        run: |
+          python -m pip install --upgrade pip
+          pip install build
+          python -m build --outdir packages/sdk-python/dist ./packages/sdk-python
+          ls -l packages/sdk-python/dist
+
+      - name: Install the wheel into a clean venv and exercise the contract
+        # The exit codes are a documented API. A release that cannot reproduce them
+        # from its own wheel is not a release.
+        shell: bash
+        run: |
+          set -e
+          python -m venv /tmp/clean
+          /tmp/clean/bin/pip install --quiet packages/sdk-python/dist/qril_connect-*.whl
+          test -x /tmp/clean/bin/qrconnect || { echo "no qrconnect script after install"; exit 1; }
+          /tmp/clean/bin/qrconnect version
+          /tmp/clean/bin/qrconnect doctor
+          /tmp/clean/bin/qrconnect demo --out /tmp/rel > /dev/null
+          /tmp/clean/bin/qrconnect validate /tmp/rel/clean
+          /tmp/clean/bin/qrconnect manifest /tmp/rel/clean
+          set +e
+          /tmp/clean/bin/qrconnect validate /tmp/rel/with_calendar > /dev/null
+          code=$?
+          set -e
+          test "$code" -eq 2 || { echo "::error::expected exit 2 for a defective dataset, got $code"; exit 1; }
+          /tmp/clean/bin/python -c "import qril_connect, pathlib; p = pathlib.Path(qril_connect.__file__).parent; assert (p / 'py.typed').exists(); assert (p / 'openapi.json').exists()"
+
+      - name: Checksums of what will be uploaded
+        run: |
+          cd packages/sdk-python/dist && sha256sum ./* > SHA256SUMS && cat SHA256SUMS
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-artefacts
+          path: packages/sdk-python/dist/*
+          if-no-files-found: error
+
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          gh release create "$TAG" \
+            --draft \
+            --title "QRIL Connect ${TAG}" \
+            --generate-notes \
+            packages/sdk-python/dist/*.whl \
+            packages/sdk-python/dist/*.tar.gz \
+            packages/sdk-python/dist/SHA256SUMS
+          echo "Draft release created. Publishing it, and publishing to PyPI, stays a manual step."
