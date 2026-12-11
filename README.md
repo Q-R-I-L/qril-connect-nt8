@@ -124,12 +124,16 @@ produce identical partition checksums.
 
 ## Install
 
+Not on PyPI yet — publishing a public package is a separate decision that has not
+been taken. Until then the supported path is from source:
+
 ```bash
-pip install qril-connect          # Python 3.10+, pyarrow is the only runtime dependency
+git clone https://github.com/Q-R-I-L/qril-connect-nt8
+pip install -e "packages/sdk-python"     # Python 3.10+; pyarrow is the only runtime dependency
 qrconnect doctor
 ```
 
-From source:
+From a checkout, for development:
 
 ```bash
 pip install -e "packages/sdk-python[dev]"
@@ -201,6 +205,7 @@ built with a bundled or redistributed NinjaTrader assembly. It is not part of 0.
 | `PROVENANCE.md` | what was studied, what was written here, and the licence position |
 | `BENCHMARK.md` | the numbers, the machine they were measured on, and what they do not cover |
 | `SECURITY.md` | how to report a vulnerability, and what is out of scope |
+| `docs/RELEASE-PROCESS.md` | what a release is, the preconditions, and what stays manual |
 
 ## Contributing
 
