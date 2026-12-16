@@ -6,6 +6,16 @@ entries under *Unreleased* are on `main` but not published.
 
 ## [Unreleased] — 0.2.0.dev0
 
+### Measured — first live NT8 history pull (2026-12-16, WP-04)
+
+- On the trading host (`vmd210001`, NT8 8.1.9.3, add-on from `main` @ `c301cfe`), protocol 1
+  pulled MNQ 12-26 for 2026-12-11: 1,380 minute rows, claimed/computed stream hash matched;
+  data partitions and source CSV byte-identical over two runs; `qrconnect quotes` returned
+  `FRESH` (2.4 s). Evidence: `docs/audit/WP-04-LIVE-PULL-2026-12-16.md`.
+- Two add-on findings stay open: a complete session is flagged `truncated` (exit 3 `UNKNOWN`) and
+  a request for a recent day returns NT8's whole cached series (2,529 rows over three calendar
+  days for 2026-12-15).
+
 ### Fixed — the session watchdog no longer tears down a draining session
 
 - `ConnectorClient.cs`: the 45 s silence watchdog counted only received server messages. On

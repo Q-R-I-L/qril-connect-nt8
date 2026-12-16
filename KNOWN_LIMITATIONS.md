@@ -73,11 +73,13 @@ production feed, and that is a decision, not a build.
   that holds the token. Missing besides that: a chart/graph view, which needs a plotting dependency
   this release does not carry, and every page that would show something without a source (an order
   book, a heartbeat history, a latency chart) says so instead of drawing an empty frame.
-- **The Windows half of the bundle is unproven.** `install.ps1`/`uninstall.ps1` are written and
-  checksummed, but no Windows host ran them here. The `net48` add-on does build on the reference
-  host (0 errors, NT8 8.1.8.4) — that is a compile proof, not an install proof: nothing has copied
-  it into `Documents\NinjaTrader 8\bin\Custom` and started NinjaTrader with it. Treat the
-  PowerShell path and the installed add-on as untested until the acceptance run is recorded.
+- **The Windows installer has run; a fresh VM has not.** Measured 2026-12-16 on the trading host
+  (`vmd210001`): `release-bundle` 17 members, SHA256 sums verified; `install.ps1 -Prefix
+  C:\qril\qcn-install-test` created a venv, installed pyarrow 26.0.1 + qril-connect 0.2.0.dev0,
+  `qrconnect doctor` ok, exit 0; `uninstall.ps1 -KeepState` removed the venv, exit 0. And the
+  net48 add-on built from `main` @ `c301cfe` is installed in NT8 8.1.9.3 on that host and serves
+  the pipe (0.7.1, 0 errors, self-test 301 green). Still unproved: the same steps on a **fresh**
+  Windows VM (gate 2), and a signed `.exe` / SmartScreen.
 - **QRIL pairing is a member feature and has no transport.** An account is required, the endpoint
   must be qril.io, and staging without an active member pairing is refused. What the tool cannot do
   is verify the membership — that only the QRIL API can, and there is no API in this release. The local record exists (scoped, expiring, revocable offline)
@@ -103,29 +105,21 @@ production feed, and that is a decision, not a build.
 
 ## Verified against little, stated plainly
 
-- **No NinjaTrader history has been read end-to-end.** The host inventory is recorded in
-  `COMPATIBILITY.md`; not one `.ncd` file was decoded, because nothing in this release reads that
-  format.
+- **The `.ncd` format is not decoded.** The host inventory is recorded in `COMPATIBILITY.md`; not
+  one `.ncd` file was decoded, because nothing in this release reads that format. History from a
+  running NT8 **is** read through the add-on's pipe since the live pull of 2026-12-16
+  (`docs/audit/WP-04-LIVE-PULL-2026-12-16.md`).
 
-- **Both halves of the pipe exist; a live pull from NinjaTrader has not happened.** `qrconnect
-  history` implements the agent half of protocol 1 (`hist.request` / `hist.block` / `hist.done` /
-  `hist.error`) and is tested against a stand-in add-on, including the refusal paths: a sequence
-  gap, a closed pipe before `hist.done`, a float price, an oversized block, a stream hash that does
-  not match. The add-on half is `packages/core/HistoryPipe.cs` (framing, block split, hash, named
-  pipe) with `apps/nt8-addon/Nt8HistorySource.cs` over `BarsRequest`. What has been proven is the
-  contract and the compile: 31 self-test checks over a duplex stream, a golden stream hash that the
-  Python side computed, frames written by C# read back and verified by the agent's own
-  `HistoryStream`, and a `net48` build against NT8 8.1.8.4 with 0 errors on the reference host.
-  What has **not** been proven is the one thing only NinjaTrader can answer: that `BarsRequest`
-  returns the rows this code expects, for a real contract-day, twice, byte-identically. That needs
-  the add-on installed inside NinjaTrader on a licensed host, and until then "reads history from
-  NinjaTrader without a manual CSV step" is an unfinished sentence, not a feature.
-  **Measured 2026-11-26:** the build half is confirmed again on the reference host (`dotnet build`
-  without `NinjaTraderDllDir`: 0 errors, `QrilConnector.Core.dll` 123 392 B, `QrilConnector.Nt8.dll`
-  71 168 B), and the install half is blocked for a reason worth writing down: that host's
-  `bin\Custom` carries the **internal** connector under exactly these two assembly names, and it is
-  the one feeding production. Copying this build in would replace it. "Not installed" here means
-  "would take the live feed with it", not "did not get to it".
+- **The live pull works; its add-on side still has two findings.** Measured 2026-12-16 on the
+  trading host (NT8 8.1.9.3, the add-on built from this tree next to the live channel): MNQ 12-26,
+  2026-12-11, 1,380 minute rows over protocol 1, sequence/count/stream hash verified, data
+  partitions and source CSV byte-identical over two runs, quote snapshot `FRESH`
+  (`docs/audit/WP-04-LIVE-PULL-2026-12-16.md`). Still open on the add-on: it reports a complete
+  session as `truncated` (exit 3 `UNKNOWN`) because the check uses UTC calendar days, and it does
+  not trim NT8's cached series on recent days (a 2026-12-15 request returned 2,529 rows from three
+  calendar days). Both need an add-on change and a restart of the NT8 add-on. The manifest and
+  quality report carry timestamps and request ids, so they are not byte-identical across runs even
+  where the data partitions are.
 
 - **Reference parity is not closable in 0.1, by construction.** `qrconnect verify` compares a
   dataset with a *second, independent* export of the same period. In 0.1 the only ingest path is
@@ -136,8 +130,9 @@ production feed, and that is a decision, not a build.
   host holds 8,339 `.ncd` minute files (60 MB) and 2,142 tick files (492 MB) and no CSV export at
   all, so even the self-comparison has no input yet.
 - **NinjaTrader 8.1.8.4 is the only version read during development.** See `COMPATIBILITY.md`
-  for what is verified and what is expected-but-unverified. No NinjaTrader version is
-  "supported" by this release, because no add-on ships here.
+  for what is verified and what is expected-but-unverified. The live pull of 2026-12-16 ran on
+  NT8 8.1.9.3; no NinjaTrader version is "supported" by this release, because no add-on ships
+  with it.
 - **Performance is measured on synthetic data on one Linux machine.** See `BENCHMARK.md` for
   the number, the command and the exact machine; nothing there covers years × many symbols on a
   Windows trading host.

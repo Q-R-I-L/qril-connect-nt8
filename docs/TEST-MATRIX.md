@@ -80,8 +80,25 @@ person repeats the measurement instead of the sentence.
 | **Documentation complete** (GAP §12 gate 8, "the quickstart was run from the wheel") | **PASS** — every documented command answers as described | `scripts/gate8-quickstart.sh <wheel>`: fresh venv, `pip install <wheel>`, then each command from `docs/QUICKSTART.md` with its **documented** exit code (`0` PASS / `2` FAIL / `3` UNKNOWN). Measured: 17 of 17 steps as documented. Two first-run "findings" were wrong expectations in the checker, not defects: `types --check` is not in the quickstart at all (it needs the schemas from the repo, and the wheel deliberately carries no second copy), and `jobs run` returns **3 (UNKNOWN)** because the dataset has no calendar — which the quickstart states one paragraph earlier |
 | **net48 add-on build** | **0 errors**, both DLLs | built on the Windows host from a `tar` of the repo (`apps`, `packages`, `tests`), **without** `NinjaTraderDllDir`: `QrilConnector.Core.dll` 123 392 B, `QrilConnector.Nt8.dll` 71 168 B. The first run failed with `CS0103` (a helper in the wrong class) — that is the class of defect only a net48 build finds |
 
-**Not measured, and why:** the add-on was **not** installed into NinjaTrader. `bin\Custom` on that
-host carries the internal connector under the **same assembly names**; a copy would replace the feed
-that serves production instead of adding the pipe. The SIM order matrix and the reference-parity
-window therefore stay open — they need either a separate NinjaTrader installation or a deliberate
-swap decision, not another build.
+**Not measured, and why (as of 2026-11-26):** the add-on was **not** installed into NinjaTrader
+then. `bin\Custom` on that host carried the internal connector under the **same assembly names**;
+a copy would have replaced the feed that serves production. On 2026-12-16 the operator approved
+the swap: the add-on built from this tree was installed into that host (backup kept, see the
+report) and now runs next to the live channel. The SIM order matrix and the reference-parity
+window therefore stay open — they need a separate NinjaTrader installation or an explicit
+operator decision, not another build.
+
+## §17.4a Measured run — 2026-12-16, first live NT8 history pull (WP-04 / gate 3)
+
+Host `vmd210001`, NT8 8.1.9.3, add-on from `main` @ `c301cfe` (net48 0 errors, self-test 301
+green on Windows), agent wheel 0.2.0.dev0 in a venv on the same host, pipe `\\.\pipe\qril-connect`.
+
+| What | Result | Evidence |
+|---|---|---|
+| Protocol 1 pull of one contract-day | **1,380 rows, hash matched** | `qrconnect history --pipe qril-connect --instrument MNQ --contract "MNQ 12-26" --start 2026-12-11 --end 2026-12-11 --kind minute --timeframe 1m --tz America/New_York`: blocks 1, claimed rows 1,380, claimed/computed SHA-256 `c35dd04b505a…` equal |
+| Two runs, byte comparison | data partitions and source CSV **byte-identical** | `20261210.parquet` `5DF03DBD…`, `20261211.parquet` `5D3F4BB7…`, source CSV `EF0C422C…`, `checkpoint.json` identical; `manifest.json` differs only in `created_at`, request id and staging path; `quality_report.json` only in `generated_at` |
+| Live quote snapshot (OB-06) | `FRESH`, age 2.4 s | `qrconnect quotes --pipe qril-connect --instrument MNQ --contract "MNQ 12-26"` — last 26026.25, bid/ask absent and named `missing` |
+| PowerShell bundle install/uninstall (WP-09) | **exit 0 both ways** | `install.ps1 -Prefix C:\qril\qcn-install-test` on `vmd210001`: venv created, pyarrow 26.0.1 + qril-connect 0.2.0.dev0 installed, `qrconnect doctor` ok; `uninstall.ps1 -KeepState`: venv removed. Not a fresh VM (gate 2 stays open) |
+| Verdict | `UNKNOWN` (exit 3) | add-on reports `truncated yes` on a complete 23 h session (finding: UTC calendar-day boundary check); also over-delivers NT8's cached series on a 2026-12-15 request (2,529 rows, three calendar days) |
+
+Full record: `docs/audit/WP-04-LIVE-PULL-2026-12-16.md`.

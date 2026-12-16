@@ -1,9 +1,9 @@
 # Windows acceptance run — the add-on inside NinjaTrader 8
 
-Status: **runbook, not a result.** Nothing in this file has been executed yet. Release gates 2
-(install/uninstall on a fresh Windows VM), 3 (historical export from NT8 without a CSV step) and
-the WP-04 live run need one thing this repository cannot build: a NinjaTrader 8 that is **not
-also serving the production feed**.
+Status: **partly executed.** The history pull, the pipe greeting and the quote snapshot were run
+on the trading host on 2026-12-16 — evidence and the two add-on findings are in
+`docs/audit/WP-04-LIVE-PULL-2026-12-16.md`. The clean-VM install/uninstall part (gate 2) and the
+SIM order matrix were not executed. Everything below remains the runbook for those open parts.
 
 ## Why the trading host cannot be used as it is
 
