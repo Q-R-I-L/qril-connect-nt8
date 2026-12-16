@@ -116,3 +116,24 @@ def test_price_difference_is_reported(tmp_path):
     assert PRICE_DIFF in {f["code"] for f in result["findings"]}
     assert result["status"] == "FAIL"
     assert EXTRA_BAR not in result["summary"]
+
+
+def test_headerless_ninjatrader_export_is_read_positionally(tmp_path):
+    """NT8 Historical Data Manager writes no header: 'YYYYMMDD HHMMSS;O;H;L;C;V'."""
+    paths = build_demo(tmp_path / "demo")
+    rows = _rows(paths)
+    reference_path = tmp_path / "nt8-export.csv"
+    with reference_path.open("w", newline="", encoding="utf-8") as fh:
+        for row in sorted(rows, key=lambda r: r["bar_utc_us"]):
+            local = dt.datetime.fromtimestamp(
+                row["bar_utc_us"] / 1_000_000, tz=dt.timezone.utc
+            ).astimezone(ZoneInfo(DEMO_TZ))
+            fh.write(
+                f"{local.strftime('%Y%m%d %H%M%S')};{row['open']};{row['high']};"
+                f"{row['low']};{row['close']};{row['volume']}\n"
+            )
+    loaded = load_reference_csv(reference_path, DEMO_TZ)
+    assert len(loaded) == len(rows)
+    result = compare(paths["clean"], loaded)
+    assert result["status"] == "PASS", result
+    assert result["summary"] == {}

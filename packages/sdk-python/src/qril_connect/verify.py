@@ -30,6 +30,7 @@ TIME_SHIFT = "TIME_SHIFT"
 
 TIME_FORMATS = (
     "%Y%m%d%H%M%S",
+    "%Y%m%d %H%M%S",
     "%Y-%m-%d %H:%M:%S",
     "%Y-%m-%dT%H:%M:%S",
     "%Y-%m-%d %H:%M",
@@ -75,38 +76,59 @@ def _parse_time(raw: str, tz: str) -> int:
 
 
 def load_reference_csv(path: pathlib.Path, tz: str) -> list[dict[str, Any]]:
-    """Read a NinjaTrader-style export (semicolon or comma, local times)."""
+    """Read a NinjaTrader-style export (semicolon or comma, local times).
+
+    NinjaTrader's Historical Data Manager writes a headerless file:
+    ``20261210 230100;open;high;low;close;volume``. A headed file (Time;Open;...)
+    is accepted too; without a recognised header the columns are read positionally.
+    """
     path = pathlib.Path(path)
     text = path.read_text(encoding="utf-8-sig", errors="replace")
-    lines = text.splitlines()
+    lines = [line for line in text.splitlines() if line.strip()]
     if not lines:
         return []
     sample = lines[0]
     delimiter = ";" if sample.count(";") > sample.count(",") else ","
-    reader = csv.DictReader(lines, delimiter=delimiter)
+    first_cells = next(csv.reader([sample], delimiter=delimiter))
+    has_header = any(cell.strip().lower() in ALIASES for cell in first_cells)
     rows: list[dict[str, Any]] = []
-    for raw in reader:
-        mapped: dict[str, Any] = {}
-        for key, value in raw.items():
-            if key is None:
-                continue
-            target = ALIASES.get(key.strip().lower())
-            if target:
-                mapped[target] = value
-        if "time" not in mapped:
+    if has_header:
+        reader = csv.DictReader(lines, delimiter=delimiter)
+        for raw in reader:
+            mapped: dict[str, Any] = {}
+            for key, value in raw.items():
+                if key is None:
+                    continue
+                target = ALIASES.get(key.strip().lower())
+                if target:
+                    mapped[target] = value
+            row = _reference_row(mapped, tz)
+            if row is not None:
+                rows.append(row)
+        return rows
+    positional = ("time", "open", "high", "low", "close", "volume")
+    for cells in csv.reader(lines, delimiter=delimiter):
+        if not cells or not any(cell.strip() for cell in cells):
             continue
-        rows.append(
-            {
-                "utc_us": _parse_time(mapped["time"], tz),
-                "open": float(mapped.get("open") or 0),
-                "high": float(mapped.get("high") or 0),
-                "low": float(mapped.get("low") or 0),
-                "close": float(mapped.get("close") or 0),
-                "volume": int(float(mapped.get("volume") or 0)),
-                "contract": (mapped.get("contract") or "").strip() or None,
-            }
-        )
+        mapped = {positional[i]: cells[i] for i in range(min(len(cells), len(positional)))}
+        row = _reference_row(mapped, tz)
+        if row is not None:
+            rows.append(row)
     return rows
+
+
+def _reference_row(mapped: dict[str, Any], tz: str) -> dict[str, Any] | None:
+    if "time" not in mapped:
+        return None
+    return {
+        "utc_us": _parse_time(mapped["time"], tz),
+        "open": float(mapped.get("open") or 0),
+        "high": float(mapped.get("high") or 0),
+        "low": float(mapped.get("low") or 0),
+        "close": float(mapped.get("close") or 0),
+        "volume": int(float(mapped.get("volume") or 0)),
+        "contract": (mapped.get("contract") or "").strip() or None,
+    }
 
 
 def compare(

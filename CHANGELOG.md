@@ -32,6 +32,16 @@ entries under *Unreleased* are on `main` but not published.
   request for 2026-12-11 returned NO_DATA (NT8 has no tick history loaded for that day — data
   availability, not a window failure).
 
+### Fixed — `qrconnect verify` reads NinjaTrader's headerless reference export; gate 4 passes
+
+- NinjaTrader's Historical Data Manager export has no header (`YYYYMMDD HHMMSS;open;high;low;close;volume`)
+  and a space-separated timestamp the loader did not know; `qrconnect verify` reported 0 reference
+  rows. `load_reference_csv` detects the missing header and reads the six columns positionally;
+  `TIME_FORMATS` gains `%Y%m%d %H%M%S`; one regression test.
+- Measured 2026-12-16 on the trading host against NT8's own export for MNQ 12-26 1m trade day
+  2026-12-11: reference rows 1,380, dataset rows 1,380, matched 1,380 (100.0 %), best offset 0
+  min, status PASS, `summary {}` (`docs/audit/WP-04-LIVE-PULL-2026-12-16.md` §7).
+
 ### Fixed — the control centre chrome shows the applied theme/language and its table headers fit
 
 - The WPF window footer read `en · Dark` while the window rendered German in Light because

@@ -57,12 +57,16 @@ manifest, a coverage matrix and a reference comparison instead of a feature list
 - [x] Packaging: wheel + sdist, install and uninstall verified in a clean venv
 - [x] CI: three operating systems, `mypy --strict`, coverage ≥ 85 %, secret scan, tree hygiene,
       determinism job, SBOM
-- [~] A second, independent ingest path — without it the reference-parity gate cannot close.
-      `verify` needs two exports; 0.1 has one (NT8's CSV). Measured 2026-11-06: the host holds
-      8,339 minute and 2,142 tick `.ncd` files and no CSV at all (see `COMPATIBILITY.md`), so the
-      missing piece is not a data window but the second path. That path now exists as code (the
-      0.2 add-on, WP-04); what it still lacks is the first live pull, which is the same open item
-      as above. An `.ncd` reader stays not planned while the licensing question is unanswered.
+- [x] A second, independent ingest path — the reference-parity gate is closed by measurement
+      (2026-12-16): `qrconnect history` pulled MNQ 12-26 1m for trade day 2026-12-11 from a running
+      NT8 8.1.9.3 over protocol 1 (add-on `BarsRequest`), NT8's own Historical Data Manager exported
+      the same day via Tools → Export → Historical Data (`MNQ_12-26_2026-12-11_last.csv`, headerless
+      `YYYYMMDD HHMMSS;O;H;L;C;V`), and `qrconnect verify --reference … --tz UTC` reported
+      **reference rows 1380, dataset rows 1380, matched 1380 (100.0 %), best offset 0 min,
+      status PASS, summary {}**. `load_reference_csv` had to learn the headerless NT8 layout and
+      the `%Y%m%d %H%M%S` timestamp; one regression test. An `.ncd` reader stays not planned while
+      the licensing question is unanswered.
+      Evidence: `docs/audit/WP-04-LIVE-PULL-2026-12-16.md` §7.
 
 Release gate for 0.1: an export can be produced, interrupted, resumed and verified by hash; the
 tool says which part of the data it could not judge; and no README claim lacks a test.

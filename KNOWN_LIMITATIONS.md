@@ -125,14 +125,16 @@ production feed, and that is a decision, not a build.
   timestamps and request ids, so they are not byte-identical across runs even where the data
   partitions are.
 
-- **Reference parity is not closable in 0.1, by construction.** `qrconnect verify` compares a
-  dataset with a *second, independent* export of the same period. In 0.1 the only ingest path is
-  NT8's own CSV export, so a dataset built from that CSV and compared with that CSV agrees with
-  itself: the comparison proves the pipeline is consistent, not that it matches NinjaTrader's
-  storage. Two independent ingest paths are needed — the 0.2 add-on (reads NT8 directly) or an
-  NCD reader (not planned while the format is unspecified). Measured 2026-11-06: the reference
-  host holds 8,339 `.ncd` minute files (60 MB) and 2,142 tick files (492 MB) and no CSV export at
-  all, so even the self-comparison has no input yet.
+- **Reference parity now has its two paths — measured 2026-12-16.** `qrconnect verify` compares a
+  dataset with a *second, independent* export of the same period. For 0.2 the two paths exist: the
+  add-on pulls from a running NT8 over the pipe, and NinjaTrader's Historical Data Manager exports
+  the same day via Tools → Export → Historical Data. That export is headerless
+  (`YYYYMMDD HHMMSS;open;high;low;close;volume`) — `load_reference_csv` reads it positionally since
+  `fix/verify-nt8-reference`. Measured on `vmd210001`: MNQ 12-26 1m, trade day 2026-12-11,
+  **1,380 reference rows, 1,380 dataset rows, matched 1,380 (100.0 %), best offset 0 min, status
+  PASS, `summary {}`** (`docs/audit/WP-04-LIVE-PULL-2026-12-16.md` §7). Earlier state (2026-11-06):
+  the reference host held 8,339 `.ncd` minute and 2,142 tick files and no CSV; that is why the
+  gate was open then, not a missing feature of `verify`.
 - **NinjaTrader 8.1.8.4 is the only version read during development.** See `COMPATIBILITY.md`
   for what is verified and what is expected-but-unverified. The live pull of 2026-12-16 ran on
   NT8 8.1.9.3; no NinjaTrader version is "supported" by this release, because no add-on ships
