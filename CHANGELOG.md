@@ -14,8 +14,10 @@ entries under *Unreleased* are on `main` but not published.
 - The `truncated` check compared the first/last row against 00:00–24:00 UTC and therefore flagged
   every complete trading day (the session ends before midnight and starts after the opening
   auction) → exit 3 `UNKNOWN`. It now requires data on the first and the last requested local day.
-- Built `net48` 0 errors on the reference host; deployed to the trading host add-on and re-measured
-  live (`docs/audit/WP-04-LIVE-PULL-2026-12-16.md`).
+- Built `net48` 0 errors on the reference host, deployed to the trading host add-on and re-measured
+  live: 2026-12-11 now 1,321 rows (59 cached rows dropped), 2026-12-15 1,380 rows instead of 2,529;
+  both `truncated false`, exit 0, hash matched, partitions byte-identical over two runs
+  (`docs/audit/WP-04-LIVE-PULL-2026-12-16.md` §5).
 
 ### Measured — first live NT8 history pull (2026-12-16, WP-04)
 
@@ -23,9 +25,9 @@ entries under *Unreleased* are on `main` but not published.
   pulled MNQ 12-26 for 2026-12-11: 1,380 minute rows, claimed/computed stream hash matched;
   data partitions and source CSV byte-identical over two runs; `qrconnect quotes` returned
   `FRESH` (2.4 s). Evidence: `docs/audit/WP-04-LIVE-PULL-2026-12-16.md`.
-- Two add-on findings stay open: a complete session is flagged `truncated` (exit 3 `UNKNOWN`) and
-  a request for a recent day returns NT8's whole cached series (2,529 rows over three calendar
-  days for 2026-12-15).
+- The first run exposed two add-on findings — a complete session flagged `truncated` (exit 3
+  `UNKNOWN`) and a recent day returning NT8's whole cached series (2,529 rows over three calendar
+  days for 2026-12-15). Both are fixed in the entry above (`b74a47e`) and re-measured in §5.
 
 ### Fixed — `qrconnect history --tz` is honored for the dataset day partitions
 

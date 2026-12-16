@@ -83,11 +83,12 @@ tool says which part of the data it could not judge; and no README claim lacks a
       day, `truncated` measured at the edges). Proven: the `net48` build has 0 errors against
       NT8 8.1.8.4/8.1.9.3, the self-test is 301 green on Linux (measured 2026-12-16), the C#-written
       frames are read and hash-verified by the agent (`scripts/check_history_frames.py`), and
-      **measured 2026-12-16 on the trading host**: MNQ 12-26, 2026-12-11, 1,380 rows over protocol 1
-      from a running NT8 8.1.9.3, stream hash matched, data partitions byte-identical over two runs
-      (`docs/audit/WP-04-LIVE-PULL-2026-12-16.md`). **Open:** the add-on reports `truncated` on a
-      complete session and does not trim cached series on recent days (both findings in the audit
-      file); plus the separate Windows acceptance runbook.
+      **measured 2026-12-16 on the trading host**: MNQ 12-26, 2026-12-11, 1,321 rows over protocol 1
+      from a running NT8 8.1.9.3, hash matched, `truncated false`, exit 0, data partitions
+      byte-identical over two runs; a 2026-12-15 request is trimmed to 1,380 rows instead of 2,529
+      (`docs/audit/WP-04-LIVE-PULL-2026-12-16.md`). **Open:** the window follows the workstation's
+      local calendar day (not an exchange calendar) and `--tz` only partitions by calendar day;
+      plus the separate Windows acceptance runbook / fresh-VM gate.
 - [x] Trading-hours templates and session-keyed coverage (WP-13, first half): CME equity ETH and
       RTH 2026 under `packages/data-contracts/calendars/`, `qrconnect calendar` to inspect them,
       halts and half days expressed as `halt_at` / `segments`, sessions identified by the day they

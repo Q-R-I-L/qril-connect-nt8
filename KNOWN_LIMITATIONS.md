@@ -110,16 +110,16 @@ production feed, and that is a decision, not a build.
   running NT8 **is** read through the add-on's pipe since the live pull of 2026-12-16
   (`docs/audit/WP-04-LIVE-PULL-2026-12-16.md`).
 
-- **The live pull works; its add-on side still has two findings.** Measured 2026-12-16 on the
-  trading host (NT8 8.1.9.3, the add-on built from this tree next to the live channel): MNQ 12-26,
-  2026-12-11, 1,380 minute rows over protocol 1, sequence/count/stream hash verified, data
-  partitions and source CSV byte-identical over two runs, quote snapshot `FRESH`
-  (`docs/audit/WP-04-LIVE-PULL-2026-12-16.md`). Still open on the add-on: it reports a complete
-  session as `truncated` (exit 3 `UNKNOWN`) because the check uses UTC calendar days, and it does
-  not trim NT8's cached series on recent days (a 2026-12-15 request returned 2,529 rows from three
-  calendar days). Both need an add-on change and a restart of the NT8 add-on. The manifest and
-  quality report carry timestamps and request ids, so they are not byte-identical across runs even
-  where the data partitions are.
+- **The live pull works, and its two add-on findings were fixed and re-measured.** Measured
+  2026-12-16 on the trading host (NT8 8.1.9.3, add-on from this tree next to the live channel):
+  MNQ 12-26, 2026-12-11, 1,321 minute rows over protocol 1 (59 cached rows before the session now
+  trimmed), stream hash matched, `truncated false`, exit 0; a 2026-12-15 request returns 1,380
+  rows instead of 2,529 over three days; data partitions and source CSV byte-identical over two
+  runs each; quote snapshot `FRESH` (`docs/audit/WP-04-LIVE-PULL-2026-12-16.md`). Remaining named
+  limits: the window follows the workstation's local calendar day (not an exchange calendar) and
+  `--tz` only sets partition days, so evening bars belong to the previous calendar day; the
+  manifest and quality report carry timestamps and request ids, so they are not byte-identical
+  across runs even where the data partitions are.
 
 - **Reference parity is not closable in 0.1, by construction.** `qrconnect verify` compares a
   dataset with a *second, independent* export of the same period. In 0.1 the only ingest path is
