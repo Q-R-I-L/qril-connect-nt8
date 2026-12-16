@@ -219,24 +219,23 @@ def cmd_history(args: argparse.Namespace) -> int:
     from .model import Calendar
 
     window_start_us = window_end_us = None
-    if args.kind != "tick":
-        calendar_name = getattr(args, "calendar", None) or default_template_for(args.instrument)
-        if calendar_name:
-            path = pathlib.Path(calendar_name)
-            if not path.exists():
-                name = calendar_name if calendar_name.endswith(".json") else f"{calendar_name}.json"
-                path = _template_dir() / name
-            if not path.exists():
-                raise UsageError(f"calendar does not exist: {calendar_name}")
-            calendar = Calendar.from_dict(json.loads(path.read_text(encoding="utf-8")))
-            window = trade_day_window(
-                calendar, dt.date.fromisoformat(args.start), dt.date.fromisoformat(args.end)
+    calendar_name = getattr(args, "calendar", None) or default_template_for(args.instrument)
+    if calendar_name:
+        path = pathlib.Path(calendar_name)
+        if not path.exists():
+            name = calendar_name if calendar_name.endswith(".json") else f"{calendar_name}.json"
+            path = _template_dir() / name
+        if not path.exists():
+            raise UsageError(f"calendar does not exist: {calendar_name}")
+        calendar = Calendar.from_dict(json.loads(path.read_text(encoding="utf-8")))
+        window = trade_day_window(
+            calendar, dt.date.fromisoformat(args.start), dt.date.fromisoformat(args.end)
+        )
+        if window is None:
+            raise UsageError(
+                f"calendar {calendar_name} has no session between {args.start} and {args.end}"
             )
-            if window is None:
-                raise UsageError(
-                    f"calendar {calendar_name} has no session between {args.start} and {args.end}"
-                )
-            window_start_us, window_end_us = window
+        window_start_us, window_end_us = window
 
     request = HistoryRequest(
         instrument=args.instrument,

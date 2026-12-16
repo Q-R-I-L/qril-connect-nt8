@@ -660,3 +660,64 @@ def test_request_refuses_half_a_window_and_an_inverted_window():
         _request(window_start_us=1_796_947_200_000_000)
     with pytest.raises(UsageError):
         _request(window_start_us=200, window_end_us=100)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="unix socket transport does not exist on Windows")
+@pytest.mark.parametrize("kind", ["minute", "tick"])
+def test_cli_history_sends_the_session_window_for_equity_index_roots(
+    tmp_path: pathlib.Path, capsys: pytest.CaptureFixture[str], kind: str
+) -> None:
+    """Both bar and tick pulls carry the calendar's session window, not a bare date."""
+    import datetime as _dt
+
+    from qril_connect.calendars import trade_day_window
+    from qril_connect.model import Calendar
+
+    rows = _rows(2, start_us=int(_dt.datetime(2026, 11, 3, 12, 0, tzinfo=_dt.timezone.utc).timestamp()) * 1_000_000)
+    target = _short_socket()
+    server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    server.bind(str(target))
+    server.listen(1)
+    seen: dict[str, Any] = {}
+
+    def serve() -> None:
+        connection, _ = server.accept()
+        with connection, connection.makefile("rwb") as handle:
+            handle.write(json.dumps(_hello()).encode("utf-8") + b"\n")
+            handle.flush()
+            request = json.loads(handle.readline().decode("utf-8"))
+            seen.update(request)
+            block = _block(0, rows)
+            block["id"] = request["id"]
+            handle.write(json.dumps(block).encode("utf-8") + b"\n")
+            done = _done(rows)
+            done["id"] = request["id"]
+            handle.write(json.dumps(done).encode("utf-8") + b"\n")
+            handle.flush()
+
+    worker = threading.Thread(target=serve, daemon=True)
+    worker.start()
+    try:
+        code = cli.main(
+            [
+                "history", "--pipe", str(target),
+                "--instrument", "ES", "--contract", "ES 12-26",
+                "--start", "2026-11-03", "--end", "2026-11-03",
+                "--kind", kind,
+            ]
+        )
+    finally:
+        worker.join(timeout=10)
+        server.close()
+        target.unlink(missing_ok=True)
+    assert code == 0
+    capsys.readouterr()
+    calendar = Calendar.from_dict(
+        json.loads(
+            (pathlib.Path(__file__).resolve().parents[1] / "src" / "qril_connect" / "templates" / "calendars" / "cme-equity-index-eth-2026.json").read_text(encoding="utf-8")
+        )
+    )
+    expected = trade_day_window(calendar, _dt.date(2026, 11, 3), _dt.date(2026, 11, 3))
+    assert expected is not None
+    assert seen["window_start_us"] == expected[0]
+    assert seen["window_end_us"] == expected[1]

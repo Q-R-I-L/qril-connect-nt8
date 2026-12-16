@@ -187,15 +187,30 @@ namespace QrilConnector.Nt8
         {
             var period = new BarsPeriod { BarsPeriodType = BarsPeriodType.Tick, Value = 1 };
             var rows = new List<HistoryRow>();
-            int daysWithData = 0, daysEmpty = 0, skipped = 0;
+            int daysWithData = 0, daysEmpty = 0, skipped = 0, ausserhalb = 0;
             long firstUs = 0, lastUs = 0;
 
-            for (DateTime day = query.Start.Date; day <= query.End.Date; day = day.AddDays(1))
+            bool hatFenster = query.WindowStartUs.HasValue && query.WindowEndUs.HasValue;
+            long winStartUs = hatFenster ? query.WindowStartUs.Value : 0;
+            long winEndUs = hatFenster ? query.WindowEndUs.Value : 0;
+            DateTime firstDay = hatFenster ? FromUnixMicros(winStartUs).Date : query.Start.Date;
+            DateTime lastDay = hatFenster ? FromUnixMicros(winEndUs).Date : query.End.Date;
+            DateTime winStartUtc = hatFenster ? FromUnixMicros(winStartUs) : DateTime.MinValue;
+            DateTime winEndUtc = hatFenster ? FromUnixMicros(winEndUs) : DateTime.MaxValue;
+
+            for (DateTime day = firstDay; day <= lastDay; day = day.AddDays(1))
             {
+                DateTime segFrom = day;
+                DateTime segTo = day.AddDays(1);
+                if (hatFenster)
+                {
+                    if (winStartUtc > segFrom) segFrom = winStartUtc;
+                    if (winEndUtc < segTo) segTo = winEndUtc;
+                }
                 Bars bars;
                 try
                 {
-                    bars = RequestBars(instrument, period, day, day.AddDays(1), DayTimeoutSeconds, query);
+                    bars = RequestBars(instrument, period, segFrom, segTo, DayTimeoutSeconds, query);
                 }
                 catch (HistoryRefused)
                 {
@@ -214,9 +229,15 @@ namespace QrilConnector.Nt8
                     if (price <= 0) { skipped++; continue; }
                     DateTime utc = (series != null ? series.GetTime(i) : bars.GetTime(i)).ToUniversalTime();
                     string text = HistoryWire.Price(price);
+                    long barUs = HistoryWire.ToUnixMicros(utc);
+                    if (hatFenster && (barUs < winStartUs || barUs > winEndUs))
+                    {
+                        ausserhalb++;
+                        continue;
+                    }
                     var row = new HistoryRow
                     {
-                        BarUtcUs = HistoryWire.ToUnixMicros(utc),
+                        BarUtcUs = barUs,
                         Instrument = query.Instrument,
                         Contract = query.Contract,
                         //: Ein 1-Tick-Bar hat EINEN Preis: open = high = low = close.
@@ -246,6 +267,7 @@ namespace QrilConnector.Nt8
             string note = "BarsRequest tick=1, " + rows.Count + " ticks from " + daysWithData
                           + " days, " + daysEmpty + " days without data";
             if (skipped > 0) note += ", " + skipped + " ticks without a price skipped";
+            if (ausserhalb > 0) note += ", " + ausserhalb + " ticks outside the window dropped";
 
             _log("history: " + query.Instrument + " " + query.Contract + " tick "
                  + query.Start.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
