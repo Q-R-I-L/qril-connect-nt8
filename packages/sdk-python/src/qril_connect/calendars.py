@@ -12,9 +12,53 @@ from __future__ import annotations
 import datetime as dt
 from typing import Any
 
-from .model import Calendar, from_utc_us
+from .model import Calendar, day_in_tz, from_utc_us
 
 _WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+
+#: Root symbols whose bundled template is the CME equity-index ETH calendar.
+_EQUITY_INDEX_ROOTS = ("ES", "MES", "NQ", "MNQ", "YM", "MYM", "RTY", "M2K")
+
+
+def default_template_for(instrument: str) -> str | None:
+    """Bundled template name for an instrument root, or None when none is known.
+
+    Only the CME equity-index family is mapped; every other instrument must name its
+    calendar explicitly (`--calendar`). Guessing a calendar would turn a missing fact
+    into a claim about sessions.
+    """
+    root = instrument.strip().upper().split()[0] if instrument.strip() else ""
+    return "cme-equity-index-eth-2026.json" if root in _EQUITY_INDEX_ROOTS else None
+
+
+def trade_day_window(
+    calendar: Calendar, first: dt.date, last: dt.date
+) -> tuple[int, int] | None:
+    """UTC window of the sessions whose local closing day is in ``[first, last]``.
+
+    A trade day is named by the local day its session closes on: for the CME equity ETH
+    template, trade day 2026-12-11 is the session opened 2026-12-10 17:00 CT and closed
+    2026-12-11 16:00 CT. Days without a session (weekend, closed holiday) contribute
+    nothing; when no day in the range has a session the result is None.
+    """
+    starts: list[int] = []
+    ends: list[int] = []
+    day = first
+    while day <= last:
+        holiday = calendar.holidays.get(day)
+        if holiday is not None and holiday.kind == "closed":
+            day += dt.timedelta(days=1)
+            continue
+        for opener in (day - dt.timedelta(days=1), day):
+            for start, end in calendar.sessions_for(opener):
+                if day_in_tz(end - 1, calendar.timezone) != day:
+                    continue
+                starts.append(start)
+                ends.append(end)
+        day += dt.timedelta(days=1)
+    if not starts:
+        return None
+    return min(starts), max(ends)
 
 
 def summarise(calendar: Calendar, first: dt.date, last: dt.date) -> dict[str, Any]:

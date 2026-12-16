@@ -643,3 +643,20 @@ def test_cli_history_refuses_without_a_pipe(capsys: pytest.CaptureFixture[str]) 
     )
     assert code == 1
     assert "cannot connect" in capsys.readouterr().err
+
+
+def test_request_frame_carries_an_explicit_session_window_only_when_set():
+    plain = _request().frame("req-1")
+    assert "window_start_us" not in plain and "window_end_us" not in plain
+    framed = _request(window_start_us=1_796_947_200_000_000, window_end_us=1_797_026_400_000_000).frame("req-2")
+    assert framed["window_start_us"] == 1_796_947_200_000_000
+    assert framed["window_end_us"] == 1_797_026_400_000_000
+
+
+def test_request_refuses_half_a_window_and_an_inverted_window():
+    from qril_connect.model import UsageError
+
+    with pytest.raises(UsageError):
+        _request(window_start_us=1_796_947_200_000_000)
+    with pytest.raises(UsageError):
+        _request(window_start_us=200, window_end_us=100)

@@ -139,12 +139,22 @@ class HistoryRequest:
     timeframe: str = "1m"
     tz: str = "UTC"
     max_rows_per_block: int = 5000
+    #: Optional explicit UTC window (microseconds, end inclusive) of the exchange
+    #: session(s). When set, the add-on trims to exactly this window instead of a
+    #: UTC calendar day; computed from a session calendar by the CLI.
+    window_start_us: int | None = None
+    window_end_us: int | None = None
 
     def __post_init__(self) -> None:
         if not self.instrument.strip() or not self.contract.strip():
             raise UsageError("a history request needs an instrument and a contract")
         if self.kind not in KINDS:
             raise UsageError(f"kind must be one of {', '.join(KINDS)}")
+        if (self.window_start_us is None) != (self.window_end_us is None):
+            raise UsageError("window_start_us and window_end_us come together")
+        if self.window_start_us is not None and self.window_end_us is not None:
+            if self.window_end_us <= self.window_start_us:
+                raise UsageError("window_end_us is not after window_start_us")
         import datetime as _dt
 
         try:
@@ -158,7 +168,7 @@ class HistoryRequest:
             raise UsageError("max_rows_per_block must be at least 1")
 
     def frame(self, request_id: str) -> dict[str, Any]:
-        return {
+        frame: dict[str, Any] = {
             "protocol": PROTOCOL_VERSION,
             "type": TYPE_REQUEST,
             "id": request_id,
@@ -171,6 +181,10 @@ class HistoryRequest:
             "tz": self.tz,
             "max_rows_per_block": self.max_rows_per_block,
         }
+        if self.window_start_us is not None and self.window_end_us is not None:
+            frame["window_start_us"] = self.window_start_us
+            frame["window_end_us"] = self.window_end_us
+        return frame
 
     def as_dict(self) -> dict[str, Any]:
         return self.frame("request")

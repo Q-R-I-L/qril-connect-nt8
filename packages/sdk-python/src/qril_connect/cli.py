@@ -214,6 +214,30 @@ def _template_dir() -> pathlib.Path:
 
 def cmd_history(args: argparse.Namespace) -> int:
     """Pull history from the add-on over the pipe, and export it in one step."""
+    import datetime as dt
+    from .calendars import default_template_for, trade_day_window
+    from .model import Calendar
+
+    window_start_us = window_end_us = None
+    if args.kind != "tick":
+        calendar_name = getattr(args, "calendar", None) or default_template_for(args.instrument)
+        if calendar_name:
+            path = pathlib.Path(calendar_name)
+            if not path.exists():
+                name = calendar_name if calendar_name.endswith(".json") else f"{calendar_name}.json"
+                path = _template_dir() / name
+            if not path.exists():
+                raise UsageError(f"calendar does not exist: {calendar_name}")
+            calendar = Calendar.from_dict(json.loads(path.read_text(encoding="utf-8")))
+            window = trade_day_window(
+                calendar, dt.date.fromisoformat(args.start), dt.date.fromisoformat(args.end)
+            )
+            if window is None:
+                raise UsageError(
+                    f"calendar {calendar_name} has no session between {args.start} and {args.end}"
+                )
+            window_start_us, window_end_us = window
+
     request = HistoryRequest(
         instrument=args.instrument,
         contract=args.contract,
@@ -223,6 +247,8 @@ def cmd_history(args: argparse.Namespace) -> int:
         timeframe=args.timeframe,
         tz=args.tz,
         max_rows_per_block=args.max_rows,
+        window_start_us=window_start_us,
+        window_end_us=window_end_us,
     )
     out = pathlib.Path(args.out) if args.out else None
     staging: pathlib.Path | None = None
@@ -1150,6 +1176,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_hist.add_argument("--kind", default="minute", choices=["minute", "tick", "day"])
     p_hist.add_argument("--timeframe", default="1m", help="timeframe to record in the dataset")
     p_hist.add_argument("--tz", default="UTC", help="IANA zone for day partitions")
+    p_hist.add_argument(
+        "--calendar",
+        help="session calendar JSON or shipped template for the exchange window "
+        "(default: bundled CME equity-index ETH template for known equity-index roots)",
+    )
     p_hist.add_argument("--max-rows", type=int, default=5000, help="rows per block the agent accepts")
     p_hist.add_argument("--timeout", type=float, default=30.0, help="connect timeout in seconds")
     p_hist.add_argument("--out", help="dataset directory; without it the pull only measures")

@@ -223,3 +223,46 @@ def test_the_calendar_command_shows_the_override(tmp_path, capsys):
     assert "Day after Thanksgiving" in out
     payload = json.loads(report.read_text(encoding="utf-8"))
     assert "17:00→12:15" in render(payload)
+
+
+def test_trade_day_window_is_the_session_that_closes_on_the_named_day():
+    """Trade day 2026-12-11 (Friday) is the session opened Thu 17:00 CT and closed Fri 16:00 CT."""
+    from qril_connect.calendars import trade_day_window
+
+    calendar = load(ETH)
+    window = trade_day_window(calendar, dt.date(2026, 12, 11), dt.date(2026, 12, 11))
+    assert window is not None
+    start, end = window
+    assert local(start) == "2026-12-10 17:00"
+    assert local(end) == "2026-12-11 16:00"
+    assert from_utc_us(start).isoformat() == "2026-12-10T23:00:00+00:00"
+    assert from_utc_us(end).isoformat() == "2026-12-11T22:00:00+00:00"
+
+    tuesday = trade_day_window(calendar, dt.date(2026, 12, 15), dt.date(2026, 12, 15))
+    assert tuesday is not None
+    assert local(tuesday[0]) == "2026-12-14 17:00"
+    assert local(tuesday[1]) == "2026-12-15 16:00"
+
+
+def test_trade_day_window_skips_days_without_a_session_and_needs_no_guess():
+    from qril_connect.calendars import trade_day_window
+
+    calendar = load(ETH)
+    # Saturday + Sunday have no session (the Sunday evening session belongs to Monday).
+    assert trade_day_window(calendar, dt.date(2026, 12, 12), dt.date(2026, 12, 13)) is None
+    span = trade_day_window(calendar, dt.date(2026, 12, 11), dt.date(2026, 12, 15))
+    assert span is not None
+    assert local(span[0]) == "2026-12-10 17:00"
+    assert local(span[1]) == "2026-12-15 16:00"
+    # A closed holiday contributes nothing; the surrounding sessions survive.
+    holiday_only = trade_day_window(calendar, dt.date(2026, 4, 3), dt.date(2026, 4, 3))
+    assert holiday_only is None
+
+
+def test_default_calendar_template_is_only_claimed_for_known_equity_index_roots():
+    from qril_connect.calendars import default_template_for
+
+    assert default_template_for("MNQ") == "cme-equity-index-eth-2026.json"
+    assert default_template_for("es") == "cme-equity-index-eth-2026.json"
+    assert default_template_for("CL") is None
+    assert default_template_for("") is None

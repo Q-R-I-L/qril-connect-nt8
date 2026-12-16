@@ -77,23 +77,30 @@ namespace QrilConnector.Nt8
                             || period.BarsPeriodType == BarsPeriodType.Week
                             || period.BarsPeriodType == BarsPeriodType.Month;
 
+            //: Mit explizitem Session-Fenster (Agent rechnet es aus dem Kalender) wird
+            //: exakt darauf zugeschnitten; ohne Fenster gilt wie bisher der UTC-Tag
+            //: von ``Start``..``End``.
+            bool hatFenster = query.WindowStartUs.HasValue && query.WindowEndUs.HasValue;
+            long startUs = hatFenster
+                ? query.WindowStartUs.Value
+                : HistoryWire.ToUnixMicros(query.Start.Date);
+            long endUs = hatFenster
+                ? query.WindowEndUs.Value
+                : HistoryWire.ToUnixMicros(query.End.Date.AddDays(1));
+            DateTime fromDate = hatFenster ? FromUnixMicros(startUs) : query.Start;
+            DateTime toDate = hatFenster ? FromUnixMicros(endUs) : query.End.AddDays(1);
+
             Bars bars = RequestBars(
                 instrument,
                 period,
-                query.Start,
-                query.End.AddDays(1),
+                fromDate,
+                toDate,
                 WindowTimeoutSeconds,
                 query);
 
-            //: Fenstergrenzen in UTC: die angefragten Tage gelten in der lokalen
-            //: Zone des Handelsrechners (so liest NT8 auch die Datumswerte in
-            //: ``BarsRequest``). ``ToUnixMicros`` rechnet ``Kind=Unspecified`` als
-            //: lokal, also ist ``query.Start.Date`` hier lokale Mitternacht.
-            long startUs = HistoryWire.ToUnixMicros(query.Start.Date);
-            long endUs = HistoryWire.ToUnixMicros(query.End.Date.AddDays(1));
-
             var rows = new List<HistoryRow>(bars.Count);
             DateTime firstLocalDate = default(DateTime), lastLocalDate = default(DateTime);
+            long firstUs = 0, lastUs = 0;
             int skipped = 0, ausserhalb = 0;
             for (int i = 0; i < bars.Count; i++)
             {
@@ -108,10 +115,16 @@ namespace QrilConnector.Nt8
                 //: Serie (gemessen 2026-12-16: Anfrage 2026-12-15 → 2.529 Zeilen
                 //: aus drei Kalendertagen). Was ausserhalb des angefragten Fensters
                 //: liegt, wird verworfen und benannt — nicht still mitgeschickt.
-                if (barUs < startUs || barUs >= endUs) { ausserhalb++; continue; }
+                //: Ein Session-Fenster ist an beiden Rändern inklusiv (die letzte Kerze
+                //: trägt den Schlusszeitpunkt), der UTC-Tag war hinten offen.
+                bool draussen = hatFenster
+                    ? (barUs < startUs || barUs > endUs)
+                    : (barUs < startUs || barUs >= endUs);
+                if (draussen) { ausserhalb++; continue; }
                 DateTime lokal = utc.ToLocalTime();
-                if (rows.Count == 0) firstLocalDate = lokal.Date;
+                if (rows.Count == 0) { firstLocalDate = lokal.Date; firstUs = barUs; }
                 lastLocalDate = lokal.Date;
+                lastUs = barUs;
                 var row = new HistoryRow
                 {
                     BarUtcUs = barUs,
@@ -132,14 +145,22 @@ namespace QrilConnector.Nt8
                     "BarsRequest returned " + bars.Count + " bars for "
                     + query.Instrument + " " + query.Contract + ", none usable");
 
-            //: „Die Plattform hält weniger, als gefragt war" — jetzt auf Tagesbasis
-            //: statt auf die letzte Sekunde: ein voller Handelstag endet vor
-            //: Mitternacht (Halte-Stunde) und beginnt mit der ersten Kerze nach der
-            //: Eröffnung; die alte Prüfung gegen 00:00–24:00 UTC hat deshalb jeden
-            //: vollen Tag als ``truncated`` gemeldet (live gemessen 2026-12-16).
-            //: Fehlt der erste oder der letzte angefragte Tag, ist die Reihe kürzer.
-            bool truncated = firstLocalDate.Date > query.Start.Date
-                             || lastLocalDate.Date < query.End.Date;
+            //: „Die Plattform hält weniger, als gefragt war": mit Session-Fenster an den
+            //: Rändern gemessen (eine Kerzenlänge Toleranz, weil die erste Kerze mit dem
+            //: Schlusszeitpunkt der ersten Minute beginnt); ohne Fenster auf Tagesbasis wie
+            //: zuvor, weil ein voller Handelstag die UTC-Mitternachtsgrenzen nie füllt.
+            bool truncated;
+            if (hatFenster)
+            {
+                long periodUs = PeriodUs(query);
+                truncated = firstUs > startUs + periodUs
+                            || lastUs < endUs - periodUs;
+            }
+            else
+            {
+                truncated = firstLocalDate.Date > query.Start.Date
+                            || lastLocalDate.Date < query.End.Date;
+            }
 
             string note = "BarsRequest " + query.Timeframe + ", " + rows.Count + " rows";
             if (skipped > 0) note += ", " + skipped + " rows without a price skipped";
@@ -315,6 +336,32 @@ namespace QrilConnector.Nt8
                 }
             }
             return null;
+        }
+
+        private static DateTime FromUnixMicros(long us)
+        {
+            return new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddTicks(us * 10L);
+        }
+
+        /// <summary>Länge einer Kerze in Mikrosekunden — für die Randtoleranz von ``truncated``.</summary>
+        private static long PeriodUs(HistoryQuery query)
+        {
+            if (query.Kind == HistoryKind.Day) return 24L * 3600 * 1000000;
+            string text = (query.Timeframe ?? "").Trim();
+            if (text.Length >= 2)
+            {
+                char unit = char.ToLowerInvariant(text[text.Length - 1]);
+                int value;
+                if (int.TryParse(text.Substring(0, text.Length - 1), NumberStyles.Integer,
+                                 CultureInfo.InvariantCulture, out value) && value > 0)
+                {
+                    if (unit == 's') return value * 1000000L;
+                    if (unit == 'm') return value * 60L * 1000000;
+                    if (unit == 'h') return value * 3600L * 1000000;
+                    if (unit == 'd') return value * 86400L * 1000000;
+                }
+            }
+            return 60L * 1000000;
         }
 
         /// <summary>

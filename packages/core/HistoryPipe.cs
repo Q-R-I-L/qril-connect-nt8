@@ -61,6 +61,11 @@ namespace QrilConnector.Core
         public string Timeframe = "1m";
         public string Timezone = "UTC";
         public int MaxRowsPerBlock = 5000;
+        /// <summary>Optionales explizites UTC-Fenster (Mikrosekunden, Ende inklusiv) der
+        /// Börsensession; der Agent rechnet es aus einem Session-Kalender. Ohne Fenster
+        /// gilt wie bisher der UTC-Kalendertag von <see cref="Start"/>..<see cref="End"/>.</summary>
+        public long? WindowStartUs = null;
+        public long? WindowEndUs = null;
 
         /// <summary>
         /// Prüft eine `hist.request`-Zeile. Alles, was nicht dem Vertrag
@@ -96,6 +101,31 @@ namespace QrilConnector.Core
             query.End = Date(frame, "end");
             if (query.End < query.Start)
                 throw new HistoryRefused("BAD_REQUEST", "end is before start");
+
+            JsonNode windowStart = frame["window_start_us"];
+            JsonNode windowEnd = frame["window_end_us"];
+            if (windowStart != null || windowEnd != null)
+            {
+                if (windowStart == null || windowEnd == null)
+                    throw new HistoryRefused(
+                        "BAD_REQUEST", "window_start_us and window_end_us come together");
+                long startUs, endUs;
+                try
+                {
+                    startUs = windowStart.AsValue().GetValue<long>();
+                    endUs = windowEnd.AsValue().GetValue<long>();
+                }
+                catch
+                {
+                    throw new HistoryRefused(
+                        "BAD_REQUEST", "window_start_us/window_end_us are not integers");
+                }
+                if (endUs <= startUs)
+                    throw new HistoryRefused(
+                        "BAD_REQUEST", "window_end_us is not after window_start_us");
+                query.WindowStartUs = startUs;
+                query.WindowEndUs = endUs;
+            }
 
             JsonNode max = frame["max_rows_per_block"];
             if (max != null)

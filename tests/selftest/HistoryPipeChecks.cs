@@ -148,6 +148,7 @@ namespace QrilConnector.SelfTest
             GluecklicherAbruf();
             Blockgrenze();
             AbgelehnteAnfragen();
+            Fenster();
             Grenzen();
             Quotes();
             Orders();
@@ -273,6 +274,42 @@ namespace QrilConnector.SelfTest
             error = Finde(frames, "hist.error", 0);
             Check("kein ISO-Datum ⇒ BAD_REQUEST (nichts wird geraten)",
                 error != null && Text(error, "code") == "BAD_REQUEST");
+        }
+
+        private static void Fenster()
+        {
+            JsonObject mitFenster = Anfrage("req-w1");
+            mitFenster["window_start_us"] = 1796947200000000L;
+            mitFenster["window_end_us"] = 1797026400000000L;
+            HistoryQuery? query = null;
+            try { query = HistoryQuery.FromFrame(mitFenster); }
+            catch (HistoryRefused) { }
+            Check("Session-Fenster wird als UTC-Mikrosekunden gelesen",
+                query != null && query.WindowStartUs == 1796947200000000L
+                    && query.WindowEndUs == 1797026400000000L);
+
+            string? einzeln = null;
+            try
+            {
+                JsonObject halb = Anfrage("req-w2");
+                halb["window_start_us"] = 1796947200000000L;
+                HistoryQuery.FromFrame(halb);
+            }
+            catch (HistoryRefused r) { einzeln = r.Code; }
+            Check("halbes Fenster ⇒ BAD_REQUEST (kein stiller Ersatz)",
+                einzeln == "BAD_REQUEST", einzeln);
+
+            string? verdreht = null;
+            try
+            {
+                JsonObject kaputt = Anfrage("req-w3");
+                kaputt["window_start_us"] = 200L;
+                kaputt["window_end_us"] = 100L;
+                HistoryQuery.FromFrame(kaputt);
+            }
+            catch (HistoryRefused r) { verdreht = r.Code; }
+            Check("Fensterende vor Fensteranfang ⇒ BAD_REQUEST",
+                verdreht == "BAD_REQUEST", verdreht);
         }
 
         private static void Grenzen()
