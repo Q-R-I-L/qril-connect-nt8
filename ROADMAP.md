@@ -74,17 +74,20 @@ tool says which part of the data it could not judge; and no README claim lacks a
       between partitions with a `PARTIAL` manifest; resume skips the partitions whose checksum
       matches. No scheduler, and no write path into the queue: the agent has to be the only writer
       before anything asynchronous can submit or cancel work.
-- [~] NT8 history bridge (WP-04): **both halves are in**, one live run is not. The agent speaks
+- [~] NT8 history bridge (WP-04): **both halves are in and a live pull has run**. The agent speaks
       protocol 1 (`hist.request` / `hist.block` / `hist.done` / `hist.error`), verifies sequence,
       counts and stream hash, and `qrconnect history` pulls and exports in one step (35 tests
       against a stand-in add-on). The add-on side is `packages/core/HistoryPipe.cs` (framing,
       block split by rows *and* bytes, hash, named pipe `\\.\pipe\qril-connect`) plus
       `apps/nt8-addon/Nt8HistorySource.cs` (`BarsRequest`: minute/day per window, ticks day by
       day, `truncated` measured at the edges). Proven: the `net48` build has 0 errors against
-      NT8 8.1.8.4, the self-test is 301 green on Linux (measured 2026-12-16), and the C#-written frames
-      are read and hash-verified by the agent (`scripts/check_history_frames.py`). **Open:** one
-      export of a contract-day from a live NT8, byte-identical over two runs — that needs the
-      add-on installed inside NinjaTrader, which is an operator decision on the trading host.
+      NT8 8.1.8.4/8.1.9.3, the self-test is 301 green on Linux (measured 2026-12-16), the C#-written
+      frames are read and hash-verified by the agent (`scripts/check_history_frames.py`), and
+      **measured 2026-12-16 on the trading host**: MNQ 12-26, 2026-12-11, 1,380 rows over protocol 1
+      from a running NT8 8.1.9.3, stream hash matched, data partitions byte-identical over two runs
+      (`docs/audit/WP-04-LIVE-PULL-2026-12-16.md`). **Open:** the add-on reports `truncated` on a
+      complete session and does not trim cached series on recent days (both findings in the audit
+      file); plus the separate Windows acceptance runbook.
 - [x] Trading-hours templates and session-keyed coverage (WP-13, first half): CME equity ETH and
       RTH 2026 under `packages/data-contracts/calendars/`, `qrconnect calendar` to inspect them,
       halts and half days expressed as `halt_at` / `segments`, sessions identified by the day they
