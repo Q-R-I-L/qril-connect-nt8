@@ -90,17 +90,18 @@ operator decision, not another build.
 
 ## §17.4a Measured run — 2026-12-16, first live NT8 history pull (WP-04 / gate 3)
 
-Host `vmd210001`, NT8 8.1.9.3, add-on from `main` @ `b74a47e` (net48 0 errors, self-test 301
-green on Windows; `QrilConnector.Core.dll` 125 440 B `ADF73AF0…`, `QrilConnector.Nt8.dll` 75 264 B
-`332D9EE1…`), agent wheel 0.2.0.dev0 in a venv on the same host, pipe `\\.\pipe\qril-connect`.
+Host `vmd210001`, NT8 8.1.9.3, add-on from `main` @ `b467fa2` (net48 0 errors, self-test green
+on Windows; `QrilConnector.Core.dll` 125 952 B `AEBABE57…`, `QrilConnector.Nt8.dll` 75 776 B
+`46BC136E…`), agent wheel 0.2.0.dev0 in a venv on the same host (717 Python tests pass), pipe
+`\\.\pipe\qril-connect`.
 
 | What | Result | Evidence |
 |---|---|---|
-| Protocol 1 pull of one contract-day | **1,321 rows, hash matched, exit 0** | `qrconnect history --pipe qril-connect --instrument MNQ --contract "MNQ 12-26" --start 2026-12-11 --end 2026-12-11 --kind minute --timeframe 1m --tz America/New_York`: blocks 1, claimed rows 1,321 (59 cached rows before the window dropped), `truncated false`, claimed/computed SHA-256 `6b7b34890c36…` equal |
-| Recent day inside NT8's cached series | **1,380 rows, trimmed** | same command with `2026-12-15`: 1,380 rows (1,324 cached rows outside the window dropped), `truncated false`, exit 0, SHA-256 `e4c9ee47ce00…` equal; before the fix 2,529 rows over three calendar days |
-| Two runs, byte comparison | data partitions and source CSV **byte-identical** | `20261210.parquet` `CA230F8D…`, `20261211.parquet` `DE658AFB…`, source CSV `EEA9E524…`; `20261214.parquet` `FEA5A0D4…`, `20261215.parquet` `3C38DA4E…`, source CSV `12665A20…`; `manifest.json` differs only in `created_at`, request id and staging path; `quality_report.json` only in `generated_at` |
+| Protocol 1 pull of one trade day | **1,380 rows, hash matched, exit 0** | `qrconnect history --pipe qril-connect --instrument MNQ --contract "MNQ 12-26" --start 2026-12-11 --end 2026-12-11 --kind minute --timeframe 1m --tz America/New_York`: session window 2026-12-10 23:00 UTC .. 2026-12-11 22:00 UTC sent and echoed; claimed rows 1,380, `truncated false`, claimed/computed SHA-256 `c35dd04b505a…` equal (identical to the original full-session hash); 1,380 cached rows outside the window dropped |
+| Recent day inside NT8's cached series | **1,380 rows, trimmed, exit 0** | same command with `2026-12-15`: window 2026-12-14 23:00 UTC .. 2026-12-15 22:00 UTC; 1,380 rows (1,380 cached rows outside the window dropped; before the fix 2,529 rows over three calendar days), `truncated false`, SHA-256 `40647aef28de…` equal |
+| Two runs, byte comparison | data partitions and source CSV **byte-identical** | `20261210.parquet` 10 024 B `0C535C9B…`, `20261211.parquet` 22 078 B `DE658AFB…`, source CSV 97 668 B `EF0C422C…`; `20261214.parquet` 9 407 B `8157373C…`, `20261215.parquet` 20 487 B `4D3BE486…`, source CSV 95 986 B `A3026A59…`; `manifest.json` differs only in `created_at`, request id and staging path; `quality_report.json` only in `generated_at` |
 | Live quote snapshot (OB-06) | `FRESH`, age 2.4 s | `qrconnect quotes --pipe qril-connect --instrument MNQ --contract "MNQ 12-26"` — last 26026.25, bid/ask absent and named `missing` |
 | PowerShell bundle install/uninstall (WP-09) | **exit 0 both ways** | `install.ps1 -Prefix C:\qril\qcn-install-test` on `vmd210001`: venv created, pyarrow 26.0.1 + qril-connect 0.2.0.dev0 installed, `qrconnect doctor` ok; `uninstall.ps1 -KeepState`: venv removed. Not a fresh VM (gate 2 stays open) |
-| Quality report | day cells `PASS` (presence), summary `UNKNOWN` | no session calendar supplied → `CALENDAR_MISSING`, `COVERAGE_UNKNOWN`; completeness is never claimed without a calendar |
+| Quality report | day cells `PASS` (presence), summary `UNKNOWN` | no session calendar supplied to `validate` → `CALENDAR_MISSING`, `COVERAGE_UNKNOWN`; completeness is never claimed without a calendar |
 
 Full record: `docs/audit/WP-04-LIVE-PULL-2026-12-16.md`.

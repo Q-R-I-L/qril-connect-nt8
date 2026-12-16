@@ -110,16 +110,19 @@ production feed, and that is a decision, not a build.
   running NT8 **is** read through the add-on's pipe since the live pull of 2026-12-16
   (`docs/audit/WP-04-LIVE-PULL-2026-12-16.md`).
 
-- **The live pull works, and its two add-on findings were fixed and re-measured.** Measured
+- **The live pull works, and its add-on findings were fixed and re-measured.** Measured
   2026-12-16 on the trading host (NT8 8.1.9.3, add-on from this tree next to the live channel):
-  MNQ 12-26, 2026-12-11, 1,321 minute rows over protocol 1 (59 cached rows before the session now
-  trimmed), stream hash matched, `truncated false`, exit 0; a 2026-12-15 request returns 1,380
-  rows instead of 2,529 over three days; data partitions and source CSV byte-identical over two
-  runs each; quote snapshot `FRESH` (`docs/audit/WP-04-LIVE-PULL-2026-12-16.md`). Remaining named
-  limits: the window follows the workstation's local calendar day (not an exchange calendar) and
-  `--tz` only sets partition days, so evening bars belong to the previous calendar day; the
-  manifest and quality report carry timestamps and request ids, so they are not byte-identical
-  across runs even where the data partitions are.
+  MNQ 12-26, trade day 2026-12-11, 1,380 minute rows over protocol 1 for exactly the session
+  2026-12-10 23:00 UTC .. 2026-12-11 22:00 UTC (CSV span 23:01 .. 22:00), hash matched,
+  `truncated false`, exit 0; 2026-12-15 likewise 1,380 rows (2,529 cached rows trimmed instead of
+  over-delivered); data partitions and source CSV byte-identical over two runs each; quote
+  snapshot `FRESH` (`docs/audit/WP-04-LIVE-PULL-2026-12-16.md` §6). Remaining named limits: the
+  session window comes from the bundled CME equity-index ETH template only for the mapped roots
+  ES/MES/NQ/MNQ/YM/MYM/RTY/M2K (other instruments must pass `--calendar`), tick pulls still work
+  per UTC day without the window, and `--tz` only sets partition days (calendar days in that
+  zone, so evening bars belong to the previous day); the manifest and quality report carry
+  timestamps and request ids, so they are not byte-identical across runs even where the data
+  partitions are.
 
 - **Reference parity is not closable in 0.1, by construction.** `qrconnect verify` compares a
   dataset with a *second, independent* export of the same period. In 0.1 the only ingest path is

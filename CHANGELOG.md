@@ -6,18 +6,25 @@ entries under *Unreleased* are on `main` but not published.
 
 ## [Unreleased] — 0.2.0.dev0
 
-### Fixed — the add-on trims the history window and stops flagging a full session truncated
+### Fixed — the add-on trims history to the exchange session and stops flagging a full session truncated
 
 - `Nt8HistorySource.FetchBars`: on a day inside NT8's cached live series `BarsRequest` returns the
   whole cached series (measured 2026-12-16: request 2026-12-15 → 2,529 rows across three calendar
-  days). Rows outside the requested local-day window are now dropped and counted in the note.
+  days). Rows outside the requested window are now dropped and counted in the note.
+- `qrconnect history` computes the exchange-session window from the session calendar (bundled
+  CME equity-index ETH template for ES/MES/NQ/MNQ/YM/MYM/RTY/M2K, overridable with `--calendar`)
+  and sends `window_start_us`/`window_end_us` in `hist.request`; the add-on trims to exactly that
+  window (both edges inclusive) and the response records the request fields. Without a window the
+  add-on keeps the UTC-day behaviour.
 - The `truncated` check compared the first/last row against 00:00–24:00 UTC and therefore flagged
   every complete trading day (the session ends before midnight and starts after the opening
-  auction) → exit 3 `UNKNOWN`. It now requires data on the first and the last requested local day.
+  auction) → exit 3 `UNKNOWN`. With a window it now measures against the window edges with one
+  bar length of tolerance; without one it requires data on the first and last requested local day.
 - Built `net48` 0 errors on the reference host, deployed to the trading host add-on and re-measured
-  live: 2026-12-11 now 1,321 rows (59 cached rows dropped), 2026-12-15 1,380 rows instead of 2,529;
-  both `truncated false`, exit 0, hash matched, partitions byte-identical over two runs
-  (`docs/audit/WP-04-LIVE-PULL-2026-12-16.md` §5).
+  live (`b467fa2`): 2026-12-11 and 2026-12-15 both return 1,380 rows, `truncated false`, exit 0,
+  hash matched, session spans 23:01 UTC (day before) .. 22:00 UTC, partitions byte-identical over
+  two runs (`docs/audit/WP-04-LIVE-PULL-2026-12-16.md` §6). An earlier trim against the UTC day
+  (`b74a47e`) removed the first 59 minutes of a session and was superseded.
 
 ### Measured — first live NT8 history pull (2026-12-16, WP-04)
 
@@ -27,7 +34,7 @@ entries under *Unreleased* are on `main` but not published.
   `FRESH` (2.4 s). Evidence: `docs/audit/WP-04-LIVE-PULL-2026-12-16.md`.
 - The first run exposed two add-on findings — a complete session flagged `truncated` (exit 3
   `UNKNOWN`) and a recent day returning NT8's whole cached series (2,529 rows over three calendar
-  days for 2026-12-15). Both are fixed in the entry above (`b74a47e`) and re-measured in §5.
+  days for 2026-12-15). Both are fixed in the entry above and re-measured in §6.
 
 ### Fixed — `qrconnect history --tz` is honored for the dataset day partitions
 
