@@ -123,9 +123,14 @@ Current state (measured 2026-12-16): the last 24 h show 9 `connected` / 9 `disco
 the spool sits at 0–29 open frames and `connector.log` ends with `gesendet 18819328 (224/10s)`.
 
 Open: the five `kanal_weg: AttributeError: 'NoneType' object has no attribute 'get'` session
-deaths on 2026-12-10 are a server-side exception in the receive path and are not traced yet; the
-watchdog/silence question above has a client-side fix candidate (count successful sends as
-liveness, or fix the cross-thread field) that is not deployed.
+deaths on 2026-12-10 are **traced**: `_db_im_thread` swallows a store failure and returns `None`
+(its docstring says so), and `_konto_frame` called `ergebnis.get("ok")` on that `None` for
+`acct.positions_snapshot` — the exception escaped `_handle_frame` into the receive loop. Fixed on
+the QRIL branch `fix/connector-snapshot-store-guard` (`214023224`): guard the `None` and a
+regression test (`tests/test_connector_snapshot_store_guard.py`) that fails with the exact
+AttributeError before and passes after. The client watchdog fix is on
+`fix/client-watchdog-progress` (`beb9bd6`); neither branch is deployed to the trading host — both
+need a maintenance window (NT8 restart, image rollout).
 
 ### Trading gate — closed by the system, not by a person
 
