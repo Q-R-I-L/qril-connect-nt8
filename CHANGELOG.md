@@ -6,6 +6,17 @@ entries under *Unreleased* are on `main` but not published.
 
 ## [Unreleased] — 0.2.0.dev0
 
+### Fixed — the session watchdog no longer tears down a draining session
+
+- `ConnectorClient.cs`: the 45 s silence watchdog counted only received server messages. On
+  2026-12-10 it aborted a session while 10,502 frames were queued and the sender was still
+  moving frames (1,107 in 10 s), so the device reconnected and the server booked the old
+  session as `superseded` (213 of 255 disconnects in the 24 h window). It now treats a
+  successful `SendAsync` as liveness too — a dead peer still ends the session in the 15 s send
+  limit — and reads both timestamps via `Volatile` instead of a plain cross-thread field.
+  Verified: `netstandard2.0` build 0 errors, self-test 301 checks green. Not yet in the
+  internal connector line or on the trading host (needs a maintenance window).
+
 ### Changed — documentation matches the merged state (measured 2026-12-16)
 
 - `ROADMAP.md`, `docs/GAP-ASSESSMENT.md`, `docs/TEST-MATRIX.md` and `KNOWN_LIMITATIONS.md` no
@@ -16,7 +27,9 @@ entries under *Unreleased* are on `main` but not published.
   (`connector_audit` 24 h to 2026-12-11: 213 of 255 disconnects are `superseded` — the client's
   45 s silence watchdog reconnects while the old session is still registered; nginx
   `proxy_read_timeout` is 3600 s; the earlier "gateway logs no close reason" was wrong since
-  2026-11-19). The last 24 h on 2026-12-16 show 9/9 sessions and no `superseded`.
+  2026-11-19; the five `kanal_weg: AttributeError` deaths are traced to `_konto_frame` on a
+  `None` store result and fixed on QRIL branch `fix/connector-snapshot-store-guard`). The last
+  24 h on 2026-12-16 show 9/9 sessions and no `superseded`.
 - `docs/WINDOWS_ACCEPTANCE.md`: the runbook for the separate NT8 instance the product add-on
   needs (same assembly names as the internal connector on the trading host).
 

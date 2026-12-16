@@ -190,10 +190,19 @@ namespace QrilConnector.Core
         private bool _execEnabled;
         private long _sent;
         private long _received;
-        //: Letzte vollständige Server-Nachricht (UTC). Trägt die Wache gegen die
+        //: Letzte vollständige Server-Nachricht (UTC-Ticks). Trägt die Wache gegen die
         //: halboffene Sitzung: Heartbeats werden vom Gateway mit einem
-        //: heartbeat-Frame beantwortet, Stille heißt also toter Kanal.
-        private DateTime _letzteEmpfangen = DateTime.UtcNow;
+        //: heartbeat-Frame beantwortet, Stille heißt also toter Kanal. Als ``long`` mit
+        //: ``Volatile`` gelesen/geschrieben, weil die Empfangsaufgabe schreibt und die
+        //: Wache liest — ohne Barriere darf die Wache einen veralteten Stand sehen.
+        private long _letzteEmpfangenTicks = DateTime.UtcNow.Ticks;
+        //: Letzter erfolgreich abgesetzter Sendevorgang (UTC-Ticks). Ein Sender, der
+        //: gerade Frames absetzt, ist kein toter Kanal: am 10.12.2026 riss die Wache
+        //: eine Sitzung nach 45 s ohne Server-Nachricht ab, während 10.502 Frames im
+        //: Rückstau lagen und der Sender noch 1.107 Frames/10 s absetzte — der Server
+        //: buchte die neue Verbindung als ``superseded`` (213 von 255 Trennungen in 24 h).
+        //: Ein wirklich toter Gegenpart lässt ``SendAsync`` in die 15-s-Grenze laufen.
+        private long _letzteGesendetTicks = DateTime.UtcNow.Ticks;
         //: Zuletzt empfangener Frame-Typ — steht in der Fehlerzeile, wenn die
         //: Sitzung reisst. Ohne ihn sagt „Protokollfehler\" nichts darueber, an
         //: welcher Nachricht es lag (am 23.10. achtmal in zwei Stunden).
@@ -802,7 +811,8 @@ namespace QrilConnector.Core
             var helloAck = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             using var sessionCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
 
-            _letzteEmpfangen = DateTime.UtcNow;
+            Volatile.Write(ref _letzteEmpfangenTicks, DateTime.UtcNow.Ticks);
+            Volatile.Write(ref _letzteGesendetTicks, DateTime.UtcNow.Ticks);
             _abbruchGrund = null;
             var receive = Task.Run(async () =>
             {
@@ -833,7 +843,7 @@ namespace QrilConnector.Core
                     if (!result.EndOfMessage) continue;
                     string json = sb.ToString();
                     sb.Clear();
-                    _letzteEmpfangen = DateTime.UtcNow;
+                    Volatile.Write(ref _letzteEmpfangenTicks, DateTime.UtcNow.Ticks);
                     lock (_sync) _received++;
                     var msg = ServerMessage.Parse(json);
                     _letzterTyp = msg.Type;
@@ -874,12 +884,14 @@ namespace QrilConnector.Core
                 while (!sessionCts.IsCancellationRequested)
                 {
                     await Task.Delay(TimeSpan.FromSeconds(10), sessionCts.Token).ConfigureAwait(false);
-                    if ((DateTime.UtcNow - _letzteEmpfangen).TotalSeconds > 45)
+                    long letzte = Math.Max(Volatile.Read(ref _letzteEmpfangenTicks),
+                                           Volatile.Read(ref _letzteGesendetTicks));
+                    if (TimeSpan.FromTicks(DateTime.UtcNow.Ticks - letzte).TotalSeconds > 45)
                     {
                         // Grund VOR dem Abbruch setzen: das Abräumen des Sockets
                         // lässt die Empfangsaufgabe mit einem Socket-Fehler enden,
                         // und der ist nicht die Ursache.
-                        _abbruchGrund = "keine Server-Nachricht seit 45 s - Sitzung gilt als tot";
+                        _abbruchGrund = "keine Server-Nachricht und kein Sendefortschritt seit 45 s - Sitzung gilt als tot";
                         try { ws.Abort(); } catch { }
                         throw new TimeoutException(_abbruchGrund);
                     }
@@ -1776,6 +1788,7 @@ namespace QrilConnector.Core
                     {
                         await ws.SendAsync(new ArraySegment<byte>(bytes), WebSocketMessageType.Text,
                                            true, grenze.Token).ConfigureAwait(false);
+                        Volatile.Write(ref _letzteGesendetTicks, DateTime.UtcNow.Ticks);
                     }
                     catch (OperationCanceledException) when (!ct.IsCancellationRequested)
                     {
