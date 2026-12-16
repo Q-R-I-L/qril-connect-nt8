@@ -47,8 +47,8 @@ Rules for reading it:
 | Contract change inside the export period | `tests/test_continuous.py`, `tests/test_rollover.py` (double-covered days, seams, unadjusted gap), `roll_plan` in the manifest | done |
 | Missing commission information | `tests/test_executions.py::test_an_unknown_commission_keeps_net_pnl_null_and_the_dataset_unknown`, `tests/test_contracts.py::test_a_commission_of_null_is_not_zero`, `tests/test_reconcile.py::test_a_commission_only_one_side_reports_leaves_the_net_figure_unsettled` | done |
 | Partial fill followed by a cancellation | `tests/test_executions.py::test_two_partial_fills_make_one_closed_round_trip`, `test_an_open_position_is_reported_as_open_not_invented_as_closed` (`UNCLOSED_TRADE`) | done |
-| Order confirmation lost | the gate answers `HostRefused` and writes the audit line (`tests/selftest/OrderGatewayChecks.cs`, on `wp/wp-19-order-gateway-rest`); reconciliation after an unclear status: **open** (ticketed in `KNOWN_LIMITATIONS.md`) | partial |
-| Duplicate order request | identifier ledger + NT8 order-name check (`tests/selftest/Program.cs`, `OrderGatewayChecks.cs` — on `wp/wp-19-order-gateway-rest`, awaiting approval) | done on the branch |
+| Order confirmation lost | the gate answers `HostRefused` and writes the audit line (`tests/selftest/OrderGatewayChecks.cs`, merged to `main` in `13c8830`); reconciliation after an unclear status: **open** (ticketed in `KNOWN_LIMITATIONS.md`) | partial |
+| Duplicate order request | identifier ledger + NT8 order-name check (`tests/selftest/Program.cs`, `OrderGatewayChecks.cs` — merged to `main` in `13c8830`) | done |
 | Order state unclear after reconnect | the state enum keeps `unclear` as a closed value (`tests/test_contracts.py::test_order_states_are_closed_and_unclear_exists`); the reconciliation itself: **open** | partial |
 | Stale quote snapshot | `tests/test_quotes.py::test_fresh_stale_and_the_boundary`, `test_a_price_newer_than_the_snapshot_is_unknown_not_fresh`; the binding calls it a snapshot, never a stream (`test_the_rendering_says_it_is_not_a_stream`) | done |
 | Wrong instrument mapping | a source mixing instruments is refused rather than guessed (`tests/test_export.py::test_mixed_instruments_are_refused`); the instrument is derived from the contract when the column is absent (`tests/test_snapshots.py::test_an_instrument_is_derived_from_the_contract_when_the_column_is_absent`) | done |
@@ -57,9 +57,9 @@ Rules for reading it:
 
 | Gate | State | Evidence or reason |
 |---|---|---|
-| No known critical security findings | closed for what was audited | `docs/audit/WP-02-EXTRACTION-AUDIT.md` (S1–S11 closed or accepted), gitleaks, pip-audit; the order path is on a branch awaiting approval |
+| No known critical security findings | closed for what was audited | `docs/audit/WP-02-EXTRACTION-AUDIT.md` (S1–S11 closed or accepted), gitleaks, pip-audit; the order path is merged to `main` but not armed (release decision open) |
 | No unexplained deviations in reference tests | **open** | needs the NT8 reference window (2 contracts, 5–10 days, NT8's own CSV export). Until then the README says the claim is unproven — that is the rule, not the excuse |
-| No unprotected external order endpoints | closed | no order endpoint exists in any released build; the guard is fail-closed and `DryRun` defaults to on (`wp/wp-19-order-gateway-rest`) |
+| No unprotected external order endpoints | closed | no order endpoint exists in any released build; the guard is fail-closed and `DryRun` defaults to on (merged to `main` in `13c8830`, still not armed) |
 | No unauthorised data uploads | closed | nothing leaves the machine by default; the QRIL transport is unimplemented and refuses with exit 1 (`tests/test_qril.py`) |
 | No export marked successful when incomplete | closed | `COMPLETE` only after the last partition, `PARTIAL` + `interrupted_by` on any exception (`tests/test_export.py`) |
 | No false real-time or completeness claims | closed | `UNKNOWN` is the default verdict without a calendar; quotes are a snapshot and say so; the website build refuses a claim without evidence (`tests/test_website.py`, `qrconnect site --check`) |

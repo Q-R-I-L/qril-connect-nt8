@@ -13,10 +13,12 @@ deliverable): what exists, what is missing, what blocks a release and in which o
 
 - [x] Repository, licence, provenance, contribution and security rules (WP-01)
 - [x] Extraction of the existing Core / add-on / self-test, with provenance and
-      security audit (WP-02) — on the `wp/wp-02-extraction` branch, awaiting approval
+      security audit (WP-02) — merged to `main` (`13c8830`, 11.12.2026); the audit is
+      `docs/audit/WP-02-EXTRACTION-AUDIT.md`
 - [x] Re-sync of the NT8 fixes made after the extraction: account state change as a publish
-      trigger, cap on the per-instrument counter block (WP-02b) — `wp/wp-02b-nt8-resync`,
-      core self-test 132/132 green, `net48` build on the host still open
+      trigger, cap on the per-instrument counter block (WP-02b) — merged to `main` (`13c8830`);
+      self-test 301/301 green (Linux, measured 2026-12-16), `net48` build 0 errors on the
+      reference host (measured 2026-11-26)
 - [x] Canonical data contracts: thirteen schemas plus the rules a schema cannot express
       (`packages/data-contracts/`), with 48 negative tests (WP-03), and **generated** Python and
       TypeScript bindings (`qrconnect types`; `--check` fails the build when a schema changed
@@ -79,7 +81,7 @@ tool says which part of the data it could not judge; and no README claim lacks a
       block split by rows *and* bytes, hash, named pipe `\\.\pipe\qril-connect`) plus
       `apps/nt8-addon/Nt8HistorySource.cs` (`BarsRequest`: minute/day per window, ticks day by
       day, `truncated` measured at the edges). Proven: the `net48` build has 0 errors against
-      NT8 8.1.8.4, the self-test is 163 green on Linux and on the host, and the C#-written frames
+      NT8 8.1.8.4, the self-test is 301 green on Linux (measured 2026-12-16), and the C#-written frames
       are read and hash-verified by the agent (`scripts/check_history_frames.py`). **Open:** one
       export of a contract-day from a live NT8, byte-identical over two runs — that needs the
       add-on installed inside NinjaTrader, which is an operator decision on the trading host.
@@ -236,14 +238,15 @@ order itself forbids any schedule promise before UI-00.
 ## Later — and only with a separate security review
 
 - [~] Order gateway, SIM only: account allowlist, quantity and notional limits, kill switch,
-      dry run, audit trail (WP-15) — **the gate, its policy file and the dry run are in**, on
-      `wp/wp-19-order-gateway-rest` and awaiting approval (Rule 6): `qrconnect guard show|write`
+      dry run, audit trail (WP-15) — **the gate, its policy file and the dry run are in**, merged
+      to `main` (`13c8830`, 11.12.2026) and part of `0.2.0.dev0`, but not released and not armed
+      (Rule 6: the release decision is open): `qrconnect guard show|write`
       writes the one file the guard reads, an unknown key or a wrong type disables orders instead
       of limiting them, `dry_run` stays on unless switched off in writing, a policy reload keeps
       the identifier ledger and the kill switch, and the flatten plan (audit S8) goes through the
       same guard — a position above the limit is refused, never split. Open: the SIM order matrix
-      of §17.3, cancel/modify under the guard, reconciliation after an unclear status, and the
-      `net48` build of the add-on wiring
+      of §17.3, cancel/modify under the guard, reconciliation after an unclear status, a flatten
+      trigger inside NT8, and the release decision that arms the endpoint
 - [~] Optional QRIL pairing (WP-16), **local half shipped**: off by default, a scoped and expiring
       record, revocation that works offline, and a staging directory for a DataVault import
       (`qrconnect qril-prepare`). Open: the exchange itself — endpoint contract, revoke route and

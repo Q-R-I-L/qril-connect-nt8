@@ -69,42 +69,63 @@ core and the self-test and says so; the net48 build is a manual, recorded step.
 
 ## Open items (not fixed here, and why)
 
-### Reconnect cadence — measured, cause narrowed, not fixed
+### Reconnect cadence — cause measured: the client's 45 s watchdog, not the proxy
 
-24 h window ending 2026-12-11 19:00 UTC, from `connector_audit`:
+Updated 2026-12-16. The earlier version of this section said the gateway does not log a close
+reason and named a proxy idle timeout as a candidate. Both are corrected by measurement:
 
-| Metric | Value |
-|---|---|
-| `disconnected` rows | 241 |
-| `connected` rows | 236 |
-| `hello` rows | 193 |
-| measurable connect→disconnect pairs | 187 |
-| pairs shorter than 5 s | **86** |
-| median session | 5.6 s |
-| p10 / p90 | 0.7 s / 47.3 s |
-| longest session | 4277 s |
+- The gateway has recorded the reason of every session end since 2026-11-19 (`connector_audit`,
+  `event='disconnected'`, `detail.grund`; `ConnectorConnection.merke_grund` in
+  `connector_gateway/hub.py`, `_sitzung_abschluss` in `routes.py`).
+- nginx sets `proxy_read_timeout 3600s` and `proxy_send_timeout 3600s` on `/connector/` — an idle
+  timeout there is not the cause.
 
-The device log names the client-side symptom:
+24 h window ending 2026-12-11 19:00 UTC, device `dev_b71829d0c9234dffa6c1`, from `connector_audit`
+(250 `connected`, 255 `disconnected`, 200 `hello`; `heartbeat_lost` 0):
+
+| `grund` on `disconnected` | Count |
+|---|---:|
+| `superseded` | **213** |
+| `sender_tot: RuntimeError` (TCPTransport closed) | 21 |
+| `client_getrennt code=1005` (no status frame) | 8 |
+| `sender_tot: WebSocketDisconnect` | 5 |
+| `kanal_weg: AttributeError: 'NoneType' object has no attribute 'get'` | 5 |
+| `client_getrennt code=1012` (service restart) | 2 |
+| `kanal_weg: OperationalError: database is locked` | 1 |
+
+`superseded` is the hub closing an **older** connection for the same device when a new one
+registers (`ConnectorHub.register`, close 1000 "superseded"). 213 of 255 are therefore not
+network drops: the device opens a new connection while the old one is still registered. The
+earlier "86 pairs shorter than 5 s" is the same thing seen from the session durations — the old
+session is cut when the new one arrives.
+
+The device log (`C:\qril\connector.log`, 2026-12-10 19:30:52–19:32:12) names the trigger:
 
 ```
-Fehler: Aufgabe 'empfangen' abgebrochen: System.Net.WebSockets.WebSocketException
-  (0x80004005): The remote party closed the WebSocket connection without
-  completing the close handshake. ---> System.ObjectDisposedException
+19:30:52.674  Core: Sitzung offen
+19:32:12.202  Core: Sender endet beim Buendel (200 Frames, 10502 offen): OperationCanceledException
+19:32:12.207  Fehler: Aufgabe 'wache' abgebrochen: System.TimeoutException: keine Server-Nachricht seit 45 s - Sitzung gilt als tot
 ```
 
-i.e. a 1006 — the TCP connection is torn down without a close frame. The gateway
-logs the connection as `[accepted]` and does **not** log a close reason, so the
-close happens below the application (proxy, keepalive or the OS), or the
-application closes without logging. Two candidates remain, and neither is proven:
+So the 45 s silence watchdog (`ConnectorClient.cs`, task `wache`) fires while the send backlog
+holds 10,502 frames; the sender is cancelled mid-batch, the client reconnects, and the server
+books the old session as `superseded`. The server counted 8 heartbeats for that session
+(`herzschlaege: 8` in the disconnect audit row) and has an independent 5 s heartbeat loop
+(`ConnectorConnection._takt_schleife`); why the client had seen no server message for 45 s is not
+proven — either its receive path starves while the send path is blocked, or the watchdog reads
+the session's `_letzteEmpfangen` across threads without a memory barrier (`ConnectorClient.cs`,
+non-volatile field). What is proven is that a draining session must not be torn down by that
+watchdog.
 
-1. a proxy/idle timeout in the `nginx → uvicorn` path;
-2. the server side dropping the socket while a `send` is in flight.
+Current state (measured 2026-12-16): the last 24 h show 9 `connected` / 9 `disconnected` — 6 ×
+`client_getrennt code=1012` (app container restarts) and 3 × `sender_tot: WebSocketDisconnect`;
+**no `superseded`**. NT8 on the trading host has been running since 2026-12-10 18:31 (pid 3316),
+the spool sits at 0–29 open frames and `connector.log` ends with `gesendet 18819328 (224/10s)`.
 
-No data is lost in the meantime: `gaps` stays 0 or single-digit and `dropped` is 0
-in every session's counters. **Next step is not more client code** — it is a close
-log on the gateway (record `close_code`, `close_reason`, session duration) plus one
-controlled run with the proxy read timeout raised. Until that exists, any "fix"
-here would be a guess.
+Open: the five `kanal_weg: AttributeError: 'NoneType' object has no attribute 'get'` session
+deaths on 2026-12-10 are a server-side exception in the receive path and are not traced yet; the
+watchdog/silence question above has a client-side fix candidate (count successful sends as
+liveness, or fix the cross-thread field) that is not deployed.
 
 ### Trading gate — closed by the system, not by a person
 
