@@ -6,6 +6,20 @@ entries under *Unreleased* are on `main` but not published.
 
 ## [Unreleased] — 0.2.0.dev0
 
+### Changed — documentation matches the merged state (measured 2026-12-16)
+
+- `ROADMAP.md`, `docs/GAP-ASSESSMENT.md`, `docs/TEST-MATRIX.md` and `KNOWN_LIMITATIONS.md` no
+  longer say "on a branch / awaiting approval": every `wp/*` branch is an ancestor of `main`
+  (`13c8830`), the self-test is 301 checks (not 132/163), the Python suite is 711 tests on
+  `main` @ `7dc1146` (not 709 on `integration/0.2`), and `v0.1.0` (`24cb008`) is tagged.
+- `docs/NT8_ADDON_STATUS.md`: the reconnect section is replaced by the measured reason
+  (`connector_audit` 24 h to 2026-12-11: 213 of 255 disconnects are `superseded` — the client's
+  45 s silence watchdog reconnects while the old session is still registered; nginx
+  `proxy_read_timeout` is 3600 s; the earlier "gateway logs no close reason" was wrong since
+  2026-11-19). The last 24 h on 2026-12-16 show 9/9 sessions and no `superseded`.
+- `docs/WINDOWS_ACCEPTANCE.md`: the runbook for the separate NT8 instance the product add-on
+  needs (same assembly names as the internal connector on the trading host).
+
 ### Added — the add-on and the control centre are on `main`
 
 The 0.2 line (`integration/0.2`, 104 commits) is merged into `main`. `main` now carries
