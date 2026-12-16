@@ -7,6 +7,7 @@ an in-memory channel, and the unix-socket transport is exercised where it exists
 
 from __future__ import annotations
 
+import datetime as dt
 import hashlib
 import json
 import os
@@ -518,6 +519,59 @@ def test_cli_history_pulls_and_exports_a_dataset(tmp_path: pathlib.Path, capsys:
     manifest = json.loads((dataset / "manifest.json").read_text(encoding="utf-8"))
     assert manifest["source"]["kind"] == "pipe"
     assert manifest["source"]["nt8_version"] == "8.1.4.1"
+
+
+@pytest.mark.skipif(os.name == "nt", reason="unix socket transport does not exist on Windows")
+def test_cli_history_partitions_by_the_given_timezone(tmp_path: pathlib.Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """`--tz` is the zone for day partitions: 2026-11-03 23:30 UTC is still 3 Nov in New York."""
+    base = int(dt.datetime(2026, 11, 3, 23, 30, tzinfo=dt.timezone.utc).timestamp()) * 1_000_000
+    rows = _rows(3, start_us=base)          # 23:30, 23:31 UTC (3 Nov) and 23:32 UTC
+    rows.append({**rows[0], "bar_utc_us": base + 60 * 60 * 1_000_000})  # 00:30 UTC on 4 Nov
+    target = _short_socket()
+    server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    server.bind(str(target))
+    server.listen(1)
+    errors: list[BaseException] = []
+
+    def serve() -> None:
+        try:
+            connection, _ = server.accept()
+            with connection, connection.makefile("rwb") as handle:
+                handle.write(json.dumps(_hello()).encode("utf-8") + b"\n")
+                handle.flush()
+                request = json.loads(handle.readline().decode("utf-8"))
+                block = _block(0, rows)
+                block["id"] = request["id"]
+                handle.write(json.dumps(block).encode("utf-8") + b"\n")
+                done = _done(rows)
+                done["id"] = request["id"]
+                handle.write(json.dumps(done).encode("utf-8") + b"\n")
+                handle.flush()
+        except BaseException as exc:  # pragma: no cover
+            errors.append(exc)
+
+    worker = threading.Thread(target=serve, daemon=True)
+    worker.start()
+    dataset = tmp_path / "dataset"
+    try:
+        code = cli.main(
+            [
+                "history", "--pipe", str(target),
+                "--instrument", "ES", "--contract", "ES 12-26",
+                "--start", "2026-11-03", "--end", "2026-11-05",
+                "--tz", "America/New_York",
+                "--out", str(dataset),
+            ]
+        )
+    finally:
+        worker.join(timeout=10)
+        server.close()
+        target.unlink(missing_ok=True)
+    assert not errors
+    assert code == 0
+    capsys.readouterr()
+    names = sorted(path.name for path in (dataset / "bars").rglob("*.parquet"))
+    assert names == ["20261103.parquet"], f"expected one New York day partition, got {names}"
 
 
 @pytest.mark.skipif(os.name == "nt", reason="unix socket transport does not exist on Windows")

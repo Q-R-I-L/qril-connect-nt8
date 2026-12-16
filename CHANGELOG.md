@@ -16,6 +16,16 @@ entries under *Unreleased* are on `main` but not published.
   a request for a recent day returns NT8's whole cached series (2,529 rows over three calendar
   days for 2026-12-15).
 
+### Fixed — `qrconnect history --tz` is honored for the dataset day partitions
+
+- `cmd_history` built its `ExportRequest` with `tz=None`, so a live pull always partitioned by UTC
+  calendar days even though `--tz` is documented as the zone for day partitions and is already
+  sent to the add-on. Found by the first live NT8 pull (2026-12-16): an MNQ exchange day landed in
+  UTC-day partitions. One regression test drives a UTC-midnight-crossing stream with
+  `--tz America/New_York` and asserts a single New York day partition. Note: partitions are
+  calendar days in the given zone; a CME session's evening bars remain on the previous calendar
+  date.
+
 ### Fixed — the session watchdog no longer tears down a draining session
 
 - `ConnectorClient.cs`: the 45 s silence watchdog counted only received server messages. On
