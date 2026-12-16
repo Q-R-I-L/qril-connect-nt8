@@ -273,7 +273,7 @@ def cmd_history(args: argparse.Namespace) -> int:
         ExportRequest(
             source=staging,
             out=out,
-            tz=None,
+            tz=args.tz,
             timeframe=args.timeframe,
             formats=tuple(args.formats.split(",")),
             source_kind="pipe",
