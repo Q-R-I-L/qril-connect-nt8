@@ -89,8 +89,7 @@ tool says which part of the data it could not judge; and no README claim lacks a
       `truncated false`, exit 0, data partitions byte-identical over two runs; 2026-12-15 likewise
       1,380 rows with 1,380 cached rows trimmed (`docs/audit/WP-04-LIVE-PULL-2026-12-16.md` §6).
       **Open:** only the mapped equity-index roots use the bundled ETH template (others need
-      `--calendar`), tick pulls still run per UTC day; plus the separate Windows acceptance
-      runbook / fresh-VM gate.
+      `--calendar`); plus the separate Windows acceptance runbook / fresh-VM gate.
 - [x] Trading-hours templates and session-keyed coverage (WP-13, first half): CME equity ETH and
       RTH 2026 under `packages/data-contracts/calendars/`, `qrconnect calendar` to inspect them,
       halts and half days expressed as `halt_at` / `segments`, sessions identified by the day they

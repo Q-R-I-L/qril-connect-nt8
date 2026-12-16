@@ -116,10 +116,11 @@ production feed, and that is a decision, not a build.
   2026-12-10 23:00 UTC .. 2026-12-11 22:00 UTC (CSV span 23:01 .. 22:00), hash matched,
   `truncated false`, exit 0; 2026-12-15 likewise 1,380 rows (2,529 cached rows trimmed instead of
   over-delivered); data partitions and source CSV byte-identical over two runs each; quote
-  snapshot `FRESH` (`docs/audit/WP-04-LIVE-PULL-2026-12-16.md` §6). Remaining named limits: the
-  session window comes from the bundled CME equity-index ETH template only for the mapped roots
-  ES/MES/NQ/MNQ/YM/MYM/RTY/M2K (other instruments must pass `--calendar`), tick pulls still work
-  per UTC day without the window, and `--tz` only sets partition days (calendar days in that
+  snapshot `FRESH` (`docs/audit/WP-04-LIVE-PULL-2026-12-16.md` §6). Tick pulls carry the same
+  session window and were verified live on a 4-minute window (238 ticks, all inside, 309,318 cached
+  ticks outside dropped). Remaining named limits: the session window comes from the bundled CME
+  equity-index ETH template only for the mapped roots ES/MES/NQ/MNQ/YM/MYM/RTY/M2K (other
+  instruments must pass `--calendar`), and `--tz` only sets partition days (calendar days in that
   zone, so evening bars belong to the previous day); the manifest and quality report carry
   timestamps and request ids, so they are not byte-identical across runs even where the data
   partitions are.

@@ -25,6 +25,12 @@ entries under *Unreleased* are on `main` but not published.
   hash matched, session spans 23:01 UTC (day before) .. 22:00 UTC, partitions byte-identical over
   two runs (`docs/audit/WP-04-LIVE-PULL-2026-12-16.md` §6). An earlier trim against the UTC day
   (`b74a47e`) removed the first 59 minutes of a session and was superseded.
+- Tick pulls (`--kind tick`) now carry the same session window: the add-on splits the window into
+  day segments, requests each segment and drops ticks outside `[window_start_us, window_end_us]`.
+  Measured live 2026-12-16 on a 4-minute window (21:44–21:48 UTC): 238 ticks, all inside the
+  window, `truncated false`, 309,318 cached ticks outside the window dropped. A historical tick
+  request for 2026-12-11 returned NO_DATA (NT8 has no tick history loaded for that day — data
+  availability, not a window failure).
 
 ### Measured — first live NT8 history pull (2026-12-16, WP-04)
 
