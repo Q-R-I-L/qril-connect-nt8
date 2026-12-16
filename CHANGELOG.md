@@ -6,6 +6,17 @@ entries under *Unreleased* are on `main` but not published.
 
 ## [Unreleased] — 0.2.0.dev0
 
+### Fixed — the add-on trims the history window and stops flagging a full session truncated
+
+- `Nt8HistorySource.FetchBars`: on a day inside NT8's cached live series `BarsRequest` returns the
+  whole cached series (measured 2026-12-16: request 2026-12-15 → 2,529 rows across three calendar
+  days). Rows outside the requested local-day window are now dropped and counted in the note.
+- The `truncated` check compared the first/last row against 00:00–24:00 UTC and therefore flagged
+  every complete trading day (the session ends before midnight and starts after the opening
+  auction) → exit 3 `UNKNOWN`. It now requires data on the first and the last requested local day.
+- Built `net48` 0 errors on the reference host; deployed to the trading host add-on and re-measured
+  live (`docs/audit/WP-04-LIVE-PULL-2026-12-16.md`).
+
 ### Measured — first live NT8 history pull (2026-12-16, WP-04)
 
 - On the trading host (`vmd210001`, NT8 8.1.9.3, add-on from `main` @ `c301cfe`), protocol 1

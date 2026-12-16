@@ -85,9 +85,16 @@ namespace QrilConnector.Nt8
                 WindowTimeoutSeconds,
                 query);
 
+            //: Fenstergrenzen in UTC: die angefragten Tage gelten in der lokalen
+            //: Zone des Handelsrechners (so liest NT8 auch die Datumswerte in
+            //: ``BarsRequest``). ``ToUnixMicros`` rechnet ``Kind=Unspecified`` als
+            //: lokal, also ist ``query.Start.Date`` hier lokale Mitternacht.
+            long startUs = HistoryWire.ToUnixMicros(query.Start.Date);
+            long endUs = HistoryWire.ToUnixMicros(query.End.Date.AddDays(1));
+
             var rows = new List<HistoryRow>(bars.Count);
-            long firstUs = 0, lastUs = 0;
-            int skipped = 0;
+            DateTime firstLocalDate = default(DateTime), lastLocalDate = default(DateTime);
+            int skipped = 0, ausserhalb = 0;
             for (int i = 0; i < bars.Count; i++)
             {
                 DateTime time = bars.GetTime(i);
@@ -96,9 +103,18 @@ namespace QrilConnector.Nt8
                     : time.ToUniversalTime();
                 double open = bars.GetOpen(i);
                 if (open <= 0) { skipped++; continue; }
+                long barUs = HistoryWire.ToUnixMicros(utc);
+                //: NT8 liefert bei Tagen in seiner gecachten Live-Serie die GANZE
+                //: Serie (gemessen 2026-12-16: Anfrage 2026-12-15 → 2.529 Zeilen
+                //: aus drei Kalendertagen). Was ausserhalb des angefragten Fensters
+                //: liegt, wird verworfen und benannt — nicht still mitgeschickt.
+                if (barUs < startUs || barUs >= endUs) { ausserhalb++; continue; }
+                DateTime lokal = utc.ToLocalTime();
+                if (rows.Count == 0) firstLocalDate = lokal.Date;
+                lastLocalDate = lokal.Date;
                 var row = new HistoryRow
                 {
-                    BarUtcUs = HistoryWire.ToUnixMicros(utc),
+                    BarUtcUs = barUs,
                     Instrument = query.Instrument,
                     Contract = query.Contract,
                     Open = HistoryWire.Price(open),
@@ -107,8 +123,6 @@ namespace QrilConnector.Nt8
                     Close = HistoryWire.Price(bars.GetClose(i)),
                     Volume = AlsGanzzahl(bars.GetVolume(i)),
                 };
-                if (rows.Count == 0) firstUs = row.BarUtcUs;
-                lastUs = row.BarUtcUs;
                 rows.Add(row);
             }
 
@@ -118,16 +132,18 @@ namespace QrilConnector.Nt8
                     "BarsRequest returned " + bars.Count + " bars for "
                     + query.Instrument + " " + query.Contract + ", none usable");
 
-            //: „Die Plattform hält weniger, als gefragt war" — an den Rändern
-            //: gemessen, nicht behauptet: liegt die erste Zeile nach dem
-            //: angefragten Anfang oder die letzte vor dem Ende, ist die Reihe
-            //: kürzer als das Fenster.
-            long startUs = HistoryWire.ToUnixMicros(query.Start.Date);
-            long endUs = HistoryWire.ToUnixMicros(query.End.Date.AddDays(1).AddTicks(-1));
-            bool truncated = firstUs > startUs || lastUs < endUs;
+            //: „Die Plattform hält weniger, als gefragt war" — jetzt auf Tagesbasis
+            //: statt auf die letzte Sekunde: ein voller Handelstag endet vor
+            //: Mitternacht (Halte-Stunde) und beginnt mit der ersten Kerze nach der
+            //: Eröffnung; die alte Prüfung gegen 00:00–24:00 UTC hat deshalb jeden
+            //: vollen Tag als ``truncated`` gemeldet (live gemessen 2026-12-16).
+            //: Fehlt der erste oder der letzte angefragte Tag, ist die Reihe kürzer.
+            bool truncated = firstLocalDate.Date > query.Start.Date
+                             || lastLocalDate.Date < query.End.Date;
 
             string note = "BarsRequest " + query.Timeframe + ", " + rows.Count + " rows";
             if (skipped > 0) note += ", " + skipped + " rows without a price skipped";
+            if (ausserhalb > 0) note += ", " + ausserhalb + " rows outside the window dropped";
             if (truncated) note += ", the platform did not cover the whole window";
 
             _log("history: " + query.Instrument + " " + query.Contract + " " + query.Timeframe
