@@ -32,6 +32,16 @@ entries under *Unreleased* are on `main` but not published.
   request for 2026-12-11 returned NO_DATA (NT8 has no tick history loaded for that day — data
   availability, not a window failure).
 
+### Fixed — the control centre chrome shows the applied theme/language and its table headers fit
+
+- The WPF window footer read `en · Dark` while the window rendered German in Light because
+  `MainWindow` initialised `_language`/`_theme` from the constants instead of what `App.OnStartup`
+  applied. `ThemeResources.Apply` now records `CurrentTheme`/`CurrentLanguage`, the window reads
+  them; measured on Windows after re-publish: footer `de · Light`.
+- The `Exportstatus` column header clipped at the 1024×768 host resolution; column widths changed
+  to Status `1.3*`, Quality `1.1*` — header fully visible. Evidence and the full QA run:
+  `docs/ui/UI-07-QA-UND-UEBERGABE.md` (screenshots under `docs/ui/evidence/2026-12-16/`).
+
 ### Measured — first live NT8 history pull (2026-12-16, WP-04)
 
 - On the trading host (`vmd210001`, NT8 8.1.9.3, add-on from `main` @ `c301cfe`), protocol 1

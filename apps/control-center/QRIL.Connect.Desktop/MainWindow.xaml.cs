@@ -41,6 +41,11 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        // App.OnStartup applied --theme/--lang before the window existed; the chrome must echo
+        // what was actually applied, not the constants (measured 2026-12-16: footer read
+        // 'en · Dark' while the window rendered German in Light).
+        _theme = ThemeResources.CurrentTheme;
+        _language = ThemeResources.CurrentLanguage;
         ClampToWorkArea();
         BuildRail();
         ApplyChrome();

@@ -238,7 +238,13 @@ order itself forbids any schedule promise before UI-00.
 - [~] **UI-06 — QRIL & SI-LE**: `GET /v1/integrations/qril` exposes the pairing record and its
       problems (offline, nothing is sent) and the window renders it; the exchange itself — endpoint
       contract, membership check on the server, DataVault import — is still unimplemented by design.
-- [ ] **UI-07 — QA & handover**
+- [~] **UI-07 — QA & handover**: Windows-Lauf 2026-12-16 auf `vmd210001` gefahren (WPF-Publish
+      `win-x64`, `qrconnect serve` an Loopback mit zwei echten Live-Pull-Datasets): Offline-Zustand,
+      `Connected` (en/Dark), `Verbunden` (de/Light) mit Screenshots belegt, Close/Reopen mehrfach,
+      zwei Fehler behoben (Fußzeile zeigte Konstanten statt angewandtem Theme/Sprache; Spalte
+      „Exportstatus" bei 1024 px beschnitten). Belege und offene Punkte:
+      `docs/ui/UI-07-QA-UND-UEBERGABE.md`; offen bleiben DPI-Matrix 125–200 % auf 1920×1080 und
+      1366×768, Screenreader-/Tastaturlauf, Installer/Signatur, freigegebene Design-Screenshots.
 
 ## Later — and only with a separate security review
 

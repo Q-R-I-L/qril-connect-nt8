@@ -3,8 +3,9 @@
 Lieferung zu UI-02 aus dem Enterprise-Auftrag vom 24.11.2026: „Windows-App, Installer/Uninstaller,
 Navigation, Layout, Health-Service-Anbindung, Load/Offline/Error-States."
 
-**Status: Shell gebaut und kompiliert, Laufzeit-Abnahme offen.** Installer/Uninstaller und die
-DPI-Matrix sind Windows-Arbeit und hier nicht nachgemessen (Abschnitt 5).
+**Status: Shell gebaut und kompiliert; Laufzeit-Abnahme (Offline/Connected, en/Dark und de/Light,
+Close/Reopen) am 2026-12-16 auf dem Windows-Host gefahren — siehe `docs/ui/UI-07-QA-UND-UEBERGABE.md`.**
+Installer/Uninstaller, DPI-Matrix und Screenreader-Lauf stehen weiter aus (Abschnitt 5).
 
 ## 1. Was gebaut ist
 

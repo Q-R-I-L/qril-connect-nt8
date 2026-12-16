@@ -23,6 +23,10 @@ public static class ThemeResources
     public const string DefaultTheme = "Dark";
     public const string DefaultLanguage = "en";
 
+    /// <summary>The palette and language most recently applied — what Chrome must show.</summary>
+    public static string CurrentTheme { get; private set; } = DefaultTheme;
+    public static string CurrentLanguage { get; private set; } = DefaultLanguage;
+
     /// <summary>
     /// Replace the theme and the string dictionary on the given resource host. Both are looked up
     /// by pack URI, so a missing dictionary fails loudly here instead of rendering empty labels.
@@ -33,6 +37,8 @@ public static class ThemeResources
 
         string palette = Normalise(theme, Themes, DefaultTheme);
         string culture = Normalise(language, Languages, DefaultLanguage);
+        CurrentTheme = palette;
+        CurrentLanguage = culture;
 
         host.MergedDictionaries.Clear();
         host.MergedDictionaries.Add(Dictionary($"Themes/{palette}.xaml"));

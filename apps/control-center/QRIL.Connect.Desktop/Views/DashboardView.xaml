@@ -103,8 +103,8 @@
             <DataGridTextColumn Header="{StaticResource Column.Id}" Binding="{Binding DatasetId}" Width="2*" />
             <DataGridTextColumn Header="{StaticResource Column.Rows}" Binding="{Binding ExportedRows, StringFormat={}{0:N0}}"
                                 Width="*" ElementStyle="{StaticResource Text.Number}" />
-            <DataGridTextColumn Header="{StaticResource Column.Status}" Binding="{Binding ExportStatus}" Width="*" />
-            <DataGridTextColumn Header="{StaticResource Column.Quality}" Binding="{Binding QualityStatus}" Width="*" />
+            <DataGridTextColumn Header="{StaticResource Column.Status}" Binding="{Binding ExportStatus}" Width="1.3*" />
+            <DataGridTextColumn Header="{StaticResource Column.Quality}" Binding="{Binding QualityStatus}" Width="1.1*" />
           </DataGrid.Columns>
         </DataGrid>
         <TextBlock Grid.Row="2" x:Name="EmptyNote" Text="{StaticResource Dashboard.NoDatasets}"
