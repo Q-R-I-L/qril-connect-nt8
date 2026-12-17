@@ -3,9 +3,10 @@
 This file is a release gate, not an apology. An item stays here until a test or a measured
 run removes it. If something is not listed here and not tested, assume it is unsupported.
 
-Last reviewed: 2026-12-16, for `0.2.0.dev0` (`main`; `v0.1.0` on 11.12.2026 is the data core only).
-What changed at this review: the 0.2 line is merged into `main` (`13c8830`) — 711 pytest checks
-and 301 C# self-test checks green on `main` @ `7dc1146`; the product page is live and the tag
+Last reviewed: 2026-12-17, for `0.2.0` (`main`; `v0.1.0` on 11.12.2026 is the data core only).
+What changed at this review: the 0.2 line is merged into `main` (`13c8830`) — 720 pytest checks
+and 304 C# self-test checks green on `main` @ `1336a5c` (measured 2026-12-17; 711/301 at `7dc1146`
+on 2026-12-16); the product page is live and the tag
 `v0.1.0` exists; PyPI is still not published. The 2026-11-26 entry still holds: the four areas that had no
 endpoint (connections, one quote, diagnostics, QRIL pairing) have one, `GET /v1/executions` lists the
 trade-sync datasets, export progress states an exact partition total plus a measured throughput, the

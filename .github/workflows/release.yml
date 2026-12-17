@@ -50,7 +50,7 @@ jobs:
       - name: Contract bindings are current
         working-directory: packages/sdk-python
         run: |
-          python -m qril_connect types --check
+          python -m qril_connect types --check --schemas ../data-contracts/schema
           node ../sdk-typescript/scripts/check.mjs
           node ../sdk-typescript/scripts/check-client.mjs
       - name: Every shipped claim has evidence

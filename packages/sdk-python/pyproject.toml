@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "qril-connect"
-version = "0.2.0.dev0"
+version = "0.2.0"
 description = "NinjaTrader 8 history to research-ready parquet — with a data quality report you can audit."
 readme = "README.md"
 requires-python = ">=3.10"

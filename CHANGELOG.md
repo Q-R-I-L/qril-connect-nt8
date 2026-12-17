@@ -4,7 +4,30 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 versioning: [Semantic Versioning](https://semver.org/). Dates are release dates;
 entries under *Unreleased* are on `main` but not published.
 
-## [Unreleased] — 0.2.0.dev0
+## [Unreleased]
+
+## [0.2.0] — 2026-12-17
+
+### Fixed — the contract-bindings step passes from an installed wheel
+
+- `ci.yml` and `release.yml` ran `qrconnect types --check` after installing the package; the
+  generator resolved schemas relative to its installed module path and reported "schemas not found
+  — pass --schemas <dir>". Both steps now name the repository's schema directory explicitly
+  (`packages/data-contracts/schema` from the root, `../data-contracts/schema` from
+  `packages/sdk-python`). Verified from the installed wheel: `13 schemas, both bindings match`.
+
+### Known state — trading-gate lock in production
+
+- Since 2026-12-17 12:22 UTC the position is flat and the fills net to 0, so the data cause of
+  the gate lock is gone. The gate itself remains `armed=0` until an admin arms it via
+  `POST /api/connector/v1/trading-gate` with `confirm='ARM'` and a reason — a trading action, not
+  part of this release.
+
+### Fixed — the lint gate is green on the 0.2 tree
+
+- Two ruff findings that arrived with the 2026-12-16 history work (`I001` in `cli.py`, `SIM102` in
+  `history.py`) are fixed; no behaviour change. `ruff check packages/sdk-python` reports no findings
+  on the released tree.
 
 ### Fixed — the add-on trims history to the exchange session and stops flagging a full session truncated
 
@@ -80,8 +103,9 @@ entries under *Unreleased* are on `main` but not published.
   session as `superseded` (213 of 255 disconnects in the 24 h window). It now treats a
   successful `SendAsync` as liveness too — a dead peer still ends the session in the 15 s send
   limit — and reads both timestamps via `Volatile` instead of a plain cross-thread field.
-  Verified: `netstandard2.0` build 0 errors, self-test 301 checks green. Not yet in the
-  internal connector line or on the trading host (needs a maintenance window).
+  Verified: `netstandard2.0` build 0 errors, self-test 301 checks green. Since 2026-12-16 the
+  build on the trading host (`main` @ `312d00f`, 0.7.1) carries the fix; live 24 h window to
+  2026-12-17 15:30 UTC: 15 disconnects, 2 `superseded` (was 213 of 255 on 2026-12-11).
 
 ### Changed — documentation matches the merged state (measured 2026-12-16)
 

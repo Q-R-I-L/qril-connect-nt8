@@ -152,9 +152,12 @@ class HistoryRequest:
             raise UsageError(f"kind must be one of {', '.join(KINDS)}")
         if (self.window_start_us is None) != (self.window_end_us is None):
             raise UsageError("window_start_us and window_end_us come together")
-        if self.window_start_us is not None and self.window_end_us is not None:
-            if self.window_end_us <= self.window_start_us:
-                raise UsageError("window_end_us is not after window_start_us")
+        if (
+            self.window_start_us is not None
+            and self.window_end_us is not None
+            and self.window_end_us <= self.window_start_us
+        ):
+            raise UsageError("window_end_us is not after window_start_us")
         import datetime as _dt
 
         try:

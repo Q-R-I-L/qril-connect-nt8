@@ -5,7 +5,7 @@ the trading machine, and what is still open. It is written the way the rest of
 this repository is: a claim without a command, a log line or a number behind it
 does not belong here.
 
-Last measured: 2026-12-11, against the live system (`prod-vps`, read-only) and the
+Last measured: 2026-12-17, against the live system (`prod-vps`, read-only) and the
 trading machine (`vmd210001`, NinjaTrader 8.1.9.3).
 
 ## What the add-on is
@@ -34,7 +34,7 @@ history.
 | Step | Command | State |
 |---|---|---|
 | Core (netstandard2.0), any OS | `dotnet build packages/core/QrilConnector.Core.csproj -f netstandard2.0` | builds |
-| Self-test (net8.0), any OS | `dotnet run --project tests/selftest/QrilConnector.SelfTest.csproj` | 301 checks, green |
+| Self-test (net8.0), any OS | `dotnet run --project tests/selftest/QrilConnector.SelfTest.csproj` | 304 checks, green (measured 2026-12-17) |
 | Add-on (net48) | `dotnet build apps/nt8-addon/QrilConnector.Nt8.csproj` | **Windows only**, needs a licensed NT8 |
 | Install | copy the two assemblies to `Documents\NinjaTrader 8\bin\Custom`, restart NT8 | documented in `COMPATIBILITY.md` |
 
@@ -51,6 +51,18 @@ core and the self-test and says so; the net48 build is a manual, recorded step.
   `LFE15077506140002` with `complete=true` (10 orders), the paper accounts empty.
 - No bar loss after the buffer policy change: `DroppedBars`/`DroppedBarVolume`
   stayed 0; the large `DroppedKurs` figure is the pre-policy legacy count.
+
+## What is live on the trading host (measured 2026-12-17)
+
+- The add-on installed in `Documents\NinjaTrader 8\bin\Custom` was built on 2026-12-16 22:42
+  from `main` @ `312d00f` (DIR `C:\qril\connect-build-312d00f`); both DLLs replaced the previous
+  build. `connector_devices` reports `connector_version 0.7.1`, `nt_version 8.1.9.3`,
+  `last_status CONNECTED` with fresh heartbeats.
+- `acct.orders_snapshot` arrives every 300 s: 7,309 audit rows at 2026-12-17 15:02 UTC, the latest
+  `complete=true` for all five accounts.
+- `connector_trading_gate` is `armed=0` with `set_by=system` ("Reconciliation: ..."), set at
+  2026-12-17 11:18 UTC. The underlying position/fill difference was resolved by 12:22 UTC
+  (position flat, fills net 0); arming the gate is an operator decision with `confirm='ARM'`.
 
 ## What changed in 0.7.1 (this tree)
 
@@ -70,6 +82,19 @@ core and the self-test and says so; the net48 build is a manual, recorded step.
 ## Open items (not fixed here, and why)
 
 ### Reconnect cadence — cause measured: the client's 45 s watchdog, not the proxy
+
+Updated 2026-12-17. The watchdog fix (`beb9bd6`: a successful `SendAsync` counts as liveness and
+both timestamps are read with `Volatile`) is on `main` and in the build on the trading host
+(`main` @ `312d00f`). Live measurement after 0.7.1:
+
+- 24 h window ending 2026-12-17 15:30 UTC: 15 `connected`, 15 `disconnected` —
+  `client_getrennt code=1012` 4, `code=1005` 4, `sender_tot: WebSocketDisconnect` 4,
+  `superseded` 2, `kanal_weg: AttributeError` 1. The 213-of-255 `superseded` pattern from
+  2026-12-11 is not observed.
+- Since the first 0.7.1 hello (2026-12-16 17:23 UTC): 4 `connected`, 3 `disconnected`
+  (2 `superseded`, 1 `kanal_weg: AttributeError`).
+
+The original measurement that named the cause follows.
 
 Updated 2026-12-16. The earlier version of this section said the gateway does not log a close
 reason and named a proxy idle timeout as a candidate. Both are corrected by measurement:

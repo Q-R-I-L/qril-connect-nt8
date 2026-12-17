@@ -17,8 +17,8 @@ Measured on the working tree (`apps/`, `packages/`, `tests/selftest`):
 |---|---:|---:|---|
 | `packages/core` (`QrilConnector.Core`) | 11 | 5,739 | builds `netstandard2.0` on Linux, self-tested |
 | `apps/nt8-addon` (`QrilConnector.Nt8`) | 4 | 3,499 | `net48`; builds only on a licensed Windows host |
-| `tests/selftest` | 4 | 2,361 | **301 checks, all green** (Linux, .NET 8, measured 2026-12-16) |
-| `packages/sdk-python` | 45 | — | **711 pytest checks green** (`main` @ `7dc1146`, measured 2026-12-16); coverage gate ≥ 85 % in CI |
+| `tests/selftest` | 4 | 2,361 | **304 checks, all green** (Linux, .NET 8, measured 2026-12-17) |
+| `packages/sdk-python` | 45 | — | **720 pytest checks green** (`main`, measured 2026-12-17); coverage gate ≥ 85 % in CI |
 | `packages/data-contracts` | 16 | — | 13 versioned JSON schemas + `SCHEMA.md` |
 
 Functional inventory of the C# side (what the code actually does today):
@@ -299,6 +299,10 @@ that cannot be tested on this Linux host, which is why the estimate carries a wi
 > **Measured 2026-12-16:** the integration line is merged into `main` (`13c8830`); `v0.1.0` is
 > tagged on `24cb008` (data core only, `main`). On `main` @ `7dc1146`: **711 pytest checks**
 > green, C# core builds `netstandard2.0` with 0 errors and the self-test is **301 checks** green.
+>
+> **Measured 2026-12-17 (release 0.2.0):** **720 pytest checks** green (coverage 90.23 %),
+> mypy `--strict` clean, ruff clean, 13 schemas with both bindings matching, C# core builds
+> `netstandard2.0` with 0 errors and the self-test is **304 checks** green.
 > The tag closes the "tag in 7" part; PyPI upload and the CI PyPI job stay disarmed. Open remain
 > gates 1 (licence sign-off), 2 and 3 (both need a NinjaTrader that is not also serving
 > production; see `docs/WINDOWS_ACCEPTANCE.md`), 6 and 8 (public hosting: repository is private,
@@ -310,8 +314,8 @@ that cannot be tested on this Linux host, which is why the estimate carries a wi
 
 | Level | Statement |
 |---|---|
-| What is genuinely done | Python data core (**711 tests** on `main` @ `7dc1146`, measured 2026-12-16; `integration/0.2` was 709 on 2026-11-25; mypy `--strict` clean, ruff pinned and green, coverage 90 %, wheel builds and installs clean, **streaming validator**: 92.6 MB at 500k bars and 89.4 MB at 150k on one fixed input; **streaming export with an external sort**: 171 MB at 500k *and* at 1M bars (was 314/561 MB), partition hashes unchanged), generated Python + TypeScript contract bindings with a drift gate, pipe protocol 1 with the agent half of the NT8 history bridge, C# core + guards (**301 self-test checks**, measured 2026-12-16), governance, provenance/licence audit, NT8 fixes re-synced, job engine, source depth, trading-hours templates + session-keyed coverage, roll plan, read-only API with single-use-paired control centre, support bundle, position/account snapshot exports, WPF control centre, export queue and order path (merged, not armed) |
-| What is one step away | the tagged **0.1.0** is the data core; **0.2.0.dev0** (`main`) is merged and tested but needs the Windows acceptance run (`docs/WINDOWS_ACCEPTANCE.md`) and the add-on's first live pull inside NinjaTrader |
+| What is genuinely done | Python data core (**720 tests** on `main`, measured 2026-12-17; 711 on `7dc1146` on 2026-12-16; `integration/0.2` was 709 on 2026-11-25; mypy `--strict` clean, ruff pinned and green, coverage 90 %, wheel builds and installs clean, **streaming validator**: 92.6 MB at 500k bars and 89.4 MB at 150k on one fixed input; **streaming export with an external sort**: 171 MB at 500k *and* at 1M bars (was 314/561 MB), partition hashes unchanged), generated Python + TypeScript contract bindings with a drift gate, pipe protocol 1 with the agent half of the NT8 history bridge, C# core + guards (**304 self-test checks**, measured 2026-12-17), governance, provenance/licence audit, NT8 fixes re-synced, job engine, source depth, trading-hours templates + session-keyed coverage, roll plan, read-only API with single-use-paired control centre, support bundle, position/account snapshot exports, WPF control centre, export queue and order path (merged, not armed) |
+| What is one step away | the tagged **0.1.0** is the data core; **0.2.0** (`main`) is merged and tested, with the add-on's live history pull measured on 2026-12-16; the clean-VM and SIM-order parts of the Windows acceptance run (`docs/WINDOWS_ACCEPTANCE.md`) remain open |
 | What makes it a product rather than a converter | the NT8 history bridge (WP-04/05) and the installer (WP-09) |
 | What makes it competitive | the integrity laboratory (partly done), execution sync, the UI |
 | What must not be claimed | reference parity, "live", completeness, "supported NT8 version" |

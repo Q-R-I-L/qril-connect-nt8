@@ -215,6 +215,7 @@ def _template_dir() -> pathlib.Path:
 def cmd_history(args: argparse.Namespace) -> int:
     """Pull history from the add-on over the pipe, and export it in one step."""
     import datetime as dt
+
     from .calendars import default_template_for, trade_day_window
     from .model import Calendar
 

@@ -287,7 +287,7 @@ jobs:
         run: |
           set -e
           pip install "./packages/sdk-python"
-          qrconnect types --check --root .
+          qrconnect types --check --schemas packages/data-contracts/schema --root .
           node packages/sdk-typescript/scripts/check.mjs
           # The client is not compiled (no toolchain in the pipeline), but its paths, its
           # declarations and its paging/SSE behaviour are checked against the API and exercised

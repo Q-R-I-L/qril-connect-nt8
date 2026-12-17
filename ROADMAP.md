@@ -17,7 +17,7 @@ deliverable): what exists, what is missing, what blocks a release and in which o
       `docs/audit/WP-02-EXTRACTION-AUDIT.md`
 - [x] Re-sync of the NT8 fixes made after the extraction: account state change as a publish
       trigger, cap on the per-instrument counter block (WP-02b) — merged to `main` (`13c8830`);
-      self-test 301/301 green (Linux, measured 2026-12-16), `net48` build 0 errors on the
+      self-test 304/304 green (Linux, measured 2026-12-17), `net48` build 0 errors on the
       reference host (measured 2026-11-26)
 - [x] Canonical data contracts: thirteen schemas plus the rules a schema cannot express
       (`packages/data-contracts/`), with 48 negative tests (WP-03), and **generated** Python and
@@ -85,7 +85,7 @@ tool says which part of the data it could not judge; and no README claim lacks a
       block split by rows *and* bytes, hash, named pipe `\\.\pipe\qril-connect`) plus
       `apps/nt8-addon/Nt8HistorySource.cs` (`BarsRequest`: minute/day per window, ticks day by
       day, `truncated` measured at the edges). Proven: the `net48` build has 0 errors against
-      NT8 8.1.8.4/8.1.9.3, the self-test is 301 green on Linux (measured 2026-12-16), the C#-written
+      NT8 8.1.8.4/8.1.9.3, the self-test is 304 green on Linux (measured 2026-12-17), the C#-written
       frames are read and hash-verified by the agent (`scripts/check_history_frames.py`), and
       **measured 2026-12-16 on the trading host**: MNQ 12-26, trade day 2026-12-11, 1,380 rows
       over protocol 1 from a running NT8 8.1.9.3 for the exact session window (2026-12-10 23:00 UTC
