@@ -143,7 +143,7 @@ def _page(*, title: str, body: str, active: str) -> str:
 <main>
 {body}
 </main>
-<footer class="note">Apache-2.0 · <a href="{REPO_URL}">source</a> · no telemetry, no network call unless you make one</footer>
+<footer class="note">Apache-2.0 · <a href="{REPO_URL}">source</a> · no telemetry, no network call unless you make one · not affiliated with or endorsed by NinjaTrader Group, LLC · see TRADEMARKS.md</footer>
 </body></html>
 """
 
@@ -303,6 +303,8 @@ def _download() -> str:
 qrconnect doctor</pre>
 <p class="muted">There is no published release yet. This page describes the bundle the repository
 builds with <code>qrconnect release-bundle</code>; nothing here claims a download that does not exist.</p>
+<p class="muted">Market data is never bundled. Exported datasets are yours and stay under the licence
+of your data provider — a NinjaTrader connection does not by itself permit redistribution.</p>
 """
 
 

@@ -103,6 +103,27 @@ jobs:
             packages/sdk-python/dist/*
             bundle/*.zip
 
+      - name: Build the release body (curated notes if present, plus checksums)
+        run: |
+          set -euo pipefail
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          NOTES="docs/releases/${TAG}.md"
+          {
+            if [ -f "$NOTES" ]; then
+              cat "$NOTES"
+            else
+              echo "Release ${TAG}. No curated notes file at ${NOTES}; see CHANGELOG.md."
+            fi
+            echo
+            echo "## SHA-256 of the attached files"
+            echo
+            echo '```'
+            (cd packages/sdk-python/dist && sha256sum ./*.whl ./*.tar.gz SHA256SUMS)
+            (cd bundle && sha256sum ./*.zip)
+            echo '```'
+          } > release-body.md
+          cat release-body.md
+
       - name: Create the draft release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -111,7 +132,7 @@ jobs:
           gh release create "$TAG" \
             --draft \
             --title "QRIL Connect ${TAG}" \
-            --generate-notes \
+            --notes-file release-body.md \
             packages/sdk-python/dist/*.whl \
             packages/sdk-python/dist/*.tar.gz \
             packages/sdk-python/dist/SHA256SUMS \

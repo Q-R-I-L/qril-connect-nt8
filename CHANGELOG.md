@@ -6,6 +6,18 @@ entries under *Unreleased* are on `main` but not published.
 
 ## [Unreleased]
 
+### Release tooling and documentation
+
+- `docs/releases/<tag>.md` carries the curated release notes; `release.yml` uses that file as the
+  draft-release body when present and appends the SHA-256 sums of the attached wheel, sdist,
+  bundle and `SHA256SUMS` (falls back to a note pointing at `CHANGELOG.md`). `v0.2.1` is the first
+  release with notes in `docs/releases/v0.2.1.md`.
+- `docs/audit/RELEASE-SIGNOFF-0.2.1.md`: the one-page maintainer sign-off (gate evidence,
+  S8 partial disposition, open gate 2, order path unarmed).
+- Website installation page states that market data is never bundled and exported datasets stay
+  under the provider's licence; the footer states non-affiliation with NinjaTrader Group, LLC and
+  points to `TRADEMARKS.md` (closes the two open wording items in GAP §5).
+
 ## [0.2.1] — 2026-12-19
 
 ### Fixed — a clean Windows install could not load any time zone (`qrconnect demo` failed)

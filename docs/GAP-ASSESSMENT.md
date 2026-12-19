@@ -155,9 +155,9 @@ Open, and blocking before WP-04 starts coding:
 | NT8 assemblies | referenced at compile time only, `Private=false`, never redistributed | **cleared** |
 | Dependencies | `System.Text.Json` 8.0.5 (MIT), reference assemblies (MIT), `pyarrow` (Apache-2.0) | **cleared**, in `THIRD_PARTY_NOTICES.md` |
 | Project licence | Apache-2.0, `LICENSE` + `NOTICE` in tree | **cleared** |
-| Market data | the tool exports data the user already licensed from their provider; redistribution is not permitted and not offered | **documented**, needs a plain sentence in the README and on the website |
+| Market data | the tool exports data the user already licensed from their provider; redistribution is not permitted and not offered | **cleared** — plain sentence in `README.md` (Licence) and on the website installation page |
 | `.ncd` format | unofficial; a reader would depend on an unspecified layout and on unclear data rights | **UNKNOWN**, deliberately not planned |
-| Trademarks | NinjaTrader, CME marks | `TRADEMARKS.md` present; website wording still to be checked |
+| Trademarks | NinjaTrader, CME marks | `TRADEMARKS.md` present; website footer states non-affiliation and points to `TRADEMARKS.md` |
 
 ## 6. Historical export paths — assessment
 
