@@ -207,8 +207,9 @@ Present (13, schemas 1.0.0): `instrument`, `contract`, `session`, `bar`, `tick`,
 `qril_connect.contracts` (TypedDicts, `mypy --strict`) and `packages/sdk-typescript/src/contracts.ts`.
 `qrconnect types --check` compares both with the schemas and exits 1 on drift, so a consumer no
 longer hand-writes the mapping and a schema edit cannot leave the code behind.
-Missing for the plan (6): `execution`, `order`, `position`, `account_snapshot`, `export_job`,
-`dataset_manifest` (the last overlaps `export_manifest`, needs a decision not a duplicate).
+All six schemas that were missing at the first inventory (`execution`, `order`, `position`,
+`account_snapshot`, `export_job`, `dataset_manifest`) are present since WP-03; `dataset_manifest`
+is the per-dataset manifest next to the job-level `export_manifest` and does not replace it.
 
 What SI-LE needs and does not have yet: a **dataset registration record** (id, schema version,
 provenance, validation state, rule version, approval status) and a stated rule that an imported
@@ -302,11 +303,24 @@ that cannot be tested on this Linux host, which is why the estimate carries a wi
 >
 > **Measured 2026-12-17 (release 0.2.0):** **720 pytest checks** green (coverage 90.23 %),
 > mypy `--strict` clean, ruff clean, 13 schemas with both bindings matching, C# core builds
-> `netstandard2.0` with 0 errors and the self-test is **304 checks** green.
-> The tag closes the "tag in 7" part; PyPI upload and the CI PyPI job stay disarmed. Open remain
-> gates 1 (licence sign-off), 2 and 3 (both need a NinjaTrader that is not also serving
-> production; see `docs/WINDOWS_ACCEPTANCE.md`), 6 and 8 (public hosting: repository is private,
-> page is live), and the published release decision.
+> `netstandard2.0` with 0 errors and the self-test is **304 checks** green. `v0.2.0` is tagged on
+> `8217a1a` (17.12.2026); CI/release workflows run the contract step from the wheel. PyPI upload
+> and the CI PyPI job stay disarmed (release decision).
+>
+> **Measured 2026-12-19 (0.2.0 line, rerun on `8217a1a` + `fix/windows-tzdata-dependency`):** gate 6
+> PASS (19/19 documented paths), gate 8 PASS (17/17 quickstart steps), gate 10 PASS (0 outbound
+> connections, positive control fires), wheel+sdist+bundle built (17 members, `SHA256SUMS` 16/16),
+> 720 pytest checks (723 on the tzdata fix branch), mypy clean, ruff clean, both TypeScript checks
+> pass. The PowerShell installer was exercised in a **fresh Windows profile** (new local user, no
+> prior state): first run exposed a missing `tzdata` dependency on Windows (`demo` failed after a
+> green `doctor`); fixed on `fix/windows-tzdata-dependency` — rerun install → doctor → demo →
+> validate → uninstall all as documented (`docs/TEST-MATRIX.md` §17.4b).
+>
+> **Gate status now:** 3 PASS (live pull 2026-12-16), 4 PASS (reference parity 1,380/1,380),
+> 5 PASS, 6 PASS, 7 PASS (v0.2.0 tagged, artefacts verified), 8 PASS (page live; quickstart 17/17),
+> 9 PASS (build gate), 10 PASS. **Open:** gate 1 (licence sign-off by the maintainer; S8 flatten
+> trigger partial, order path not armed), gate 2 (fresh Windows VM; fresh profile measured
+> 2026-12-19) and the publication decisions (public repository, PyPI upload, release approval).
 
 ---
 
@@ -318,4 +332,4 @@ that cannot be tested on this Linux host, which is why the estimate carries a wi
 | What is one step away | the tagged **0.1.0** is the data core; **0.2.0** (`main`) is merged and tested, with the add-on's live history pull measured on 2026-12-16; the clean-VM and SIM-order parts of the Windows acceptance run (`docs/WINDOWS_ACCEPTANCE.md`) remain open |
 | What makes it a product rather than a converter | the NT8 history bridge (WP-04/05) and the installer (WP-09) |
 | What makes it competitive | the integrity laboratory (partly done), execution sync, the UI |
-| What must not be claimed | reference parity, "live", completeness, "supported NT8 version" |
+| What must not be claimed | "live" streaming, completeness without a calendar, a supported NT8 version, armed order entry (reference parity is measured PASS since 2026-12-16, gate 4) |
