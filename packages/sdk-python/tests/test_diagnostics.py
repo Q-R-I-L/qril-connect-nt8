@@ -169,3 +169,40 @@ def test_the_cli_writes_the_bundle_and_reports_what_it_redacted(tmp_path, capsys
     assert bundle.is_file()
     assert "bundle.json" in out and "dataset(s)" in out
     assert "redacted" in out
+
+
+def test_doctor_reports_a_zone_that_really_loads():
+    from qril_connect.diagnostics import doctor_lines
+
+    line = next(line for line in doctor_lines() if "zoneinfo" in line)
+
+    assert "[ok] zoneinfo" in line
+    assert ("tzdata" in line) or ("system tz database" in line)
+
+
+def test_doctor_does_not_say_ok_when_no_iana_zone_can_be_loaded(monkeypatch):
+    """On Windows without tzdata the stdlib `zoneinfo` exists but every zone raises.
+
+    The check used to test `find_spec("zoneinfo")`, which is always true, and reported ok on a
+    machine where `qrconnect demo` failed one line later (measured 2026-12-19, fresh Windows
+    profile). It must report MISSING and name the fix.
+    """
+    import zoneinfo
+
+    from qril_connect.diagnostics import doctor_lines
+
+    def missing(key: str) -> zoneinfo.ZoneInfo:
+        raise zoneinfo.ZoneInfoNotFoundError(key)
+
+    monkeypatch.setattr(zoneinfo, "ZoneInfo", missing)
+    line = next(line for line in doctor_lines() if "zoneinfo" in line)
+
+    assert "[MISSING] zoneinfo" in line
+    assert "tzdata" in line
+
+
+def test_the_wheel_requires_tzdata_on_windows():
+    """Windows has no system IANA database; without the dependency a clean install cannot load a zone."""
+    pyproject = pathlib.Path(__file__).resolve().parents[1] / "pyproject.toml"
+
+    assert "tzdata; sys_platform == 'win32'" in pyproject.read_text(encoding="utf-8")

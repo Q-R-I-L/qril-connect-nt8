@@ -108,3 +108,18 @@ on Windows; `QrilConnector.Core.dll` 125 952 B `AEBABE57…`, `QrilConnector.Nt8
 | Gate 4 reference parity (NT8 HDM export) | **PASS, 1,380/1,380 (100.0 %), offset 0** | NT8 Tools → Export → Historical Data on `vmd210001`: MNQ 12-26, 11.12.2026, Minute → headerless `20261210 230100;…` CSV (74,131 B, 1,380 rows, UTC stamps); `qrconnect verify --tz UTC` after headerless-loader fix: matched 1,380, `summary {}`, findings `[]`; row-by-row OHLCV comparison 0 mismatches |
 
 Full record: `docs/audit/WP-04-LIVE-PULL-2026-12-16.md`.
+
+## §17.4b Measured run — 2026-12-19, fresh Windows profile install/uninstall (gate 2, partial)
+
+Host `vmd210001` (Windows Server 2025 Datacenter, NT8 8.1.9.3 running in the operator profile,
+production feed untouched), bundle from `fix/windows-tzdata-dependency` (wheel 0.2.0, 240,530 B),
+a **new local user** `qcnaccept` with its own profile (`C:\Users\qcnaccept.VMD210001`) and no prior
+state. This is a clean *profile*, not a clean VM — gate 2's fresh-VM half stays open (no hypervisor
+image/ISO on the host).
+
+| What | Result | Evidence |
+|---|---|---|
+| First run, wheel from `main` (`8217a1a`) | **finding: `demo` fails** | `install.ps1` exit 0, `qrconnect doctor` ok — and `qrconnect demo` exit 1: `ModuleNotFoundError: No module named 'tzdata'` from `zoneinfo\_common.py`. Windows has no system IANA database; the wheel declared no `tzdata`. `doctor` reported `[ok] zoneinfo` because it only tested `find_spec("zoneinfo")` (stdlib, always true) |
+| Fix | dependency + honest doctor line | `pyproject.toml`: `tzdata; sys_platform == "win32"`; `diagnostics._zoneinfo_check()` loads `America/Chicago` and reports `tzdata <version>` or `[MISSING] … install tzdata`; 3 tests added |
+| Second run, rebuilt wheel | **install → doctor → demo → validate → uninstall all as documented** | pip installed pyarrow 26.0.1, tzdata 2026.6, qril-connect 0.2.0; `install.ps1` exit 0; `doctor` `[ok] zoneinfo tzdata 2026.6` exit 0; `demo` exit 0; `validate` clean 0 / with_calendar 2 / no_calendar 2; `uninstall.ps1 -KeepState` exit 0, venv removed, dataset still present; nothing added to PATH or written outside `%LOCALAPPDATA%\qril-connect` |
+| Test fixture cleanup | task + user + profile registration removed | `QCN-Fresh-Accept` unregistered, `qcnaccept` removed, batch-logon right restored from `sec-before.inf`; the locked `NTUSER.DAT` shell of the profile directory needs a reboot to vanish (left in place, contains no product data) |

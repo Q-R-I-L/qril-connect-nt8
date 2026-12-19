@@ -23,7 +23,13 @@ classifiers = [
   "Topic :: Office/Business :: Financial :: Investment",
   "Typing :: Typed",
 ]
-dependencies = ["pyarrow>=14"]
+dependencies = [
+  "pyarrow>=14",
+  # Windows has no system IANA time-zone database; zoneinfo needs the tzdata package there.
+  # Without it `qrconnect demo`/calendars raise ModuleNotFoundError on a clean Windows install
+  # (measured 2026-12-19 on a fresh Windows Server 2025 profile).
+  "tzdata; sys_platform == 'win32'",
+]
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "pytest-cov>=5", "ruff==0.17.6", "mypy>=1.10", "jsonschema>=4.18"]
