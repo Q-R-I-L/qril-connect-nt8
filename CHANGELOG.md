@@ -20,6 +20,15 @@ entries under *Unreleased* are on `main` but not published.
   or `[MISSING] zoneinfo … install tzdata` — the old check said ok on a machine where the next
   command failed. Three regression tests; fresh-profile evidence in `docs/TEST-MATRIX.md` §17.4b.
 
+### Changed — comments and docstrings are English for the public repository
+
+- All German comments and XML doc comments in `packages/core`, `apps/nt8-addon`, `tests/selftest`
+  and the remaining German comments/docstrings in `packages/sdk-python` and `scripts/` were
+  translated (WP-02 audit gate). Code tokens, identifiers and string literals (German log/reason
+  text) are unchanged — proven by stripping comments from `HEAD` and the working tree and comparing
+  the remaining token streams for every changed C# file; `netstandard2.0` and `net48` build with
+  0 errors, the self-test is 309 checks green, ruff/mypy clean, control-centre projects 0/0.
+
 ### Changed — the add-on's optional switch file lives in the user profile
 
 - `AddOn.cs` read and wrote its switches only at `C:\qril\connect.json`, which needs

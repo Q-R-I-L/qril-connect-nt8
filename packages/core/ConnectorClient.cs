@@ -10,7 +10,7 @@ using System.Threading.Tasks;
 
 namespace QrilConnector.Core
 {
-    /// <summary>Verbindungszustand aus Sicht des Connectors (Spiegel der Serverseite).</summary>
+    /// <summary>Connection state as seen by the connector (mirror of the server side).</summary>
     public enum ConnectorStatus
     {
         Disconnected,
@@ -22,21 +22,21 @@ namespace QrilConnector.Core
     }
 
     /// <summary>
-    /// Eine Ausführung (Fill) eines Kontos, wie die Plattform sie führt.
+    /// An execution (fill) of an account as the platform records it.
     /// </summary>
     /// <remarks>
-    /// Bewusst ein eigener Typ und nicht ein Tupel: die Felder werden an drei
-    /// Stellen gebraucht (Historie, Live-Fill, Protokoll) und ein vertauschtes
-    /// Paar aus Menge und Preis fällt hier beim Lesen auf, nicht im Journal.
+    /// Deliberately its own type and not a tuple: the fields are used in three
+    /// places (history, live fill, protocol), and a swapped pair of quantity and
+    /// price stands out here while reading, not in the journal.
     /// </remarks>
     public sealed class AccountTrade
     {
-        /// <summary>Kennung der Ausführung in der Plattform — der Entdoppler.</summary>
+        /// <summary>Identifier of the execution in the platform — the de-duplicator.</summary>
         public string TradeId { get; set; } = "";
         public string AccountId { get; set; } = "";
-        /// <summary>Instrument in QRIL-Schreibweise (<c>Globex:MNQ 12-26</c>).</summary>
+        /// <summary>Instrument in QRIL notation (<c>Globex:MNQ 12-26</c>).</summary>
         public string InstrumentId { get; set; } = "";
-        /// <summary><c>BUY</c> oder <c>SELL</c>.</summary>
+        /// <summary><c>BUY</c> or <c>SELL</c>.</summary>
         public string Side { get; set; } = "";
         public decimal Quantity { get; set; }
         public decimal Price { get; set; }
@@ -45,65 +45,65 @@ namespace QrilConnector.Core
     }
 
     /// <summary>
-    /// Die Naht zur Handelsplattform. **Der gesamte plattformspezifische Code
-    /// liegt hinter diesem Interface** — alles andere in dieser Bibliothek ist
-    /// NinjaTrader-frei und deshalb auf Linux kompilier- und testbar.
+    /// The seam to the trading platform. **All platform-specific code
+    /// sits behind this interface** — everything else in this library is
+    /// NinjaTrader-free and therefore compilable and testable on Linux.
     /// </summary>
     public interface IHostAdapter
     {
-        /// <summary>Name der Plattform für das Pairing (z. B. "ninjatrader").</summary>
+        /// <summary>Name of the platform for pairing (e.g. "ninjatrader").</summary>
         string Platform { get; }
 
-        /// <summary>Version der Plattform, wie sie im Monitoring erscheinen soll.</summary>
+        /// <summary>Version of the platform as it should appear in monitoring.</summary>
         string HostVersion { get; }
 
-        /// <summary>Verfügbare Konten beim Verbindungsaufbau (Discovery, §2.3B).</summary>
+        /// <summary>Available accounts at connection setup (discovery, §2.3B).</summary>
         IEnumerable<string> Accounts { get; }
 
         /// <summary>
-        /// Stamm-Symbole, die die Plattform liefern KANN — der Katalog für die
-        /// Instrumentenauswahl. Ohne diese Liste kennt der Server nur die
-        /// Instrumente, für die schon Kerzen im Bestand liegen; jedes weitere
-        /// wäre im Chart nicht wählbar, obwohl der Add-on es liefern kann.
+        /// Root symbols that the platform CAN deliver — the catalog for
+        /// instrument selection. Without this list the server only knows the
+        /// instruments for which candles already exist; every other one
+        /// would not be selectable in the chart although the add-on can deliver it.
         /// </summary>
         IEnumerable<string> AvailableInstruments { get; }
 
         /// <summary>
-        /// Ausführungen eines Kontos — die Grundlage des automatischen Journals.
+        /// Executions of an account — the foundation of the automatic journal.
         /// </summary>
         /// <remarks>
-        /// Gelesen wird die Kontohistorie der PLATTFORM (bei NT8 die
-        /// Ausführungen des Kontos), nicht nur das, was über QRIL lief. Genau
-        /// das macht den Connector zum Journal: auch Handorders, die der Händler
-        /// direkt im Terminal klickt, kommen so an. Ältere Ausführungen als
-        /// <paramref name="from"/> bleiben draußen; <c>null</c> heißt „was die
-        /// Plattform hergibt".
+        /// This reads the PLATFORM's account history (in NT8, the
+        /// account's executions), not just what went through QRIL. That is exactly
+        /// what makes the connector a journal: manual orders that the trader
+        /// clicks directly in the terminal arrive as well. Executions older than
+        /// <paramref name="from"/> stay out; <c>null</c> means "what the
+        /// platform provides".
         /// </remarks>
         IEnumerable<AccountTrade> ReadAccountTrades(string accountId, DateTime? from, DateTime? to);
 
-        /// <summary>Abonniert ein Instrument beim Broker-Datenfeed.</summary>
+        /// <summary>Subscribes to an instrument on the broker data feed.</summary>
         void Subscribe(string instrumentId);
 
-        /// <summary>Beendet ein Abonnement.</summary>
+        /// <summary>Ends a subscription.</summary>
         void Unsubscribe(string instrumentId);
 
         /// <summary>
-        /// Reicht eine Orderabsicht an die Plattform. Rückgabe ist die
-        /// Bestätigung der PLATTFORM (nicht des Brokers) — „übergeben" heißt
-        /// nicht „akzeptiert" (siehe ARCHITECTURE.md).
+        /// Hands an order intent to the platform. The return value is the
+        /// PLATFORM's confirmation (not the broker's) — "handed over" does
+        /// not mean "accepted" (see ARCHITECTURE.md).
         /// </summary>
         bool SubmitOrder(JsonObject intent, out string platformOrderId, out string error);
 
         /// <summary>
-        /// Storniert eine Order, die über <c>client_order_id</c> identifiziert wird.
-        /// Rückgabe <c>false</c> heißt: nicht stornierbar (unbekannt, schon beendet,
-        /// oder die Plattform hat abgelehnt) — der Grund steht in <paramref name="error"/>.
+        /// Cancels an order identified by <c>client_order_id</c>.
+        /// A return of <c>false</c> means: cannot be cancelled (unknown, already ended,
+        /// or the platform rejected it) — the reason is in <paramref name="error"/>.
         /// </summary>
         bool CancelOrder(string clientOrderId, out string error);
 
         /// <summary>
-        /// Ändert Preis/Menge einer offenen Order. Optional: nicht jede Plattform
-        /// kann das — dann <c>false</c> mit benanntem Grund, nie ein stiller Erfolg.
+        /// Changes price/quantity of an open order. Optional: not every platform
+        /// can do this — then <c>false</c> with a named reason, never a silent success.
         /// </summary>
         bool ChangeOrder(string clientOrderId, string? price, string? stop, string? qty,
                          out string error);
@@ -120,110 +120,110 @@ namespace QrilConnector.Core
         public int SpoolCapacity { get; set; } = 20000;
 
         /// <summary>
-        /// Bid/Ask-Frames an den Server senden (Default: ja).
+        /// Send bid/ask frames to the server (default: yes).
         /// </summary>
         /// <remarks>
-        /// **Befund 03.11.2026 (Chart-Latenz).** NT8 liefert rund zwei Drittel
-        /// Quotes je Tick. Sie haben in QRIL keinen Leser
-        /// (``read_raw_ticks`` liest ausschliesslich ``side='last'``), fuellen
-        /// aber den Puffer: bei 20 000 Frames und ~260 gesendeten Frames/s
-        /// stand der Rueckstand konstant bei **~77 s** — der Chart zeigte den
-        /// Stand von vor einer Minute. Mit ``"quotes": 0`` in der
-        /// ``connector.json`` sinkt das Angebot unter die Sendekapazitaet, der
-        /// Puffer bleibt leer und der Tick geht sofort raus.
+        /// **Finding 03.11.2026 (chart latency).** NT8 delivers roughly two thirds
+        /// quotes per tick. They have no reader in QRIL
+        /// (``read_raw_ticks`` reads exclusively ``side='last'``), but they fill
+        /// the buffer: with 20 000 frames and ~260 sent frames/s
+        /// the backlog stayed constant at **~77 s** — the chart showed the
+        /// state from a minute ago. With ``"quotes": 0`` in
+        /// ``connector.json`` the supply drops below the send capacity, the
+        /// buffer stays empty and the tick goes out immediately.
         /// </remarks>
         public bool QuotesSenden { get; set; } = true;
     }
 
     /// <summary>
-    /// Der Verbindungsrechner: hält den Kanal, puffert Frames dauerhaft und
-    /// sendet sie in der Reihenfolge, in der sie entstanden sind.
+    /// The connection machine: holds the channel, buffers frames durably, and
+    /// sends them in the order in which they were created.
     /// </summary>
     /// <remarks>
-    /// <para><b>Ein Sendeweg.</b> Alles, was hinausgeht, geht durch den
-    /// <see cref="FrameSpool"/>. Damit gibt es keine zwei konkurrierenden
-    /// Schreiber (Live-Tick vs. Orderbestätigung) und keinen Frame, der bei
-    /// einem Abbruch nur im Speicher stand.</para>
-    /// <para><b>Reconnect.</b> Der Kanal wird vom Connector aufgebaut (nie
-    /// eingehend), mit exponentiellem Backoff und Jitter. Nach dem Aufbau
-    /// werden vorhandene Abonnements erneut angemeldet — der Server merkt sich
-    /// keine Abos über eine Sitzung hinaus (siehe ARCHITECTURE.md).</para>
-    /// <para><b>Execution ist lokal sperrbar.</b> Ohne <c>exec</c>-Freigabe im
-    /// <c>hello_ack</c> wird <see cref="SubmitOrder"/> abgewiesen, BEVOR etwas
-    /// auf den Draht geht. Ein abgeschalteter Orderpfad darf nicht davon
-    /// abhängen, dass der Server den Frame ablehnt.</para>
+    /// <para><b>One send path.</b> Everything that goes out passes through the
+    /// <see cref="FrameSpool"/>. Thus there are no two competing
+    /// writers (live tick vs. order confirmation) and no frame that existed
+    /// only in memory when a connection dropped.</para>
+    /// <para><b>Reconnect.</b> The channel is established by the connector (never
+    /// inbound), with exponential backoff and jitter. After setup,
+    /// existing subscriptions are registered again — the server does not remember
+    /// subscriptions beyond a session (see ARCHITECTURE.md).</para>
+    /// <para><b>Execution can be locked locally.</b> Without <c>exec</c> permission in
+    /// <c>hello_ack</c>, <see cref="SubmitOrder"/> is rejected BEFORE anything
+    /// goes on the wire. A disabled order path must not depend
+    /// on the server rejecting the frame.</para>
     /// </remarks>
     public sealed class ConnectorClient : IDisposable
     {
         private readonly ConnectorOptions _opt;
         private readonly IHostAdapter _host;
         private readonly FrameSpool _spool;
-        /// <summary>Uebertragungsnachweis je Ereignisart und Instrument (Ergaenzungsauftrag §1).</summary>
+        /// <summary>Transfer evidence per event type and instrument (supplementary §1).</summary>
         private readonly Integritaet _integrity = new Integritaet();
         private readonly SequenceSource _seq = new SequenceSource();
         private readonly CancellationTokenSource _cts = new CancellationTokenSource();
         private readonly object _sync = new object();
-        //: Unquittierte Import-Bloecke je Auftrag: chunk_no → Frame-Body (JSON).
-        //: Sie bleiben bis zur Serverquittung liegen und gehen nach einem
-        //: Reconnect erneut raus (der Server ueberspringt bekannte chunk_no).
+        //: Unacknowledged import blocks per job: chunk_no → frame body (JSON).
+        //: They remain until the server acknowledges them and go out again
+        //: after a reconnect (the server skips known chunk_no).
         private readonly Dictionary<string, SortedDictionary<int, string>> _histPending =
             new Dictionary<string, SortedDictionary<int, string>>();
-        //: Rueckstau-Grenze je Auftrag. 512 Bloecke à ~45 KB ≈ 23 MB; mehr
-        //: waere auf einem Kundendesktop keine gute Idee, weniger bremst den
-        //: Import unnoetig (RTT × Fenster = Durchsatz).
+        //: Backlog limit per job. 512 blocks at ~45 KB ≈ 23 MB; more
+        //: would not be a good idea on a customer desktop, less slows down the
+        //: import unnecessarily (RTT × window = throughput).
         private const int HistFenster = 512;
-        //: Serialisiert Sequenzvergabe + Puffer-Schreiben: nur so ist die Reihenfolge
-        //: im Puffer die Reihenfolge der Nummern (sonst falsche Lueckenmeldungen).
+        //: Serializes sequence assignment + buffer writes: only then is the order
+        //: in the buffer the order of the numbers (otherwise false gap reports).
         private readonly object _einreih = new object();
-        //: Ein WebSocket erlaubt genau EINEN ausstehenden SendAsync. Heartbeat und
-        //: Sendeschleife teilen sich den Socket — ohne diese Sperre wirft der zweite
-        //: Aufruf "There is already one outstanding 'SendAsync' call" und reisst die
-        //: Sitzung (am Zielsystem gemessen: Reconnect alle 40 s + keepalive timeout).
+        //: A WebSocket allows exactly ONE outstanding SendAsync. Heartbeat and
+        //: send loop share the socket — without this lock the second
+        //: call throws "There is already one outstanding 'SendAsync' call" and tears down the
+        //: session (measured on the target system: reconnect every 40 s + keepalive timeout).
         private readonly SemaphoreSlim _sendLock = new SemaphoreSlim(1, 1);
-        //: Frames je WebSocket-Nachricht. 200 Frames je Buendel bei ~1 KB je Frame
-        //: bleiben weit unter der 256-KiB-Grenze des Protokolls.
+        //: Frames per WebSocket message. 200 frames per batch at ~1 KB per frame
+        //: stay far below the protocol's 256 KiB limit.
         private int _buendel = 200;
-        //: Laufende submit-Kommandos: ein zweiter Weg zur Order ist einer zu viel.
+        //: In-flight submit commands: a second path to the order is one too many.
         private readonly HashSet<string> _inFlight = new HashSet<string>(StringComparer.Ordinal);
         private readonly HashSet<string> _subscriptions = new HashSet<string>(StringComparer.Ordinal);
         private Task? _loop;
         private bool _execEnabled;
         private long _sent;
         private long _received;
-        //: Letzte vollständige Server-Nachricht (UTC-Ticks). Trägt die Wache gegen die
-        //: halboffene Sitzung: Heartbeats werden vom Gateway mit einem
-        //: heartbeat-Frame beantwortet, Stille heißt also toter Kanal. Als ``long`` mit
-        //: ``Volatile`` gelesen/geschrieben, weil die Empfangsaufgabe schreibt und die
-        //: Wache liest — ohne Barriere darf die Wache einen veralteten Stand sehen.
+        //: Last complete server message (UTC ticks). Carries the guard against the
+        //: half-open session: heartbeats are answered by the gateway with a
+        //: heartbeat frame, so silence means a dead channel. Read/written as a
+        //: ``long`` with ``Volatile`` because the receive task writes and the
+        //: guard reads — without a barrier the guard may see a stale value.
         private long _letzteEmpfangenTicks = DateTime.UtcNow.Ticks;
-        //: Letzter erfolgreich abgesetzter Sendevorgang (UTC-Ticks). Ein Sender, der
-        //: gerade Frames absetzt, ist kein toter Kanal: am 10.12.2026 riss die Wache
-        //: eine Sitzung nach 45 s ohne Server-Nachricht ab, während 10.502 Frames im
-        //: Rückstau lagen und der Sender noch 1.107 Frames/10 s absetzte — der Server
-        //: buchte die neue Verbindung als ``superseded`` (213 von 255 Trennungen in 24 h).
-        //: Ein wirklich toter Gegenpart lässt ``SendAsync`` in die 15-s-Grenze laufen.
+        //: Last successfully completed send operation (UTC ticks). A sender that
+        //: is currently sending frames is not a dead channel: on 10.12.2026 the guard
+        //: tore down a session after 45 s without a server message while 10.502 frames were
+        //: in the backlog and the sender was still putting out 1.107 frames/10 s — the server
+        //: booked the new connection as ``superseded`` (213 of 255 disconnects in 24 h).
+        //: A truly dead peer lets ``SendAsync`` run into the 15 s limit.
         private long _letzteGesendetTicks = DateTime.UtcNow.Ticks;
-        //: Zuletzt empfangener Frame-Typ — steht in der Fehlerzeile, wenn die
-        //: Sitzung reisst. Ohne ihn sagt „Protokollfehler\" nichts darueber, an
-        //: welcher Nachricht es lag (am 23.10. achtmal in zwei Stunden).
+        //: Last received frame type — appears in the error line when the
+        //: session tears down. Without it, "protocol error" says nothing about
+        //: which message caused it (on 23.10. eight times in two hours).
         private string _letzterTyp = "-";
-        //: Meldetakt des Senders (Puffer/Abfluss) — siehe ``DrainLoopAsync``.
+        //: Reporting cadence of the sender (buffer/drain) — see ``DrainLoopAsync``.
         private DateTime _letzteMeldung = DateTime.MinValue;
         private long _letzterStand;
-        //: Heartbeat-Bedarf, gesetzt vom Heartbeat-Takt und AUSGEFUEHRT vom Sender.
-        //: Vorher sendete der Heartbeat selbst und stand dabei hinter einem
-        //: 200-Frame-Buendel in derselben ``_sendLock``: der Server wartete auf ein
-        //: Lebenszeichen, das hinter den Daten wartete (gemessen 26.10.2026 —
-        //: EndpointUnavailable/"heartbeat lost" bei vollem Puffer).
+        //: Heartbeat request, set by the heartbeat tick and CARRIED OUT by the sender.
+        //: Previously the heartbeat sent it itself and queued behind a
+        //: 200-frame batch on the same ``_sendLock``: the server waited for a
+        //: sign of life that was waiting behind the data (measured 26.10.2026 —
+        //: EndpointUnavailable/"heartbeat lost" with a full buffer).
         private volatile bool _heartbeatFaellig;
-        //: Grund, den die Sitzungswache selbst gesetzt hat, bevor sie den Socket
-        //: abbricht. Ohne ihn meldet die Sitzung die FOLGE (die Empfangsaufgabe
-        //: stirbt am abgeräumten Socket mit „Cannot access a disposed object")
-        //: und nie die Ursache — im Log stand am 02.11.2026 deshalb 130-mal ein
-        //: Socket-Fehler statt „keine Server-Nachricht seit 45 s".
+        //: Reason that the session guard set itself before it aborts the socket.
+        //: Without it the session reports the CONSEQUENCE (the receive task
+        //: dies on the torn-down socket with "Cannot access a disposed object")
+        //: and never the cause — in the log on 02.11.2026 there were therefore 130 socket
+        //: errors instead of "no server message for 45 s".
         private volatile string? _abbruchGrund;
-        //: Verzugsmessung: der Host kennt die Tick-Zeitstempel, der Kern nicht.
-        //: Ohne diesen Wert war „Versatz\" nur eine Logzeile im Client.
+        //: Delay measurement: the host knows the tick timestamps, the core does not.
+        //: Without this value, "offset" was only a log line in the client.
         public Func<(double p95, double max)>? VersatzAbfrage;
 
         public ConnectorClient(ConnectorOptions options, IHostAdapter host)
@@ -240,30 +240,30 @@ namespace QrilConnector.Core
         public long Received { get { lock (_sync) return _received; } }
         public long Dropped { get { return _spool.Dropped; } }
         /// <summary>
-        /// Verworfene QUOTE-Frames (bid/ask) — getrennt von <see cref="Dropped"/>,
-        /// weil ein verlorener Quote den Kurs nicht verändert, ein verlorener
-        /// <c>last</c>-Tick aber Volumen und Kerze. Unter Last ist das Verhältnis
-        /// die einzige Aussage darüber, ob der Quote-Vorrang wirklich greift.
+        /// Dropped QUOTE frames (bid/ask) — separate from <see cref="Dropped"/>,
+        /// because a lost quote does not change the price, but a lost
+        /// <c>last</c> tick changes volume and candle. Under load, the ratio is
+        /// the only statement about whether quote priority really works.
         /// </summary>
         public long DroppedQuotes { get { return _spool.DroppedQuotes; } }
         /// <summary>
-        /// Verworfene KURS-Frames (``last``-Ticks, Kerzen, Kontomeldungen). Muss im
-        /// Betrieb null bleiben: wächst sie, verliert der Chart Volumen.
+        /// Dropped PRICE frames (``last`` ticks, candles, account messages). Must
+        /// remain zero in operation: if it grows, the chart loses volume.
         /// </summary>
         public long DroppedKurs { get { return _spool.DroppedKurs; } }
         /// <summary>
-        /// Verworfene KERZEN. Getrennt gezaehlt, weil eine Kerze nicht „ein
-        /// Datenpunkt" ist: ihr Verlust nimmt die ganze Minute Volumen aus dem
-        /// Bestand — und genau diese Größe war im NT8-Auftrag offen.
+        /// Dropped CANDLES. Counted separately because a candle is not "a single
+        /// data point": losing it removes the whole minute's volume from the
+        /// store — and that is exactly the quantity that was open in the NT8 order.
         /// </summary>
         public long DroppedBars { get { return _spool.DroppedBars; } }
-        /// <summary>Das in verworfenen Kerzen enthaltene Volumen (Kontrakte).</summary>
+        /// <summary>The volume contained in dropped candles (contracts).</summary>
         public decimal DroppedBarVolume { get { return _spool.DroppedBarVolume; } }
         public int Pending { get { return _spool.Pending; } }
 
-        /// <summary>Uebertragungsnachweis je Ereignisart und Instrument (§1).</summary>
+        /// <summary>Transfer evidence per event type and instrument (§1).</summary>
         public JsonObject IntegritaetJson() { return _integrity.ToJson(); }
-        /// <summary>Wie oft der Puffer sein Segment abgedreht hat (Diagnose).</summary>
+        /// <summary>How often the buffer has rotated its segment (diagnostic).</summary>
         public long Segmentwechsel { get { return _spool.Segmentwechsel; } }
 
         public event Action<ConnectorStatus, string>? StatusChanged;
@@ -272,7 +272,7 @@ namespace QrilConnector.Core
 
         public void Start()
         {
-            if (_loop != null) return;                     // idempotent, wie die Provider-Schicht
+            if (_loop != null) return;                     // idempotent, like the provider layer
             _loop = Task.Run(() => RunAsync(_cts.Token));
         }
 
@@ -281,7 +281,7 @@ namespace QrilConnector.Core
             _cts.Cancel();
             if (_loop != null)
             {
-                try { await _loop.ConfigureAwait(false); } catch { /* Abbau */ }
+                try { await _loop.ConfigureAwait(false); } catch { /* teardown */ }
                 _loop = null;
             }
             SetStatus(ConnectorStatus.Disconnected, "gestoppt");
@@ -294,9 +294,9 @@ namespace QrilConnector.Core
             _cts.Dispose();
         }
 
-        // ── Ausgehende Ereignisse (von der Plattform gerufen) ─────
+        // ── Outgoing events (called by the platform) ─────
 
-        /// <summary>Ein Tick. Preis/Menge als Dezimalstring, Zeitstempel optional.</summary>
+        /// <summary>A tick. Price/size as decimal string, timestamp optional.</summary>
         public void PublishTick(string instrumentId, decimal price, decimal size,
                                 DateTime? eventTime, string? side = null,
                                 DataQuality dq = DataQuality.Ok)
@@ -314,8 +314,8 @@ namespace QrilConnector.Core
         }
 
         /// <summary>
-        /// Ein Orderbuchstand. Level als (Preis, Menge)-Paare in derselben
-        /// Reihenfolge wie beim Broker (bestes Level zuerst).
+        /// An order book snapshot. Levels as (price, size) pairs in the same
+        /// order as at the broker (best level first).
         /// </summary>
         public void PublishBook(string instrumentId, IEnumerable<(decimal price, decimal size)> bids,
                                 IEnumerable<(decimal price, decimal size)> asks,
@@ -350,18 +350,18 @@ namespace QrilConnector.Core
                 ["is_final"] = isFinal,
                 ["dq"] = dq.ToWire()
             };
-            // Nur setzen, was das Gerät wirklich weiss: ein fehlendes Feld laesst
-            // der Server auf UNVERIFIED. Der Aggregator baut aus dem Tickstrom
-            // (TRADE_LAST), die Series-Balken kommen unveraendert von NT8
-            // (PROVIDER_NATIVE) — zwei verschiedene Aussagen, nie geraten.
+            // Only set what the device actually knows: a missing field leaves
+            // the server at UNVERIFIED. The aggregator builds from the tick stream
+            // (TRADE_LAST), the series bars come unchanged from NT8
+            // (PROVIDER_NATIVE) — two different statements, never guessed.
             if (priceDefinition != null)
             {
                 body["price_definition"] = priceDefinition;
             }
-            // Volumen MITGEBEN: verwirft der Puffer die Kerze unter Last, ist das
-            // die verlorene Kontraktzahl — die Zahl, die der NT8-Auftrag vom
-            // 03.12.2026 („Verlustmenge qualifizieren") verlangt. Ohne sie waere
-            // der Verlust nur ein Zaehler ohne Größe.
+            // INCLUDE volume: if the buffer drops the candle under load, that is
+            // the lost contract count — the number requested by the NT8 order of
+            // 03.12.2026 ("qualify loss volume"). Without it the loss would be
+            // only a counter without magnitude.
             Enqueue(Protocol.Bar, body, FrameArt.Kerze, volume);
         }
 
@@ -376,11 +376,11 @@ namespace QrilConnector.Core
                 ["status"] = status,
                 ["balance"] = balance.HasValue ? Protocol.Dec(balance.Value) : null,
                 ["currency"] = currency,
-                ["origin"] = _host.Platform            // Herkunft ist Pflicht (§9.4)
+                ["origin"] = _host.Platform            // origin is mandatory (§9.4)
             };
-            // Kontokennzahlen als EIGENE Werte (additiv, 2026-10-25): Equity allein
-            // reicht der LIVE-Fläche nicht — Kaufkraft, realisiert/unrealisiert und
-            // Verfügbar stehen im Panel. Fehlt ein Wert, fehlt er AUCH hier (kein 0).
+            // Account metrics as SEPARATE values (additive, 2026-10-25): equity alone
+            // is not enough for the LIVE surface — buying power, realized/unrealized, and
+            // available appear in the panel. If a value is missing, it is ALSO missing here (no 0).
             if (items != null && items.Count > 0)
             {
                 var kasten = new JsonObject();
@@ -394,8 +394,8 @@ namespace QrilConnector.Core
         }
 
         /// <summary>
-        /// Orderabsicht an QRIL. Gibt false zurück, wenn der Orderpfad lokal
-        /// gesperrt ist (kein <c>exec</c> im hello_ack) — dann geht NICHTS hinaus.
+        /// Order intent to QRIL. Returns false if the order path is locally
+        /// locked (no <c>exec</c> in hello_ack) — then NOTHING goes out.
         /// </summary>
         public bool SubmitOrderIntent(string accountId, string instrumentId, string clientOrderId,
                                       string side, decimal quantity, string orderType,
@@ -427,8 +427,8 @@ namespace QrilConnector.Core
                 ["target"] = target.HasValue ? Protocol.Dec(target.Value) : null,
                 ["time_in_force"] = timeInForce
             };
-            //: Schutzorder-Preise als EIGENE Felder — ``stop`` ist der Trigger
-            //: einer Stop-Order und darf nicht doppelt belegt werden.
+            //: Protective order prices as SEPARATE fields — ``stop`` is the trigger
+            //: of a stop order and must not be reused for anything else.
             if (slPrice.HasValue) body["sl_price"] = Protocol.Dec(slPrice.Value);
             if (tpPrice.HasValue) body["tp_price"] = Protocol.Dec(tpPrice.Value);
             Enqueue(Protocol.OrderIntent, body);
@@ -436,11 +436,11 @@ namespace QrilConnector.Core
             return true;
         }
 
-        /// <summary>Orderzustand, wie ihn die Plattform meldet — mit Vorgänger.</summary>
+        /// <summary>Order state as reported by the platform — with predecessor.</summary>
         /// <summary>
-        /// Puffer auf die Platte schreiben. Aus dem Hintergrund-Takt gerufen — der
-        /// Tick-Handler darf keinen Festplatten-Sync ausloesen (das blockierte NT8s
-        /// Oberflaeche und liess den Marktdaten-Rueckstand auf 185 s wachsen).
+        /// Write buffer to disk. Called from the background tick — the
+        /// tick handler must not trigger a disk sync (that blocked NT8's
+        /// UI and let the market-data backlog grow to 185 s).
         /// </summary>
         public void FlushSpoolToDisk()
         {
@@ -458,36 +458,36 @@ namespace QrilConnector.Core
             var body = new JsonObject
             {
                 ["client_order_id"] = clientOrderId,
-                //: Konto und Instrument gehoeren an den Zustand: ohne sie ist eine
-                //: Handorder in QRIL nicht einordenbar (gemessen 23.10.2026: Zeile
-                //: ohne Konto/Instrument, nur Kennung und Status).
+                //: Account and instrument belong to the state: without them a
+                //: manual order in QRIL cannot be classified (measured 23.10.2026: row
+                //: without account/instrument, only ID and status).
                 ["account_id"] = accountId,
                 ["instrument_id"] = instrumentId,
-                //: Leerer Status ist ein gueltiger Zustand: CancelRejected,
-                //: ChangeRejected und OrderState.Unknown sind KEIN
-                //: Lebenszyklus-Schritt. Frueher wurde daraus "UNKNOWN", was der
-                //: Gateway als Rang ueber FILLED fuehrte und danach jede weitere
-                //: Meldung verwarf (71 haengende Orders, 10 mit echten Fills).
+                //: An empty status is a valid state: CancelRejected,
+                //: ChangeRejected, and OrderState.Unknown are NOT
+                //: lifecycle steps. Previously this became "UNKNOWN", which the
+                //: gateway ranked above FILLED and then discarded every further
+                //: message (71 hanging orders, 10 with real fills).
                 ["status"] = status ?? "",
-                //: Der Rohwert ist die einzige eindeutige Auskunft ueber den
-                //: Plattformzustand. Er geht IMMER mit.
+                //: The raw value is the only unambiguous statement about the
+                //: platform state. It ALWAYS goes along.
                 ["state_raw"] = stateRaw ?? "",
                 ["previous_status"] = previousStatus,
-                // Eigene Zählung je Order: die Zustandsfolge ist ein anderer
-                // Strom als die Transportsequenz des Frames.
+                // Own count per order: the state sequence is a different
+                // stream than the frame's transport sequence.
                 ["seq"] = _seq.Next("orderstate:" + clientOrderId),
                 ["filled_qty"] = filledQty.HasValue ? Protocol.Dec(filledQty.Value) : null,
                 ["avg_px"] = avgPrice.HasValue ? Protocol.Dec(avgPrice.Value) : null,
                 ["venue_order_id"] = venueOrderId,
-                // Grund einer Ablehnung gehoert an den Zustand: sonst sieht man im
-                // Server nur REJECTED und weiss nicht, warum (siehe ARCHITECTURE.md).
+                // A rejection reason belongs to the state: otherwise in the
+                // server you only see REJECTED and do not know why (see ARCHITECTURE.md).
                 ["error"] = error
             };
-            // Seit 2026-10-26: Ordertyp, Preis/Stop, Seite und Menge. Ohne sie
-            // kennt QRIL eine offene Order nur als Kennung + Status — sie laesst
-            // sich weder vollstaendig anzeigen noch im Chart als Linie zeichnen
-            // (gemessen an Handorders im NT8-Control-Center). Nur gesetzt, wenn
-            // der Adapter sie kennt: kein geratener Preis, kein geratener Typ.
+            // Since 2026-10-26: order type, price/stop, side, and quantity. Without them
+            // QRIL knows an open order only as ID + status — it can
+            // neither be displayed fully nor drawn as a line in the chart
+            // (measured on manual orders in the NT8 Control Center). Only set if
+            // the adapter knows them: no guessed price, no guessed type.
             if (!string.IsNullOrEmpty(orderType)) body["order_type"] = orderType;
             if (!string.IsNullOrEmpty(side)) body["side"] = side;
             if (price.HasValue) body["price"] = Protocol.Dec(price.Value);
@@ -497,8 +497,8 @@ namespace QrilConnector.Core
         }
 
         /// <summary>
-        /// Eine offene Position. Menge ist vorzeichenbehaftet (negativ = short),
-        /// weil ein Positionsabgleich sonst die Richtung nicht kennt.
+        /// An open position. Quantity is signed (negative = short),
+        /// because otherwise position reconciliation would not know the direction.
         /// </summary>
         public void PublishPosition(string accountId, string instrumentId, decimal quantity,
                                     decimal? avgPrice = null, decimal? pointValue = null,
@@ -513,33 +513,33 @@ namespace QrilConnector.Core
                 ["avg_price"] = avgPrice.HasValue ? Protocol.Dec(avgPrice.Value) : null,
                 ["origin"] = _host.Platform
             };
-            // Kontraktgroessen aus dem MasterInstrument: damit rechnet QRIL
-            // Risiko/Reward und den PnL in Waehrung (sonst nur in Punkten).
+            // Contract sizes from the MasterInstrument: QRIL uses them to compute
+            // risk/reward and PnL in currency (otherwise only in points).
             if (pointValue.HasValue) body["point_value"] = Protocol.Dec(pointValue.Value);
             if (tickSize.HasValue) body["tick_size"] = Protocol.Dec(tickSize.Value);
-            // Verfall des Kontrakts (Add-on 0.6): NT8 kennt ihn je Instrument.
-            // Nur setzen, wenn bekannt — ein leeres Feld waere "unbekannt" als
-            // Behauptung, und der Server wuerde es als Termin speichern.
+            // Contract expiry (add-on 0.6): NT8 knows it per instrument.
+            // Only set if known — an empty field would claim "unknown",
+            // and the server would store it as a date.
             if (!string.IsNullOrEmpty(expiry)) body["expiry"] = expiry;
             if (!string.IsNullOrEmpty(nextExpiry)) body["next_expiry"] = nextExpiry;
             Enqueue(Protocol.Position, body);
         }
 
         /// <summary>
-        /// Ein VOLLSTAENDIGER Positionsbestand zu einem Zeitpunkt.
+        /// A COMPLETE position inventory at a point in time.
         ///
-        /// Der Unterschied zu <see cref="PublishPosition"/> ist die Aussage:
-        /// hier steht, WANN gelesen wurde, ob die Erfassung vollständig war und
-        /// welche Instrumente ausdrücklich flach sind. Der Empfänger darf daraus
-        /// „Position 0" ableiten — aber nur bei <c>complete = true</c>. Ist die
-        /// Erfassung gescheitert, geht <c>complete = false</c> mit dem Fehler
-        /// mit: ein unvollständiger Bestand wird NICHT als leer verkauft.
+        /// The difference from <see cref="PublishPosition"/> is the statement:
+        /// this records WHEN it was read, whether the capture was complete, and
+        /// which instruments are explicitly flat. The receiver may derive
+        /// "position 0" from it — but only with <c>complete = true</c>. If the
+        /// capture failed, <c>complete = false</c> goes along with the error:
+        /// an incomplete inventory is NOT sold as empty.
         /// </summary>
-        /// <param name="takenFrom">Beginn des Auslesens (NT8-Zeit). Zusammen mit
-        /// <paramref name="takenTo"/> die EINDEUTIGE Ereignisgrenze: ein Fill
-        /// zwischen den beiden kann im Bestand enthalten sein oder nicht, und der
-        /// Server behandelt ihn deshalb als Grenzfall statt ihn doppelt zu zählen.</param>
-        /// <param name="takenTo">Ende des Auslesens (NT8-Zeit).</param>
+        /// <param name="takenFrom">Start of the read (NT8 time). Together with
+        /// <paramref name="takenTo"/> the UNAMBIGUOUS event boundary: a fill
+        /// between the two may or may not be included in the inventory, and the
+        /// server therefore treats it as a boundary case instead of counting it twice.</param>
+        /// <param name="takenTo">End of the read (NT8 time).</param>
         public void PublishPositionsSnapshot(string accountId, string snapshotId,
                                              DateTime takenAt, bool complete,
                                              JsonArray positions, JsonArray flatInstruments,
@@ -550,8 +550,8 @@ namespace QrilConnector.Core
             {
                 ["account_id"] = accountId,
                 ["snapshot_id"] = snapshotId,
-                // NT8-Zeit (nicht Serverzeit): nur damit ist ein Fill zwischen
-                // zwei Beständen eindeutig dem richtigen Fenster zuzuordnen.
+                // NT8 time (not server time): only with it can a fill between
+                // two inventories be unambiguously assigned to the right window.
                 ["taken_at"] = Protocol.TimeOrNull(takenAt),
                 ["taken_from"] = takenFrom.HasValue ? Protocol.TimeOrNull(takenFrom.Value) : null,
                 ["taken_to"] = takenTo.HasValue ? Protocol.TimeOrNull(takenTo.Value) : null,
@@ -566,18 +566,18 @@ namespace QrilConnector.Core
         }
 
         /// <summary>
-        /// Vollbestand der Orders am Handelsrechner (``acct.orders_snapshot``).
+        /// Full inventory of orders on the trading machine (``acct.orders_snapshot``).
         /// </summary>
         /// <remarks>
-        /// Warum ein eigener Frame: ``exec.order_state`` meldet nur ÄNDERUNGEN.
-        /// Geht eine Meldung verloren, bleibt die Order im Ledger für immer
-        /// ``UNKNOWN`` — am Zielsystem 03.12.2026: 76 Orders. Der Bestand ist der
-        /// vierte Zeuge und die einzige Aussage der PLATTFORM darüber, was
-        /// tatsächlich am Markt liegt.
-        /// <para><b>``complete`` ist Pflicht, nicht Dekoration.</b> Nur wenn die
-        /// Schleife über <c>Account.Orders</c> fehlerfrei durchlief, darf der
-        /// Server „fehlt in der Liste" überhaupt erwägen. Eine Ausnahme setzt
-        /// <c>complete=false</c> und den Fehlertext — sie wird nicht verschluckt.</para>
+        /// Why a separate frame: ``exec.order_state`` reports only CHANGES.
+        /// If a message is lost, the order remains in the ledger forever as
+        /// ``UNKNOWN`` — on the target system 03.12.2026: 76 orders. The inventory is the
+        /// fourth witness and the only statement from the PLATFORM about what
+        /// is actually at the market.
+        /// <para><b>``complete`` is mandatory, not decoration.</b> Only if the
+        /// loop over <c>Account.Orders</c> ran through without error may the
+        /// server even consider "missing in the list". An exception sets
+        /// <c>complete=false</c> and the error text — it is not swallowed.</para>
         /// </remarks>
         public void PublishOrdersSnapshot(string accountId, string snapshotId, DateTime takenAt,
                                           bool complete, JsonArray orders,
@@ -589,14 +589,14 @@ namespace QrilConnector.Core
                 ["account_id"] = accountId ?? string.Empty,
                 ["snapshot_id"] = snapshotId ?? string.Empty,
                 ["taken_at"] = Protocol.TimeOrNull(takenAt),
-                // Lese- und Meldezeitpunkt getrennt: eine Order, die WÄHREND des
-                // Auslesens entsteht, darf nicht als „fehlt" gelten.
+                // Read time and report time kept separate: an order that arises DURING
+                // the read must not be considered "missing".
                 ["taken_from"] = takenFrom.HasValue ? Protocol.TimeOrNull(takenFrom.Value) : null,
                 ["taken_to"] = takenTo.HasValue ? Protocol.TimeOrNull(takenTo.Value) : null,
                 ["complete"] = complete,
-                // Tiefe Kopie: der Aufrufer behaelt seine Liste, und derselbe
-                // Knoten kann nicht in zwei Rahmen haengen ("The node already has
-                // a parent" — am Zielsystem schon einmal passiert).
+                // Deep copy: the caller keeps its list, and the same
+                // node cannot hang in two frames ("The node already has
+                // a parent" — has already happened on the target system).
                 ["orders"] = orders == null ? new JsonArray() : (JsonArray)orders.DeepClone(),
                 ["connection_status"] = connectionStatus ?? string.Empty,
                 ["error"] = string.IsNullOrEmpty(error) ? null : error,
@@ -605,7 +605,7 @@ namespace QrilConnector.Core
             Enqueue(Protocol.OrdersSnapshot, body);
         }
 
-        /// <summary>Ein Fill. Herkunft und Zeitpunkt sind Pflicht, nichts wird geschätzt.</summary>
+        /// <summary>A fill. Origin and time are mandatory, nothing is estimated.</summary>
         public void PublishFill(string clientOrderId, string fillId, decimal quantity,
                                 decimal price, decimal? commission = null, DateTime? time = null,
                                 string accountId = null, string instrumentId = null)
@@ -619,20 +619,20 @@ namespace QrilConnector.Core
                 ["commission"] = commission.HasValue ? Protocol.Dec(commission.Value) : null,
                 ["fill_time"] = Protocol.TimeOrNull(time)
             };
-            // Konto und Instrument gehen mit, wenn der Adapter sie kennt: ohne
-            // sie ist ein Fill im Journal nicht zuzuordnen (welches Konto, welcher
-            // Kontrakt). Ältere Server ignorieren die Felder.
+            // Account and instrument go along if the adapter knows them: without
+            // them a fill in the journal cannot be assigned (which account, which
+            // contract). Older servers ignore the fields.
             if (!string.IsNullOrEmpty(accountId)) body["account_id"] = accountId;
             if (!string.IsNullOrEmpty(instrumentId)) body["instrument_id"] = instrumentId;
             Enqueue(Protocol.Fill, body);
         }
 
         /// <summary>
-        /// Meldet eine Ausführung des Kontos (``acct.trade``) — der Weg, auf dem
-        /// das Journal die Trades bekommt.
+        /// Reports an account execution (``acct.trade``) — the path by which
+        /// the journal receives the trades.
         /// </summary>
-        /// <param name="history">Aus einer Historien-Anfrage statt aus dem Live-Strom.</param>
-        /// <param name="t">Die Ausführung (Konto, Kontrakt, Seite, Menge, Preis, Zeit).</param>
+        /// <param name="history">From a history request instead of the live stream.</param>
+        /// <param name="t">The execution (account, contract, side, quantity, price, time).</param>
         public void PublishAccountTrade(AccountTrade t, bool history = false)
         {
             var body = new JsonObject
@@ -642,8 +642,8 @@ namespace QrilConnector.Core
                 ["side"] = t.Side ?? "",
                 ["qty"] = Protocol.Dec(t.Quantity),
                 ["price"] = Protocol.Dec(t.Price),
-                // ``origin`` ist Pflichtfeld des Protokolls: ein Fill ohne
-                // Herkunft wäre im Journal nicht einordenbar.
+                // ``origin`` is a mandatory protocol field: a fill without
+                // origin could not be classified in the journal.
                 ["origin"] = "ninjatrader",
                 ["fill_id"] = t.TradeId ?? "",
                 ["fill_time"] = Protocol.TimeOrNull(t.Time),
@@ -653,7 +653,7 @@ namespace QrilConnector.Core
             Enqueue(Protocol.Trade, body);
         }
 
-        /// <summary>Meldet dem Server eine erkannte Lücke — nie stillschweigend überspringen.</summary>
+        /// <summary>Reports a detected gap to the server — never skip silently.</summary>
         public void PublishGap(string instrumentId, DateTime from, DateTime to, string reason)
         {
             var body = new JsonObject
@@ -671,43 +671,43 @@ namespace QrilConnector.Core
             Enqueue(Protocol.Status, new JsonObject { ["state"] = state, ["reason"] = reason });
         }
 
-        // ── intern ────────────────────────────────────────────────
+        // ── internal ──────────────────────────────────────────────
         private bool Enqueue(string type, JsonObject body,
                              FrameArt frameArt = FrameArt.Kurs, decimal volumen = 0m)
         {
-            // Sequenz beim EINREIHEN vergeben, nicht beim Senden: der Puffer ist
-            // FIFO und es gibt genau einen Sender, also ist Einreih- gleich
-            // Sendereihenfolge — und die Nummer überlebt einen Abbruch, ohne dass
-            // ein gepufferter Frame nachträglich umnummeriert werden müsste.
+            // Assign the sequence at ENQUEUE time, not at send time: the buffer is
+            // FIFO and there is exactly one sender, so enqueue order equals
+            // send order — and the number survives an abort without any
+            // buffered frame needing to be renumbered afterwards.
             //
-            // **Zuweisung und Schreiben unter EINEM Lock (gemessen 22.10.2026):**
-            // NT8 ruft den Handler aus mehreren Threads. Wurde die Nummer ausserhalb
-            // des Puffer-Locks vergeben, schrieb Thread B die 101 vor der 100 von
-            // Thread A — der Server sah 44 890 „Lücken" in 30 Minuten, obwohl kein
-            // einziger Tick fehlte (alle gemeldeten Nummern lagen in der Ablage).
-            // Reihenfolge im Puffer == Reihenfolge der Nummern ist die Bedingung
-            // dafür, dass die Lückenbuchhaltung überhaupt etwas aussagt.
+            // **Assignment and write under ONE lock (measured 22.10.2026):**
+            // NT8 calls the handler from multiple threads. If the number was assigned outside
+            // the buffer lock, thread B wrote 101 before 100 from
+            // thread A — the server saw 44 890 "gaps" in 30 minutes although not a
+            // single tick was missing (all reported numbers were in the store).
+            // Buffer order == number order is the condition
+            // for gap accounting to mean anything at all.
             bool ergebnis = false;
             lock (_einreih)
             {
                 string stream = StreamOf(type, body);
-                // Quotes (bid/ask) sind entbehrlich, wenn der Puffer voll ist:
-                // sie zuerst zu opfern haelt Kurs und Volumen vollstaendig.
+                // Quotes (bid/ask) are expendable when the buffer is full:
+                // sacrificing them first keeps price and volume complete.
                 string side = body["side"]?.GetValue<string>() ?? "";
                 bool quote = type == Protocol.Tick
                     && (side == "bid" || side == "ask");
                 string art = Integritaet.Art(type, body["side"]?.GetValue<string>());
                 string instr = body["instrument_id"]?.GetValue<string>() ?? "";
-                // **Policy ``quotes`` (Befund 03.11.2026).** Ohne Leser im Server
-                // kosten Quotes zwei Drittel des Puffers und damit die Latenz
-                // (~77 s Rueckstand bei 20 000 Frames). Sie werden deshalb gar
-                // nicht erst eingereiht — gezaehlt aber schon, als verworfen,
-                // damit der Nachweis keinen stillen Auslass zeigt.
+                // **``quotes`` policy (finding 03.11.2026).** Without a reader in the server
+                // quotes consume two thirds of the buffer and thereby the latency
+                // (~77 s backlog at 20 000 frames). They are therefore not even
+                // enqueued — but counted as dropped,
+                // so the evidence shows no silent omission.
                 if (quote && !_opt.QuotesSenden)
                 {
                     _integrity.ErfasstUndGepuffert(art, instr, false);
-                    // Bewusst nicht gesendet (Policy), nicht "vom Puffer abgewiesen":
-                    // fuer den Aufrufer ist der Fall erledigt, kein Nachsenden.
+                    // Deliberately not sent (policy), not "rejected by the buffer":
+                    // for the caller the case is done, no resend.
                     ergebnis = true;
                 }
                 else
@@ -717,21 +717,21 @@ namespace QrilConnector.Core
                     || type.StartsWith("exec.", StringComparison.Ordinal)
                     || type.StartsWith("acct.", StringComparison.Ordinal))
                 {
-                    seq = _seq.Next(stream);       // Transportsequenz je Strom
+                    seq = _seq.Next(stream);       // transport sequence per stream
                 }
                 var frame = new Frame(type, body, seq, _opt.DeviceId);
-                // Entbehrlich sind nur Momentaufnahmen: ein Tick (last) und ein
-                // Quote. Balken, Fills, Orderzustaende und Kontomeldungen
-                // existieren genau einmal — sie duerfen bei vollem Puffer NICHT
-                // verdraengt werden (Regel 4a, gemessen 04.12.2026: 2,77 Mio
-                // Verwuerfe, davon 0 Quotes).
+                // Only snapshots are expendable: a tick (last) and a
+                // quote. Bars, fills, order states, and account messages
+                // exist exactly once — they must NOT be evicted when the buffer is full
+                // (rule 4a, measured 04.12.2026: 2,77 million
+                // drops, of which 0 quotes).
                 bool entbehrlich = quote
                     || (type == Protocol.Tick && side == "last");
                 bool angenommen = _spool.Enqueue(frame.ToJson(), quote, frameArt,
                                                  volumen, entbehrlich);
-                // Erfasst wird JEDES Ereignis, das der Adapter liefert — auch das
-                // verworfene. Ohne diese Zeile waere „verworfen" unsichtbar und
-                // der Verlust erst am Server als Luecke sichtbar (§1).
+                // EVERY event delivered by the adapter is recorded — including the
+                // dropped one. Without this line, "dropped" would be invisible and
+                // the loss would only become visible at the server as a gap (§1).
                 _integrity.ErfasstUndGepuffert(art, instr, angenommen);
                 ergebnis = angenommen;
                 }
@@ -752,7 +752,7 @@ namespace QrilConnector.Core
         private void SetStatus(ConnectorStatus status, string reason)
         {
             Status = status;
-            try { StatusChanged?.Invoke(status, reason); } catch { /* Anzeige darf nie stören */ }
+            try { StatusChanged?.Invoke(status, reason); } catch { /* UI must never interfere */ }
         }
 
         private async Task RunAsync(CancellationToken ct)
@@ -763,12 +763,12 @@ namespace QrilConnector.Core
                 using var ws = new ClientWebSocket();
                 ws.Options.SetRequestHeader("Authorization", "Bearer " + _opt.Secret);
                 ws.Options.SetRequestHeader("X-QRIL-Device", _opt.DeviceId);
-                // KEIN clientseitiges WS-Keepalive (Ping). Der .NET-Framework-Client
-                // beantwortet Pings nur, wenn er selbst keine sendet; mit
-                // KeepAliveInterval != 0 blieb das Pong aus und der Server schloss
-                // nach ping_interval+ping_timeout (2x20 s) mit "keepalive ping timeout".
-                // Die Lebendigkeit traegt der Anwendungs-Heartbeat (alle 5 s), den der
-                // Gateway selbst auswertet - ein zweiter Mechanismus ist nicht noetig.
+                // NO client-side WS keepalive (ping). The .NET Framework client
+                // only answers pings if it does not send any itself; with
+                // KeepAliveInterval != 0 the pong failed to arrive and the server closed
+                // after ping_interval+ping_timeout (2x20 s) with "keepalive ping timeout".
+                // Liveness is carried by the application heartbeat (every 5 s), which the
+                // gateway evaluates itself — a second mechanism is not needed.
                 ws.Options.KeepAliveInterval = TimeSpan.Zero;
 
                 try
@@ -786,9 +786,9 @@ namespace QrilConnector.Core
                 }
                 catch (Exception ex)
                 {
-                    // ToString() statt Message: nur der Stack sagt, welche Stelle
-                    // den Kanal reisst (gemessen: "The node already has a parent"
-                    // ohne Stack kostete zwei Blindversuche).
+                    // ToString() instead of Message: only the stack says which place
+                    // tears down the channel (measured: "The node already has a parent"
+                    // without a stack cost two blind attempts).
                     Fault?.Invoke(ex.ToString());
                     SetStatus(ConnectorStatus.Reconnecting, ex.GetType().Name + ": " + ex.Message);
                 }
@@ -796,8 +796,8 @@ namespace QrilConnector.Core
                 if (ct.IsCancellationRequested) break;
                 versuch++;
                 var wartezeit = TimeSpan.FromSeconds(Math.Min(30, Math.Pow(2, Math.Min(versuch, 5))));
-                // Jitter: ohne ihn verbinden sich nach einem Serverneustart alle
-                // Connectoren in derselben Sekunde.
+                // Jitter: without it, after a server restart all
+                // connectors connect in the same second.
                 var jitter = TimeSpan.FromMilliseconds(new Random().Next(0, 700));
                 try { await Task.Delay(wartezeit + jitter, ct).ConfigureAwait(false); }
                 catch (OperationCanceledException) { break; }
@@ -818,11 +818,11 @@ namespace QrilConnector.Core
             {
                 var buffer = new byte[64 * 1024];
                 var sb = new StringBuilder();
-                // Ein UTF-8-Zeichen darf über zwei Empfänge verteilt sein (bei
-                // ~45-KB-Bloecken passiert das regelmaessig). GetString() je
-                // Fragment macht daraus zwei Ersatzzeichen — der JSON-Text
-                // bleibt lesbar, die Umlaute sind kaputt. Ein Decoder über die
-                // ganze Sitzung haelt den halben Zeichensatz zurueck.
+                // A UTF-8 character may be split across two receives (with
+                // ~45 KB blocks this happens regularly). GetString() per
+                // fragment turns it into two replacement characters — the JSON text
+                // remains readable, but the umlauts are broken. One decoder across the
+                // whole session holds back half a character sequence.
                 var decoder = Encoding.UTF8.GetDecoder();
                 var chars = new char[Encoding.UTF8.GetMaxCharCount(buffer.Length)];
                 while (!sessionCts.IsCancellationRequested)
@@ -859,10 +859,10 @@ namespace QrilConnector.Core
                               .ConfigureAwait(false);
                     if (ws.State == WebSocketState.Open)
                     {
-                        // NICHT selbst senden (siehe ``_heartbeatFaellig``): nur
-                        // anmelden. Der Sender schickt ihn zwischen zwei Buendeln,
-                        // also VOR den restlichen Daten — ein voller Puffer kann
-                        // die Verbindung damit nicht mehr toeten.
+                        // Do NOT send it yourself (see ``_heartbeatFaellig``): only
+                        // register it. The sender sends it between two batches,
+                        // i.e. BEFORE the remaining data — a full buffer can no longer
+                        // kill the connection that way.
                         _heartbeatFaellig = true;
                         lock (_sync) Monitor.PulseAll(_sync);
                     }
@@ -871,14 +871,14 @@ namespace QrilConnector.Core
 
             var sender = Task.Run(() => DrainLoopAsync(ws, sessionCts.Token), sessionCts.Token);
 
-            /* WACHE GEGEN DIE HALBOFFENE SITZUNG (gemessen 23.10.2026).
-             * Ist der Kanal auf einer Seite tot, ohne dass ein FIN ankommt, blockiert
-             * ReceiveAsync unbegrenzt; der Heartbeat sieht ws.State != Open und sendet
-             * NICHTS, also merkt auch der Server nichts. Ergebnis: der Connector stand
-             * 10 Minuten "CONNECTED" ohne einen einzigen Tick, ohne Reconnect, ohne
-             * Fehlerzeile. NT8-Pings sind keine Option (der .NET-Framework-Client
-             * antwortet nicht zuverlässig), deshalb entscheidet die Stille: 45 s ohne
-             * Server-Nachricht = Sitzung tot, abbrechen und neu verbinden. */
+            /* GUARD AGAINST THE HALF-OPEN SESSION (measured 23.10.2026).
+             * If the channel is dead on one side without a FIN arriving, ReceiveAsync
+             * blocks indefinitely; the heartbeat sees ws.State != Open and sends
+             * NOTHING, so the server notices nothing either. Result: the connector stood
+             * "CONNECTED" for 10 minutes without a single tick, without reconnect, without
+             * an error line. NT8 pings are not an option (the .NET Framework client
+             * does not answer reliably), so silence decides: 45 s without
+             * a server message = session dead, abort and reconnect. */
             var wache = Task.Run(async () =>
             {
                 while (!sessionCts.IsCancellationRequested)
@@ -888,9 +888,9 @@ namespace QrilConnector.Core
                                            Volatile.Read(ref _letzteGesendetTicks));
                     if (TimeSpan.FromTicks(DateTime.UtcNow.Ticks - letzte).TotalSeconds > 45)
                     {
-                        // Grund VOR dem Abbruch setzen: das Abräumen des Sockets
-                        // lässt die Empfangsaufgabe mit einem Socket-Fehler enden,
-                        // und der ist nicht die Ursache.
+                        // Set the reason BEFORE the abort: clearing the socket
+                        // lets the receive task end with a socket error,
+                        // and that is not the cause.
                         _abbruchGrund = "keine Server-Nachricht und kein Sendefortschritt seit 45 s - Sitzung gilt als tot";
                         try { ws.Abort(); } catch { }
                         throw new TimeoutException(_abbruchGrund);
@@ -902,52 +902,52 @@ namespace QrilConnector.Core
             sessionCts.Cancel();
             foreach (var t in new[] { receive, heartbeat, sender, wache })
             {
-                try { await t.ConfigureAwait(false); } catch { /* Abbau */ }
+                try { await t.ConfigureAwait(false); } catch { /* teardown */ }
             }
 
-            // WELCHE Aufgabe zuerst endete - bisher verschluckt dieser Block jede
-            // Ausnahme, und der Reconnect sah wie ein Serverproblem aus.
+            // WHICH task ended first — previously this block swallowed every
+            // exception, and the reconnect looked like a server problem.
             string name = fertig == receive ? "empfangen" : fertig == heartbeat ? "heartbeat"
                         : fertig == wache ? "wache" : "senden";
             if (fertig.IsFaulted)
             {
                 var ex = fertig.Exception!.GetBaseException();
-                // Die Wache hat den Socket abgeräumt, damit die Empfangsaufgabe
-                // stirbt. Deren Ausnahme ist die Folge — gemeldet wird der Grund.
+                // The guard cleared the socket so that the receive task
+                // dies. Its exception is the consequence — the reason is reported.
                 string? eigener = _abbruchGrund;
                 if (!string.IsNullOrEmpty(eigener))
                     ex = new TimeoutException(eigener!);
                 Fault?.Invoke("Aufgabe '" + name + "' abgebrochen: " + ex);
                 throw ex;
             }
-            // netstandard2.0 kennt IsCompletedSuccessfully nicht.
+            // netstandard2.0 does not know IsCompletedSuccessfully.
             if (fertig.Status == TaskStatus.RanToCompletion)
                 Logger.Warn("Aufgabe '" + name + "' regulaer beendet - Sitzung wird neu aufgebaut");
         }
 
         /// <summary>
-        /// Führt ein <c>exec.submit</c>-Kommando aus — FAIL CLOSED.
+        /// Executes an <c>exec.submit</c> command — FAIL CLOSED.
         /// </summary>
         /// <remarks>
-        /// Ohne Freigabe des Kanals wird NICHTS an die Plattform gereicht; der Auftrag
-        /// bekommt ein <c>REJECTED</c> mit Grund zurück. Doppelte Kommandos mit
-        /// derselben <c>client_order_id</c> werden abgewiesen, solange einer läuft —
-        /// der Server idempotiert zusätzlich, aber ein zweiter Weg zur Order ist einer
-        /// zu viel.
+        /// Without channel permission NOTHING is passed to the platform; the job
+        /// receives a <c>REJECTED</c> with a reason. Duplicate commands with
+        /// the same <c>client_order_id</c> are rejected while one is running —
+        /// the server also idempotizes, but a second path to the order is one
+        /// too many.
         ///
-        /// <para><b>Offener Punkt vor der ersten echten Order:</b> NT8-API-Aufrufe aus
-        /// dem Empfangsthread sind hier nicht belegt. Vor Freigabe des Kanals muss das
-        /// Thread-Verhalten mit dem Sim-Konto gemessen werden (siehe Commit).</para>
+        /// <para><b>Open point before the first real order:</b> NT8 API calls from
+        /// the receive thread are not proven here. Before releasing the channel, the
+        /// thread behavior must be measured with the sim account (see commit).</para>
         /// </remarks>
         /// <summary>
-        /// Verarbeitet ein Serverkommando aus dem Ausführungspfad. Öffentlich, damit
-        /// der Selbsttest die Sperren prüfen kann, ohne einen Broker zu kontaktieren —
-        /// der Empfangspfad ruft genau diese Methode.
+        /// Processes a server command from the execution path. Public so that
+        /// the self-test can check the locks without contacting a broker —
+        /// the receive path calls exactly this method.
         /// </summary>
         /// <summary>
-        /// Import-Anfrage vom Server: (jobId, instrument, von, bis). Der Adapter
-        /// entscheidet, was er liefern kann — geantwortet wird mit
-        /// <see cref="PublishHistChunk"/> und <see cref="PublishHistDone"/>.
+        /// Import request from the server: (jobId, instrument, from, to). The adapter
+        /// decides what it can deliver — the reply is sent with
+        /// <see cref="PublishHistChunk"/> and <see cref="PublishHistDone"/>.
         /// </summary>
         public Action<string, string, DateTime?, DateTime?> OnImportRequest;
 
@@ -963,11 +963,11 @@ namespace QrilConnector.Core
             }
         }
 
-        /// <summary>Katalog der Instrumente, die die Plattform liefern KANN (§7).</summary>
+        /// <summary>Catalog of instruments the platform CAN deliver (§7).</summary>
         /// <remarks>
-        /// Nicht die Abos: die stehen in <c>connector.json</c>. Der Katalog ist die
-        /// Antwort auf „welche Symbole sind im Chart ueberhaupt waehlbar" — ohne ihn
-        /// kennt QRIL nur die Instrumente, fuer die schon Kerzen liegen.
+        /// Not the subscriptions: those are in <c>connector.json</c>. The catalog is the
+        /// answer to "which symbols are selectable in the chart at all" — without it
+        /// QRIL only knows the instruments for which candles already exist.
         /// </remarks>
         public void SetCatalog(IEnumerable<string> instruments)
         {
@@ -986,7 +986,7 @@ namespace QrilConnector.Core
 
         private List<string> _katalog = new List<string>();
 
-        /// <summary>Bar-Historie anfordern (Kerzen statt Ticks) — gesetzt vom Add-on.</summary>
+        /// <summary>Request bar history (candles instead of ticks) — set by the add-on.</summary>
         public Action<string, string, DateTime?, DateTime?, string> OnBarImportRequest;
 
         private void HandleHistRequest(ServerMessage msg)
@@ -1004,17 +1004,17 @@ namespace QrilConnector.Core
             string timeframe = msg.Body["timeframe"]?.GetValue<string>() ?? "";
             if (string.Equals(art, "trades", StringComparison.OrdinalIgnoreCase))
             {
-                // Kontohistorie (automatisches Journal): eigener Weg, kein
-                // Marktdaten-Import. Antwort sind `acct.trade`-Frames.
+                // Account history (automatic journal): separate path, not a
+                // market-data import. The reply is `acct.trade` frames.
                 HandleTradeHistRequest(msg, job);
                 return;
             }
             var barHandler = OnBarImportRequest;
             if (string.Equals(art, "bar", StringComparison.OrdinalIgnoreCase))
             {
-                // Kerzen: billig (1.500 Zeilen je Tag statt 10 Mio Ticks). Fehlt der
-                // Pfad, wird das BENANNT abgelehnt — ein Rueckfall auf den Tick-Import
-                // wuerde Tage fuer etwas brauchen, was in Minuten geht.
+                // Candles: cheap (1.500 rows per day instead of 10 million ticks). If the
+                // path is missing, it is rejected BY NAME — a fallback to tick import
+                // would take days for something that takes minutes.
                 if (barHandler == null)
                 {
                     PublishHistDone(job, "FEHLER", "Bar-Import im Adapter nicht verdrahtet");
@@ -1037,14 +1037,14 @@ namespace QrilConnector.Core
         }
 
         /// <summary>
-        /// Kontohistorie schicken: liest die Ausführungen des Kontos und stellt
-        /// sie als ``acct.trade`` in die Warteschlange.
+        /// Send account history: reads the account's executions and queues
+        /// them as ``acct.trade``.
         /// </summary>
         /// <remarks>
-        /// Der Abschluss (``hist.done``) nennt die Zahl der gelesenen
-        /// Ausführungen — nicht die Zahl der gesendeten: der Puffer kann
-        /// vollgelaufen sein, und dann ist „gelesen" die ehrlichere Angabe.
-        /// Ein Fehler beim Lesen wird als FEHLER gemeldet, nie als leeres
+        /// The completion (``hist.done``) states the number of executions
+        /// read — not the number sent: the buffer may have
+        /// filled up, and then "read" is the more honest figure.
+        /// A read error is reported as FEHLER, never as an empty
         /// FERTIG.
         /// </remarks>
         private void HandleTradeHistRequest(ServerMessage msg, string job)
@@ -1067,8 +1067,8 @@ namespace QrilConnector.Core
                     if (bis.HasValue && t.Time > bis.Value) continue;
                     PublishAccountTrade(t, history: true);
                     anzahl++;
-                    // Nicht in einem Rutsch: 400 Frames je Atempause halten den
-                    // Live-Pfad frei (der Puffer hat Vorrang für Ticks).
+                    // Not all at once: 400 frames per breathing pause keep the
+                    // live path free (the buffer has priority for ticks).
                     if (anzahl % 400 == 0) System.Threading.Thread.Sleep(50);
                 }
             }
@@ -1094,18 +1094,18 @@ namespace QrilConnector.Core
             return null;
         }
 
-        /// <summary>Ein Block historischer Ticks (max. ein paar Tausend).</summary>
+        /// <summary>A block of historical ticks (max. a few thousand).</summary>
         /// <remarks>
-        /// <b>Unquittiert heisst nicht gesendet.</b> Der Block bleibt hier
-        /// liegen, bis der Server ihn mit <c>hist.ack</c> quittiert; nach einem
-        /// Reconnect gehen alle offenen Bloecke erneut raus. Am 23.10. riss die
-        /// Sitzung mitten im Import, der Client zaehlte 5,86 Mio „gesendet\",
-        /// der Server hatte 1,23 Mio — 3.481 Bloecke waren still verloren und
-        /// der Import wurde als FEHLER gebucht.
+        /// <b>Unacknowledged does not mean sent.</b> The block remains here
+        /// until the server acknowledges it with <c>hist.ack</c>; after a
+        /// reconnect all open blocks go out again. On 23.10. the
+        /// session tore down in the middle of the import, the client counted 5,86 Mio "sent",
+        /// the server had 1,23 Mio — 3.481 blocks were silently lost and
+        /// the import was booked as FEHLER.
         ///
-        /// Bei vollem Fenster <b>wartet</b> dieser Aufruf: der Import laeuft auf
-        /// einem eigenen Thread, dort ist Warten richtig — der Live-Pfad darf
-        /// nicht durch einen volllaufenden Import-Rueckstau sterben.
+        /// When the window is full, this call <b>waits</b>: the import runs on
+        /// its own thread, where waiting is correct — the live path must not
+        /// fail because of a filling import backlog.
         /// </remarks>
         public void PublishHistChunk(string jobId, int chunkNo, string instrument, JsonArray records)
         {
@@ -1134,7 +1134,7 @@ namespace QrilConnector.Core
             EnqueueHistFrame(roh);
         }
 
-        /// <summary>Wie viele Bloecke eines Auftrags noch unquittiert sind.</summary>
+        /// <summary>How many blocks of a job are still unacknowledged.</summary>
         public int HistOffen(string jobId)
         {
             lock (_sync)
@@ -1144,7 +1144,7 @@ namespace QrilConnector.Core
             }
         }
 
-        /// <summary>Selbsttest: Quittung ohne laufende Sitzung einspeisen.</summary>
+        /// <summary>Self-test: feed an acknowledgement without a running session.</summary>
         public void HistQuittungFuerTest(string jobId, int chunkNo)
         {
             HistQuittung(new ServerMessage(Protocol.HistAck, new JsonObject
@@ -1154,7 +1154,7 @@ namespace QrilConnector.Core
             }));
         }
 
-        /// <summary>Selbsttest: „diese Bloecke fehlen\" wie aus <c>hist.done</c>.</summary>
+        /// <summary>Self-test: "these blocks are missing" as from <c>hist.done</c>.</summary>
         public void HistFehlendeFuerTest(string jobId, IEnumerable<int> nummern)
         {
             var arr = new JsonArray();
@@ -1166,7 +1166,7 @@ namespace QrilConnector.Core
             }));
         }
 
-        /// <summary>Lebenszeichen eines Imports (der Waechter misst Arbeit, nicht Ticks).</summary>
+        /// <summary>Sign of life for an import (the watchdog measures work, not ticks).</summary>
         public void PublishHistProgress(string jobId, string detail)
         {
             Enqueue(Protocol.HistProgress, new JsonObject
@@ -1182,7 +1182,7 @@ namespace QrilConnector.Core
             Enqueue(Protocol.HistChunk, body);
         }
 
-        /// <summary>Offene Bloecke erneut einreihen — nach Reconnect oder auf Serveranforderung.</summary>
+        /// <summary>Re-enqueue open blocks — after reconnect or on server request.</summary>
         private void HistErneutSenden(string jobId, ICollection<int> nurDiese = null)
         {
             List<KeyValuePair<int, string>> kopie;
@@ -1199,10 +1199,10 @@ namespace QrilConnector.Core
         }
 
         /// <summary>
-        /// Quittung fuer die dauerhafte Ablage je Strom (M7b). Der Server sendet
-        /// ``live.ack`` mit der hoechsten dauerhaft abgelegten Sequenz je
-        /// ``typ|instrument`` — der Core las sie bisher nicht, also gab es im
-        /// Add-on keinen Zaehler fuer „bestaetigt" (§1).
+        /// Acknowledgement for durable storage per stream (M7b). The server sends
+        /// ``live.ack`` with the highest durably stored sequence per
+        /// ``typ|instrument`` — the core did not read it before, so there was no
+        /// counter for "confirmed" in the add-on (§1).
         /// </summary>
         private void LiveQuittung(ServerMessage msg)
         {
@@ -1217,7 +1217,7 @@ namespace QrilConnector.Core
                     if (!string.IsNullOrEmpty(strom) && seq > 0)
                         _integrity.Bestaetigt(strom, seq);
                 }
-                catch { /* eine Quittung darf den Empfang nie stoeren */ }
+                catch { /* an acknowledgement must never disturb reception */ }
             }
         }
 
@@ -1225,7 +1225,7 @@ namespace QrilConnector.Core
         {
             string job = msg.Body["job_id"]?.GetValue<string>() ?? "";
             int no = msg.Body["chunk_no"]?.GetValue<int>() ?? 0;
-            // Auch eine Import-Quittung ist ein Nachweis dauerhafter Ablage (§1).
+            // An import acknowledgement is also evidence of durable storage (§1).
             if (!string.IsNullOrEmpty(job) && no > 0)
                 _integrity.Bestaetigt(Protocol.HistChunk + "|" + job, no);
             if (!string.IsNullOrEmpty(job) && no > 0)
@@ -1241,8 +1241,8 @@ namespace QrilConnector.Core
                     Monitor.PulseAll(_sync);
                 }
             }
-            // Der Server nennt beim Abschluss die fehlenden Nummern — dann
-            // genau diese erneut schicken, nicht den ganzen Auftrag.
+            // On completion the server names the missing numbers — then
+            // resend exactly those, not the whole job.
             if (msg.Body["fehlend"] is JsonArray fehlend)
             {
                 var nummern = new List<int>();
@@ -1259,11 +1259,11 @@ namespace QrilConnector.Core
             }
         }
 
-        /// <summary>Abschluss eines Imports — Zustand ist Pflicht, damit der Server bucht.</summary>
+        /// <summary>Import completion — state is mandatory for the server to book it.</summary>
         /// <remarks>
-        /// <c>chunks_total</c> ist die Gegenprobe: der Server vergleicht sie mit
-        /// den gebuchten Bloecken und nennt fehlende Nummern zurueck, statt
-        /// einen lueckenhaften Lauf als FERTIG zu buchen.
+        /// <c>chunks_total</c> is the cross-check: the server compares it with
+        /// the booked blocks and returns missing numbers instead of
+        /// booking a run with gaps as FERTIG.
         /// </remarks>
         public void PublishHistDone(string jobId, string state, string error = "", int chunksTotal = 0)
         {
@@ -1273,8 +1273,8 @@ namespace QrilConnector.Core
                 ["state"] = state,
                 ["error"] = error ?? "",
                 ["chunks_total"] = chunksTotal,
-                // ``rows`` ist die Zahl für die Kontohistorie (kein Chunk-Weg);
-                // der Server liest sie bei ``trd_``-Aufträgen.
+                // ``rows`` is the count for account history (no chunk path);
+                // the server reads it for ``trd_`` jobs.
                 ["rows"] = chunksTotal
             };
             Enqueue(Protocol.HistDone, body);
@@ -1363,7 +1363,7 @@ namespace QrilConnector.Core
             lock (_sync) erlaubt = _execEnabled;
             if (!erlaubt)
             {
-                // Fail closed: ohne Freigabe wird NICHTS an die Plattform gegeben.
+                // Fail closed: without permission NOTHING is passed to the platform.
                 PublishOrderState(cid, "REJECTED", null, error: "exec_disabled");
                 Logger.Warn("exec.modify " + cid + " abgewiesen: Kanal nicht freigegeben");
                 return;
@@ -1395,9 +1395,9 @@ namespace QrilConnector.Core
                             exec = ch["exec"]?.GetValue<bool>() ?? false;
                         lock (_sync) _execEnabled = exec;
 
-                        // Feuer-und-vergessen: wuerde der Empfangsloop hier auf die
-                        // Sendesperre warten (waehrend der Nachlauf sendet), blieben
-                        // Pings unbeantwortet und der Server schloesse die Sitzung.
+                        // Fire-and-forget: if the receive loop waited here for the
+                        // send lock (while the drain is sending), pings would remain
+                        // unanswered and the server would close the session.
                         List<string> katalog;
                         lock (_sync) katalog = new List<string>(_katalog);
                         var helloBody = new JsonObject
@@ -1406,25 +1406,25 @@ namespace QrilConnector.Core
                             ["nt_version"] = _host.HostVersion,
                             ["platform"] = _host.Platform,
                             ["accounts"] = AccountsJson(),
-                            //: Was dieser Client KANN — nicht was er tun soll. Der
-                            //: Server lehnt Orderarten ab, deren Faehigkeit hier
-                            //: fehlt (z. B. Brackets), statt sie still zu senden.
-                            //: Ohne diese Liste kennt der Server nur den Stand vom
-                            //: Tag der Paarung.
-                            //: 'bars' = dieser Client kann Kerzen-Historie liefern
-                            //: (Bar-Import). Der Server sendet sonst keinen Bar-Auftrag
-                            //: und nennt den Grund — statt ihn als Tick-Auftrag laufen
-                            //: zu lassen und Tage fuer Minuten zu brauchen.
+                            //: What this client CAN do — not what it should do. The
+                            //: server rejects order types whose capability is missing
+                            //: here (e.g. brackets) instead of sending them silently.
+                            //: Without this list the server only knows the state from
+                            //: the day of pairing.
+                            //: 'bars' = this client can deliver candle history
+                            //: (bar import). Otherwise the server sends no bar job
+                            //: and names the reason — instead of letting it run as a tick job
+                            //: and taking days for minutes of work.
                             ["features"] = new JsonArray("bracket", "bars"),
                             ["exec_enabled"] = exec,
-                            // §1: Der Uebertragungsnachweis gehoert in den Handshake.
-                            // Ein Server, der ihn nicht kennt, ignoriert das Feld —
-                            // aber niemand kann spaeter behaupten, er sei nie
-                            // gemeldet worden.
+                            // §1: Transfer evidence belongs in the handshake.
+                            // A server that does not know it ignores the field —
+                            // but nobody can later claim it was never
+                            // reported.
                             ["integrity"] = _integrity.ToJson()
                         };
-                        // Katalog nur senden, wenn es einen gibt: ein leeres Feld
-                        // wuerde eine leere Liste behaupten statt „nicht gemeldet".
+                        // Send catalog only if there is one: an empty field
+                        // would claim an empty list instead of "not reported".
                         if (katalog.Count > 0)
                         {
                             var ka = new JsonArray();
@@ -1435,7 +1435,7 @@ namespace QrilConnector.Core
                             deviceId: _opt.DeviceId).ToJson();
                         _ = Task.Run(() => SendTextAsync(ws, helloJson, ct));
 
-                        // Abonnements wieder aufbauen (nach einem Reconnect zwingend).
+                        // Re-establish subscriptions (mandatory after a reconnect).
                         var wieder = new List<string>();
                         lock (_sync) wieder.AddRange(_subscriptions);
                         foreach (string inst in wieder) _host.Subscribe(inst);
@@ -1443,10 +1443,10 @@ namespace QrilConnector.Core
                         SetStatus(ConnectorStatus.Connected,
                                   exec ? "Kanal offen, Execution freigegeben"
                                        : "Kanal offen, Execution gesperrt");
-                        // OFFENE IMPORT-BLOECKE NACHZIEHEN. Eine gerissene
-                        // Sitzung hat den Puffer-Rest verworfen; ohne diesen
-                        // Schritt fehlt der Teil des Imports still, der im
-                        // Moment des Abbruchs unterwegs war.
+                        // CATCH UP OPEN IMPORT BLOCKS. A torn
+                        // session discarded the buffer remainder; without this
+                        // step the part of the import that was in transit at the
+                        // moment of the abort would be silently missing.
                         var jobs = new List<string>();
                         lock (_sync) jobs.AddRange(_histPending.Keys);
                         foreach (string job in jobs)
@@ -1494,12 +1494,12 @@ namespace QrilConnector.Core
                 case Protocol.ExecCancel:
                 case Protocol.ExecModify:
                 case Protocol.HistRequest:
-                    // JEDER Befehl an das Geraet muss hier stehen, nicht nur im
-                    // inneren switch von HandleExecCommand: sonst faellt der Frame
-                    // in "default" und wird STILL verworfen. Genau das passierte
-                    // zweimal — mit hist.request (23.10., Auftrag blieb auf
-                    // GESENDET) und mit exec.modify (Aenderung "zugestellt", im
-                    // Client nie angekommen, kein Log, kein Zustand zurueck).
+                    // EVERY command to the device must be listed here, not only in the
+                    // inner switch of HandleExecCommand: otherwise the frame falls
+                    // into "default" and is SILENTLY discarded. Exactly that happened
+                    // twice — with hist.request (23.10., job stayed at
+                    // GESENDET) and with exec.modify (change "delivered", never arrived
+                    // in the client, no log, no state back).
                     HandleExecCommand(msg);
                     break;
                 case Protocol.Heartbeat:
@@ -1517,7 +1517,7 @@ namespace QrilConnector.Core
             return arr;
         }
 
-        /// <summary>Die Instrumente, die der Adapter liefern kann (Stamm-Symbole).</summary>
+        /// <summary>The instruments the adapter can deliver (root symbols).</summary>
         private JsonArray InstrumentsJson()
         {
             var arr = new JsonArray();
@@ -1530,11 +1530,11 @@ namespace QrilConnector.Core
             return arr;
         }
 
-        /// <summary>Zeitstempel eines gepufferten Frames (Top-Level „ts", RFC3339).</summary>
+        /// <summary>Timestamp of a buffered frame (top-level "ts", RFC3339).</summary>
         /// <remarks>
-        /// Nur für die Altersprüfung beim Verbindungsaufbau: ein Frame ohne lesbaren
-        /// Zeitstempel gilt als frisch — lieber einmal unnötig senden als eine
-        /// Orderbestätigung wegwerfen.
+        /// Only for the age check at connection setup: a frame without a readable
+        /// timestamp counts as fresh — better to send once unnecessarily than to discard
+        /// an order confirmation.
         /// </remarks>
         private static DateTime? FrameZeit(string json)
         {
@@ -1550,20 +1550,20 @@ namespace QrilConnector.Core
                         return wert;
                 }
             }
-            catch { /* unlesbar: als frisch behandeln */ }
+            catch { /* unreadable: treat as fresh */ }
             return null;
         }
 
         /// <summary>
-        /// Darf dieser Frame beim Verbindungsaufbau als „zu alt" wegfallen?
+        /// May this frame be dropped as "too old" at connection setup?
         /// </summary>
         /// <remarks>
-        /// Nur Marktdaten-Einzelereignisse: ein Tick und ein Quote sind
-        /// Momentaufnahmen, ein 30 s alter Wert hat im Chart keinen Platz und der
-        /// Server hat ihn (Nachlieferungsgrenze 180 s) ohnehin verworfen. Alles
-        /// andere — md.bar, exec.fill, exec.order_state, acct.*, hist.* — ist ein
-        /// Ereignis, das nur einmal existiert; ein Fill, der im Puffer verfaellt,
-        /// fehlt dauerhaft im Ledger.
+        /// Only market-data single events: a tick and a quote are
+        /// snapshots, a 30 s old value has no place in the chart and the
+        /// server has already discarded it (redelivery limit 180 s). Everything
+        /// else — md.bar, exec.fill, exec.order_state, acct.*, hist.* — is an
+        /// event that exists only once; a fill that expires in the buffer
+        /// is permanently missing from the ledger.
         /// </remarks>
         private static bool VerwerfbarerTick(string frameText)
         {
@@ -1574,19 +1574,19 @@ namespace QrilConnector.Core
 
         private async Task DrainLoopAsync(ClientWebSocket ws, CancellationToken ct)
         {
-            // Ein einmal entstandener Rückstand wird von selbst nicht kleiner:
-            // Produktion und Abfluss laufen im eingeschwungenen Betrieb gleich
-            // schnell. Gemessen 22.10. abends: 81 s hinter der Uhr (enges Band =
-            // kein Netz), Puffer dauerhaft am Anschlag, 12 Frames/s verworfen,
-            // von vier Instrumenten kam nur ES durch. Ein 30 s alter Tick ist im
-            // Chart wertlos — ihn zu senden kostet nur Bandbreite und Spreizung.
+            // A backlog that has formed does not shrink by itself:
+            // in steady state, production and drain run at the same
+            // speed. Measured 22.10. in the evening: 81 s behind the clock (narrow band =
+            // no network), buffer permanently at the limit, 12 frames/s dropped,
+            // of four instruments only ES got through. A 30 s old tick is
+            // worthless in the chart — sending it only costs bandwidth and spread.
             try
             {
-                // Nur Marktdaten-Ticks sind verzichtbar (der Chart zeigt 30 s alte
-                // Ticks ohnehin nicht mehr). Balken, Fills und Kontomeldungen
-                // bleiben: sie existieren genau einmal. Gemessen 04.11.: 769 935
-                // Verwuerfe, davon 0 Quotes — also ausschliesslich Frames, die der
-                // Server nicht nachbestellen kann.
+                // Only market-data ticks are expendable (the chart no longer shows
+                // 30 s old ticks anyway). Bars, fills, and account messages
+                // remain: they exist exactly once. Measured 04.11.: 769 935
+                // drops, of which 0 quotes — thus exclusively frames that the
+                // server cannot reorder.
                 int alt = _spool.SkipStale(FrameZeit, DateTime.UtcNow - TimeSpan.FromSeconds(30),
                                            verwerfbar: VerwerfbarerTick);
                 _integrity.VerworfenVeraltet(alt);
@@ -1601,9 +1601,9 @@ namespace QrilConnector.Core
 
             while (!ct.IsCancellationRequested)
             {
-                // Sichtbarkeit statt Blindflug: alle 10 s Puffer, Zustand und
-                // Abflussrate. Ohne diese Zeile ist „Rückstand" nur eine Zahl im
-                // Server und man rät am Client (genau das ist am 22.10. passiert).
+                // Visibility instead of flying blind: every 10 s buffer, state, and
+                // drain rate. Without this line, "backlog" is only a number in the
+                // server and one guesses at the client (exactly what happened on 22.10.).
                 if ((DateTime.UtcNow - _letzteMeldung).TotalSeconds >= 10)
                 {
                     _letzteMeldung = DateTime.UtcNow;
@@ -1615,27 +1615,27 @@ namespace QrilConnector.Core
                                 + " (" + rate + "/10s) | verworfen " + _spool.Dropped
                                 + " (davon Quotes " + _spool.DroppedQuotes
                                 + ", Kurs " + _spool.DroppedKurs + ")");
-                    // MESSWERTE AN DEN SERVER (Auftrag §5.5): dieselben Zahlen, die
-                    // hier im Log stehen, gehen als Status-Frame raus — sonst ist
-                    // die Abnahme nur mit Log-Graben auf dem Kundendesktop moeglich.
+                    // MEASURED VALUES TO THE SERVER (order §5.5): the same numbers that
+                    // appear here in the log go out as a status frame — otherwise
+                    // acceptance is only possible by digging logs on the customer desktop.
                     await MeldeTelemetrie(ws, ct, rate).ConfigureAwait(false);
                 }
-                // HEARTBEAT ZWISCHEN DEN BUENDELN: der Takt hat ihn nur angemeldet.
-                // So wartet kein Lebenszeichen mehr hinter einem vollen Puffer.
+                // HEARTBEAT BETWEEN BATCHES: the tick only registered it.
+                // Thus no sign of life waits behind a full buffer anymore.
                 if (_heartbeatFaellig)
                 {
                     _heartbeatFaellig = false;
                     try
                     {
-                        // Der Body MUSS je Frame neu entstehen: ein JsonObject kann nur
-                        // einen Parent haben ("The node already has a parent").
+                        // The body MUST be created fresh per frame: a JsonObject can only
+                        // have one parent ("The node already has a parent").
                         var hb = new Frame(Protocol.Heartbeat,
                                            new JsonObject
                                            {
                                                ["rate_s"] = _opt.HeartbeatSeconds,
-                                               // Der Nachweis gehoert in JEDES Lebenszeichen:
-                                               // faellt der Kanal danach weg, ist dieser
-                                               // Stand der letzte belegte (§1).
+                                               // The evidence belongs in EVERY sign of life:
+                                               // if the channel drops afterwards, this
+                                               // state is the last proven one (§1).
                                                ["integrity"] = _integrity.ToJson()
                                            },
                                            deviceId: _opt.DeviceId).ToJson();
@@ -1643,39 +1643,39 @@ namespace QrilConnector.Core
                     }
                     catch (Exception ex)
                     {
-                        // FRÜHER: stilles return. Im Protokoll stand dann nichts, und
-                        // „die Verbindung ist weg" hatte keinen Urheber (29.10.2026).
+                        // PREVIOUSLY: silent return. Then nothing appeared in the protocol, and
+                        // "the connection is gone" had no author (29.10.2026).
                         Logger.Warn("Sender endet: Heartbeat nicht sendbar ("
                                     + ex.GetType().Name + ": " + ex.Message + ")");
                         return;
                     }
                 }
-                // Lesen ohne Verbrauchen: erst wenn ALLE Frames dieses Blocks
-                // gesendet sind, wird der Lesestand verschoben. Bricht der Kanal
-                // mitten im Block ab, bleiben die unsent Frames im Puffer und
-                // gehen beim naechsten Verbindungsaufbau erneut raus (at-least-once).
-                // 200 statt 500 je Schub: zwischen zwei Schueben bekommt der Socket
-                // Luft fuer Steuerframes (Pong). Ein 2000-Frame-Schub verdraengte sie
-                // und der Server schloss mit "keepalive ping timeout" (gemessen).
+                // Read without consuming: only when ALL frames of this block
+                // have been sent is the read position advanced. If the channel breaks
+                // in the middle of the block, the unsent frames remain in the buffer and
+                // go out again at the next connection setup (at-least-once).
+                // 200 instead of 500 per batch: between two batches the socket gets
+                // room for control frames (pong). A 2000-frame batch displaced them
+                // and the server closed with "keepalive ping timeout" (measured).
                 const int schub = 200;
                 List<string> fahne = _spool.Read(schub, out long endOffset);
                 if (fahne.Count == 0)
                 {
-                    // 25 statt 200 ms: die Schreibpfade wecken die Schleife nicht, sie
-                    // pollt. Mit 200 ms Schlaf nach jedem leeren Leseversuch kam der
-                    // Sender auf ~52 Frames/s, waehrend der Handler 130-176 lieferte
-                    // (gemessen 22.10.) — der Rueckstand wuchs auf 227 s. Bei 25 ms
-                    // sind es bis zu 40 Schuebe/s; die Bueschel-Ruhe kostet nichts,
-                    // weil ein leerer Leseversuch nur einen Datei-Read ohne Inhalt ist.
+                    // 25 instead of 200 ms: the write paths do not wake the loop, it
+                    // polls. With a 200 ms sleep after every empty read attempt the
+                    // sender reached ~52 frames/s while the handler delivered 130-176
+                    // (measured 22.10.) — the backlog grew to 227 s. At 25 ms
+                    // it is up to 40 batches/s; the bunching pause costs nothing
+                    // because an empty read attempt is just a file read with no content.
                     lock (_sync) Monitor.Wait(_sync, 25);
                     continue;
                 }
-                // GEBAENDELT senden: mehrere Frames in EINER WebSocket-Nachricht,
-                // durch \n getrennt. Grund (gemessen 22.10.): einzeln gesendet schaffte
-                // der Kanal 21 Frames/s bei 105 produzierten — 47 ms je Nachricht, das
-                // klassische Nagle/Delayed-ACK-Muster. Der Rueckstand wuchs dadurch auf
-                // 140 s, obwohl NT8 live lieferte. Ein Frame allein bleibt ein Frame
-                // ohne \n, der Server liest beides.
+                // SEND IN BATCHES: multiple frames in ONE WebSocket message,
+                // separated by a newline. Reason (measured 22.10.): sent individually, the
+                // channel managed 21 frames/s with 105 produced — 47 ms per message, the
+                // classic Nagle/delayed-ACK pattern. The backlog thereby grew to
+                // 140 s although NT8 delivered live. A single frame remains a frame
+                // without a newline, the server reads both.
                 bool alleGesendet = true;
                 for (int i = 0; i < fahne.Count; i += _buendel)
                 {
@@ -1711,47 +1711,47 @@ namespace QrilConnector.Core
                 if (alleGesendet)
                 {
                     _spool.Commit(endOffset, fahne.Count);
-                    // Segmentwechsel statt Kopie (30.10.2026): die Verdichtung war
-                    // mit 190–287 ms der längste Stall im Prüfstand, weil sie die
-                    // halbe Datei kopierte. Ein File.Move kostet kein Byte.
+                    // Segment rotation instead of copy (30.10.2026): compaction was
+                    // at 190–287 ms the longest stall in the test bench because it
+                    // copied half the file. A File.Move costs not a single byte.
                     if (_spool.UmdrehenFaellig()) _spool.Umdrehen();
-                    // Nur beim Nachlauf (voller Schub) kurz atmen — im Livebetrieb
-                    // ist der Puffer selten voll, dann kostet es keine Latenz.
+                    // Only breathe briefly during catch-up (full batch) — in live operation
+                    // the buffer is rarely full, then it costs no latency.
                     if (fahne.Count == schub) await Task.Delay(5, ct).ConfigureAwait(false);
                 }
                 else
                 {
                     Logger.Warn("Sender endet: Schub nicht vollstaendig gesendet, "
                                 + _spool.Pending + " Frames bleiben im Puffer");
-                    return;                        // Sitzung ist ohnehin hin
+                    return;                        // session is gone anyway
                 }
             }
         }
 
         /// <summary>
-        /// Harte Obergrenze je Frame. Der Server bricht bei 16 MiB mit 1009 ab;
-        /// wir bleiben weit darunter, damit ein einzelner Frame weder den
-        /// Sendepfad noch die Gegenseite blockiert.
+        /// Hard upper limit per frame. The server aborts at 16 MiB with 1009;
+        /// we stay far below that so a single frame blocks neither the
+        /// send path nor the other side.
         /// </summary>
         public const int MaxFrameBytes = 6 * 1024 * 1024;
 
         /// <summary>
-        /// Harte Grenze für EINEN Sendevorgang. Ist der Socket so blockiert, dass
-        /// ein Bündel nicht binnen dieser Zeit rausgeht, ist die Sitzung tot —
-        /// auch wenn sie formal noch offen ist.
+        /// Hard limit for ONE send operation. If the socket is blocked so that
+        /// a batch does not go out within this time, the session is dead —
+        /// even if it is formally still open.
         /// </summary>
         /// <remarks>
-        /// Gemessen 29.10.2026 am Zielsystem und 30.10.2026 im Prüfstand: bei
-        /// langsamem Gegenpart blockierte <c>SendAsync</c> unbegrenzt. In dieser
-        /// Zeit ging NICHTS mehr raus — kein Tick, keine Telemetrie, **kein
-        /// Heartbeat**. Im Protokoll stand danach minutenlang nichts, die
-        /// Verbindung war irgendwann DISCONNECTED, und niemand konnte sagen, wer
-        /// sie beendet hat. Mit dieser Grenze endet die Sitzung nach 15 s mit
-        /// benanntem Grund, und der Neuanlauf kürzt den Puffer auf frische Frames.
+        /// Measured 29.10.2026 on the target system and 30.10.2026 in the test bench: with a
+        /// slow peer, <c>SendAsync</c> blocked indefinitely. During that
+        /// time NOTHING went out — no tick, no telemetry, **no
+        /// heartbeat**. Afterwards the protocol showed nothing for minutes, the
+        /// connection was eventually DISCONNECTED, and nobody could say who
+        /// ended it. With this limit the session ends after 15 s with
+        /// a named reason, and the restart trims the buffer to fresh frames.
         /// </remarks>
         public static readonly TimeSpan SendeGrenze = TimeSpan.FromSeconds(15);
 
-        /// <summary>Frames, die die Grenze rissen und deshalb NICHT gesendet wurden.</summary>
+        /// <summary>Frames that exceeded the limit and were therefore NOT sent.</summary>
         public long TooBig { get { return _zuGrossFrames; } }
         private long _zuGrossFrames;
         private long _zuGrossBytes;
@@ -1760,12 +1760,12 @@ namespace QrilConnector.Core
         {
             byte[] bytes = Encoding.UTF8.GetBytes(json);
 
-            // Am 24.10.2026 live: ein 19-MB-Frame, der Server schloss mit 1009
-            // („Message Too Big"), der Client reconnectete im Sekundentakt und
-            // sendete denselben Frame erneut — eine Endlosschleife, in der 1,4
-            // Mio Frames verworfen wurden. Ein zu grosser Frame wird deshalb
-            // NICHT gesendet: er wird gezaehlt und mit Typ benannt, damit die
-            // Ursache im Log steht statt in einer Reconnect-Kaskade.
+            // Live on 24.10.2026: a 19 MB frame, the server closed with 1009
+            // ("Message Too Big"), the client reconnected once per second and
+            // sent the same frame again — an infinite loop in which 1,4
+            // million frames were dropped. An oversized frame is therefore
+            // NOT sent: it is counted and named with its type so the
+            // cause appears in the log instead of in a reconnect cascade.
             if (bytes.Length > MaxFrameBytes)
             {
                 _zuGrossFrames++;
@@ -1778,9 +1778,9 @@ namespace QrilConnector.Core
             await _sendLock.WaitAsync(ct).ConfigureAwait(false);
             try
             {
-                // Der Socket kann blockieren, ohne dass er geschlossen ist (der
-                // Gegenpart liest langsam). Ohne Grenze steht der Sender dann für
-                // immer — und mit ihm Heartbeat und Telemetrie.
+                // The socket can block without being closed (the
+                // peer reads slowly). Without a limit the sender then hangs
+                // forever — and with it the heartbeat and telemetry.
                 using (var grenze = CancellationTokenSource.CreateLinkedTokenSource(ct))
                 {
                     grenze.CancelAfter(SendeGrenze);
@@ -1807,13 +1807,13 @@ namespace QrilConnector.Core
         }
 
         /// <summary>
-        /// Meldet Pufferstand, Abfluss, Verwurf und Verzug als Status-Frame.
+        /// Reports buffer level, drain, drops, and lag as a status frame.
         /// </summary>
         /// <remarks>
-        /// Der Auftrag verlangt die Werte „ohne Log-Graben" (§5.5). Sie gehen
-        /// deshalb ueber denselben Kanal wie der Rest — ein eigener Messweg
-        /// waere ein zweiter Sendepfad, den niemand prueft. Fehler hier sind
-        /// folgenlos: die Messung darf die Sitzung nicht reissen.
+        /// The order demands the values "without log digging" (§5.5). They therefore
+        /// go over the same channel as everything else — a separate measurement path
+        /// would be a second send path that nobody tests. Errors here are
+        /// inconsequential: the measurement must not tear down the session.
         /// </remarks>
         private async Task MeldeTelemetrie(ClientWebSocket ws, CancellationToken ct, long rate)
         {
@@ -1825,7 +1825,7 @@ namespace QrilConnector.Core
                     var v = VersatzAbfrage?.Invoke();
                     if (v.HasValue) { p95 = v.Value.p95; max = v.Value.max; }
                 }
-                catch { /* Messung ist Beiwerk */ }
+                catch { /* measurement is incidental */ }
 
                 var body = new JsonObject
                 {
@@ -1844,10 +1844,10 @@ namespace QrilConnector.Core
                 await SendTextAsync(ws, f, ct).ConfigureAwait(false);
             }
             catch (OperationCanceledException) { }
-            catch { /* Telemetrie ist Beiwerk, nie ein Grund fuer einen Abbruch */ }
+            catch { /* telemetry is incidental, never a reason for an abort */ }
         }
 
-        /// <summary>Frame-Typ aus dem rohen JSON — nur für Logzeilen, nie für Logik.</summary>
+        /// <summary>Frame type from raw JSON — only for log lines, never for logic.</summary>
         private static string GrobTyp(string json)
         {
             try

@@ -112,7 +112,7 @@ Behauptung „nur Kommentare".
       gelesen, solange nur sie existiert (Rückwärtskompatibilität). 5 Selbsttest-Prüfungen
       (`fix/addon-config-path-userdir`). Die Konfiguration des internen Feed-Connectors
       (`C:\qril\connector.json`) ist eine separate Linie und nicht Teil des Produkts.
-- [ ] Kommentare in Englisch (WP-04)
+- [x] Kommentare in Englisch (WP-04) — all C# and Python comments/docstrings in `packages/core`, `apps/nt8-addon`, `tests/selftest`, `packages/sdk-python` and `scripts/` are English (`docs/english-comments`); code tokens verified unchanged by a comment-stripping comparison, netstandard2.0 + net48 build 0 errors, self-test 309 green. German string literals (log/reason text) are runtime behaviour and were left alone.
 - [x] `net48`-Build auf einem lizenzierten Windows-Host als Release-Beleg (WP-09) — gemessen
       2026-12-16 auf `vmd210001` (NT8 8.1.9.3, 0 Fehler; `docs/TEST-MATRIX.md` §17.4a)
 - [x] Kein Fremdcode ohne Lizenz

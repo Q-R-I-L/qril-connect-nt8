@@ -1,11 +1,11 @@
-// Die NT8-Hälfte von WP-04: `BarsRequest` als Quelle für das Pipe-Protokoll.
+﻿// The NT8 half of WP-04: `BarsRequest` as the source for the pipe protocol.
 //
-// Diese Datei enthält NUR die Übersetzung NinjaTrader → `IHistorySource`. Der
-// Vertrag (Rahmung, Sequenz, Hash, Zählung) liegt in `packages/core/HistoryPipe.cs`
-// und ist dort ohne Windows geprüft; hier steht die eine Sache, die einen
-// lizenzierten NT8-Host braucht.
+// This file contains ONLY the translation NinjaTrader → `IHistorySource`. The
+// contract (framing, sequence, hash, count) lives in `packages/core/HistoryPipe.cs`
+// and is tested there without Windows; here is the one thing that needs a
+// licensed NT8 host.
 //
-// VERIFIKATIONSGRUNDLAGE (per Reflection am Zielsystem gelesen, NT8 8.1.8.4):
+// VERIFICATION BASIS (read via reflection on the target system, NT8 8.1.8.4):
 //   * Data.BarsRequest: new BarsRequest(Instrument, DateTime from, DateTime to),
 //     BarsPeriod, Request(Action<BarsRequest, ErrorCode, string>), Bars,
 //     BarsSeries
@@ -13,16 +13,16 @@
 //   * Data.BarsPeriod: BarsPeriodType + Value
 //   * Cbi.Instrument: GetInstrument(string, bool), GetInstrument(string)
 //
-// Warum Tageweise für Ticks und in einem Zug für Minuten: ein Tick-Abruf über
-// 30 Tage lädt Millionen Bars in den Speicher und läuft im Callback-Faden der
-// Plattform. Der Import arbeitet deshalb Tag für Tag, wartet je Tag auf die
-// Antwort und gibt erst danach weiter — der Live-Strom bleibt unberührt.
-// 1-Minuten-Reihen sind dagegen klein genug für einen Zug über das ganze
-// Fenster (eine Woche ≈ 7 000 Kerzen).
+// Why day by day for ticks and in one go for minutes: a tick request over
+// 30 days loads millions of bars into memory and runs on the platform's callback thread.
+// The import therefore works day by day, waits for the
+// response per day and only then passes on — the live stream remains untouched.
+// 1-minute series, on the other hand, are small enough for one go over the whole
+// window (one week ≈ 7,000 candles).
 //
-// Warum hier nichts „geglättet" wird: was die Plattform nicht hat, ist
-// `truncated` — nicht eine kürzere Reihe, die wie eine vollständige aussieht.
-// Das ist Masterplan §5.5 und Entscheidung A5 in `docs/GAP-ASSESSMENT.md`.
+// Why nothing is "smoothed" here: what the platform does not have is
+// `truncated` — not a shorter series that looks like a complete one.
+// That is master plan §5.5 and decision A5 in `docs/GAP-ASSESSMENT.md`.
 
 using System;
 using System.Collections.Generic;
@@ -34,13 +34,13 @@ using QrilConnector.Core;
 
 namespace QrilConnector.Nt8
 {
-    /// <summary>Holt Kerzen (minute/day) oder 1-Tick-Bars aus NinjaTrader.</summary>
+    /// <summary>Fetches candles (minute/day) or 1-tick bars from NinjaTrader.</summary>
     public sealed class Nt8HistorySource : IHistorySource
     {
-        /// <summary>Ein Tag 1-Tick-Bars braucht gemessen 60–90 s; 180 s ist der Deckel.</summary>
+        /// <summary>One day of 1-tick bars measures 60–90 s; 180 s is the cap.</summary>
         private const int DayTimeoutSeconds = 180;
 
-        /// <summary>Ein Minutenfenster über das ganze Rohr: grosszügig, aber endlich.</summary>
+        /// <summary>A minute window across the whole pipe: generous, but finite.</summary>
         private const int WindowTimeoutSeconds = 240;
 
         private readonly Action<string> _log;
@@ -64,7 +64,7 @@ namespace QrilConnector.Nt8
             return FetchBars(instrument, query);
         }
 
-        // -- Minuten / Tageskerzen ------------------------------------------------
+        // -- Minutes / daily candles ----------------------------------------------
 
         private HistoryBatch FetchBars(Instrument instrument, HistoryQuery query)
         {
@@ -77,9 +77,9 @@ namespace QrilConnector.Nt8
                             || period.BarsPeriodType == BarsPeriodType.Week
                             || period.BarsPeriodType == BarsPeriodType.Month;
 
-            //: Mit explizitem Session-Fenster (Agent rechnet es aus dem Kalender) wird
-            //: exakt darauf zugeschnitten; ohne Fenster gilt wie bisher der UTC-Tag
-            //: von ``Start``..``End``.
+            //: With an explicit session window (computed by the agent from the calendar), the
+            //: cut is exactly to it; without a window the UTC day of
+            //: ``Start``..``End`` applies as before.
             bool hatFenster = query.WindowStartUs.HasValue && query.WindowEndUs.HasValue;
             long startUs = hatFenster
                 ? query.WindowStartUs.Value
@@ -111,12 +111,12 @@ namespace QrilConnector.Nt8
                 double open = bars.GetOpen(i);
                 if (open <= 0) { skipped++; continue; }
                 long barUs = HistoryWire.ToUnixMicros(utc);
-                //: NT8 liefert bei Tagen in seiner gecachten Live-Serie die GANZE
-                //: Serie (gemessen 2026-12-16: Anfrage 2026-12-15 → 2.529 Zeilen
-                //: aus drei Kalendertagen). Was ausserhalb des angefragten Fensters
-                //: liegt, wird verworfen und benannt — nicht still mitgeschickt.
-                //: Ein Session-Fenster ist an beiden Rändern inklusiv (die letzte Kerze
-                //: trägt den Schlusszeitpunkt), der UTC-Tag war hinten offen.
+                //: For days, NT8 delivers the WHOLE series in its cached live series
+                //: (measured 2026-12-16: request 2026-12-15 → 2,529 rows
+                //: from three calendar days). What lies outside the requested window
+                //: is discarded and named — not silently passed along.
+                //: A session window is inclusive at both edges (the last candle
+                //: carries the closing time), the UTC day was open at the end.
                 bool draussen = hatFenster
                     ? (barUs < startUs || barUs > endUs)
                     : (barUs < startUs || barUs >= endUs);
@@ -145,10 +145,10 @@ namespace QrilConnector.Nt8
                     "BarsRequest returned " + bars.Count + " bars for "
                     + query.Instrument + " " + query.Contract + ", none usable");
 
-            //: „Die Plattform hält weniger, als gefragt war": mit Session-Fenster an den
-            //: Rändern gemessen (eine Kerzenlänge Toleranz, weil die erste Kerze mit dem
-            //: Schlusszeitpunkt der ersten Minute beginnt); ohne Fenster auf Tagesbasis wie
-            //: zuvor, weil ein voller Handelstag die UTC-Mitternachtsgrenzen nie füllt.
+            //: "The platform holds less than was asked for": with a session window measured
+            //: at the edges (one candle length tolerance, because the first candle begins with the
+            //: closing time of the first minute); without a window on a daily basis as
+            //: before, because a full trading day never fills the UTC midnight boundaries.
             bool truncated;
             if (hatFenster)
             {
@@ -181,7 +181,7 @@ namespace QrilConnector.Nt8
             };
         }
 
-        // -- 1-Tick-Bars ----------------------------------------------------------
+        // -- 1-tick bars ----------------------------------------------------------
 
         private HistoryBatch FetchTicks(Instrument instrument, HistoryQuery query)
         {
@@ -214,8 +214,8 @@ namespace QrilConnector.Nt8
                 }
                 catch (HistoryRefused)
                 {
-                    //: Ein Tag ohne Antwort ist ein Tag ohne Daten — nicht das Ende
-                    //: des ganzen Abrufs. Gezählt wird er trotzdem (siehe `truncated`).
+                    //: A day without a response is a day without data — not the end
+                    //: of the whole fetch. It is still counted (see `truncated`).
                     daysEmpty++;
                     continue;
                 }
@@ -240,9 +240,9 @@ namespace QrilConnector.Nt8
                         BarUtcUs = barUs,
                         Instrument = query.Instrument,
                         Contract = query.Contract,
-                        //: Ein 1-Tick-Bar hat EINEN Preis: open = high = low = close.
-                        //: Vier verschiedene Werte zu erfinden wäre eine Aussage über
-                        //: einen Verlauf, den dieser Bar nicht hat.
+                        //: A 1-tick bar has ONE price: open = high = low = close.
+                        //: Inventing four different values would be a statement about
+                        //: a progression this bar does not have.
                         Open = text,
                         High = text,
                         Low = text,
@@ -283,12 +283,12 @@ namespace QrilConnector.Nt8
             };
         }
 
-        // -- Anfrage und Auflösung ------------------------------------------------
+        // -- Request and resolution -----------------------------------------------
 
         /// <summary>
-        /// Eine `BarsRequest` stellen und auf die Antwort warten. NT8 antwortet
-        /// asynchron im eigenen Faden; ohne Warten wäre der Rahmen leer, und ohne
-        /// Deckel hinge der Pipe-Faden für immer.
+        /// Issue a `BarsRequest` and wait for the response. NT8 responds
+        /// asynchronously on its own thread; without waiting the frame would be empty, and
+        /// without a cap the pipe thread would hang forever.
         /// </summary>
         private Bars RequestBars(Instrument instrument, BarsPeriod period, DateTime from, DateTime to,
                                  int timeoutSeconds, HistoryQuery query)
@@ -338,9 +338,9 @@ namespace QrilConnector.Nt8
         {
             string contract = (query.Contract ?? "").Trim();
             string instrument = (query.Instrument ?? "").Trim();
-            //: Zwei zulässige Schreibweisen: Kontrakt allein (``ES 12-26``) oder
-            //: Wurzel + Kontrakt (``ES`` + ``ES 12-26``). Beides wird probiert,
-            //: und was nicht aufgelöst werden kann, wird BENANNT abgelehnt.
+            //: Two allowed spellings: contract alone (``ES 12-26``) or
+            //: root + contract (``ES`` + ``ES 12-26``). Both are tried,
+            //: and what cannot be resolved is rejected NAMED.
             foreach (string name in new[] { contract, instrument + " " + contract, instrument })
             {
                 string trimmed = (name ?? "").Trim();
@@ -365,7 +365,8 @@ namespace QrilConnector.Nt8
             return new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddTicks(us * 10L);
         }
 
-        /// <summary>Länge einer Kerze in Mikrosekunden — für die Randtoleranz von ``truncated``.</summary>
+        /// <summary>Length of a candle in microseconds — for the edge tolerance of
+        /// ``truncated``.</summary>
         private static long PeriodUs(HistoryQuery query)
         {
             if (query.Kind == HistoryKind.Day) return 24L * 3600 * 1000000;
@@ -387,18 +388,18 @@ namespace QrilConnector.Nt8
         }
 
         /// <summary>
-        /// Volumen als ganze Zahl. NT8 typisiert die Rückgabe je Fassung anders
-        /// (`int`/`double` je nach Bar-Art) — `Convert.ToDouble` macht daraus
-        /// einen Typ, der zu genau einer der beiden `Math.Round`-Überladungen
-        /// passt, statt den Compiler zwischen `double` und `decimal` wählen zu
-        /// lassen (CS0121 am Zielsystem gemessen).
+        /// Volume as an integer. NT8 types the return value differently per version
+        /// (`int`/`double` depending on bar type) — `Convert.ToDouble` makes it
+        /// a type that matches exactly one of the two `Math.Round` overloads,
+        /// instead of letting the compiler choose between `double` and `decimal`
+        /// (CS0121 measured on the target system).
         /// </summary>
         private static long AlsGanzzahl(object wert)
         {
             return (long)Math.Round(Convert.ToDouble(wert, CultureInfo.InvariantCulture));
         }
 
-        /// <summary>`1m` / `5m` / `1h` / `1D` → NT8-Periode. Kein Raten: unbekannt ⇒ null.</summary>
+        /// <summary>`1m` / `5m` / `1h` / `1D` → NT8 period. No guessing: unknown ⇒ null.</summary>
         private static BarsPeriod PeriodFor(HistoryQuery query)
         {
             if (query.Kind == HistoryKind.Day)

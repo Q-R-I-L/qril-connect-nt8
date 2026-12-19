@@ -410,7 +410,7 @@ def test_a_job_that_changes_while_the_stream_is_open_is_reported(tmp_path, sourc
 
 
 def test_the_pairing_window_can_be_widened_but_not_to_forever(monkeypatch):
-    """Vorschau hinter Basic-Auth braucht ein längeres Fenster; der Code bleibt einmalig."""
+    """A preview behind Basic Auth needs a longer window; the code stays single-use."""
     from qril_connect.api import PAIR_TTL_MAX, PAIR_TTL_SECONDS, pair_ttl
 
     monkeypatch.delenv("QRCONNECT_PAIR_TTL", raising=False)
@@ -479,7 +479,7 @@ def test_the_qril_endpoint_reports_no_pairing_without_sending_anything(served):
 
 
 def _journal(tmp_path: pathlib.Path) -> pathlib.Path:
-    """Ein Trade-Sync-Datensatz, wie ihn `qrconnect executions|positions` schreibt."""
+    """A trade-sync dataset as written by `qrconnect executions|positions`."""
     journal = tmp_path / "journal"
     for tree, _rows in (("executions", 12), ("trades", 3)):
         directory = journal / tree / "Sim101"

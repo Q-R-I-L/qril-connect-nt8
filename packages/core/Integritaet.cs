@@ -5,30 +5,29 @@ using System.Text.Json.Nodes;
 namespace QrilConnector.Core
 {
     /// <summary>
-    /// Übertragungsnachweis je Ereignisart und Instrument (Ergänzungsauftrag §1).
+    /// Transfer record per event type and instrument (supplementary order §1).
     ///
-    /// **Warum das im Add-on entstehen muss.** Ein serverseitig erst beim Empfang
-    /// vergebener Zähler beweist nur, was ANGEKOMMEN ist — nicht, was NT8 geliefert
-    /// und der Client verworfen hat. Genau diese Lücke war am 02.11.2026 der
-    /// Befund: „Puffer: 10.361 veraltete Frames (&gt;30 s) uebersprungen" stand im
-    /// Log, aber keine Zahl sagte, WIE VIELE Ticks, Quotes und Balken das je
-    /// Instrument waren. Ohne sie ist „Daten fehlen" nicht von „Daten kamen nie"
-    /// zu unterscheiden.
+    /// **Why this must arise in the add-on.** A counter assigned server-side only on receipt
+    /// proves only what ARRIVED — not what NT8 delivered
+    /// and the client discarded. Exactly this gap was the finding on 02.11.2026:
+    /// "Puffer: 10.361 veraltete Frames (&gt;30 s) uebersprungen" stood in the
+    /// log, but no number said HOW MANY ticks, quotes and bars that was per
+    /// instrument. Without it, "data is missing" cannot be distinguished from "data never came".
     ///
-    /// **Zählweise (je Art und je Instrument):**
+    /// **Counting scheme (per type and per instrument):**
     /// <list type="bullet">
-    /// <item><c>erfasst</c> — der Adapter hat das Ereignis an den Client gegeben.</item>
-    /// <item><c>gepuffert</c> — im FrameSpool angenommen (überlebt einen Abbruch).</item>
-    /// <item><c>gesendet</c> — über den Kanal gegangen (Bündel quittiert).</item>
-    /// <item><c>bestaetigt</c> — der Server hat die dauerhafte Ablage per
-    /// <c>live.ack</c>/<c>hist.ack</c> quittiert.</item>
-    /// <item><c>verworfen</c> — nicht angenommen: Puffer voll (Quote/Kurs) oder
-    /// beim Verbindungsaufbau als veraltet übersprungen.</item>
+    /// <item><c>erfasst</c> — the adapter handed the event to the client.</item>
+    /// <item><c>gepuffert</c> — accepted into the frame spool (survives a crash).</item>
+    /// <item><c>gesendet</c> — went over the channel (bundle acknowledged).</item>
+    /// <item><c>bestaetigt</c> — the server acknowledged the durable storage via
+    /// <c>live.ack</c>/<c>hist.ack</c>.</item>
+    /// <item><c>verworfen</c> — not accepted: buffer full (quote/price) or
+    /// skipped as stale during connection setup.</item>
     /// </list>
     ///
-    /// Die **Epoche** ist die Sitzungskennung dieses Client-Laufs: Zähler aus zwei
-    /// Epochen dürfen nie addiert werden, sonst behauptet die Summe eine
-    /// Vollständigkeit über einen Neustart hinweg.
+    /// The **epoch** is the session identifier of this client run: counters from two
+    /// epochs must never be added, otherwise the sum claims
+    /// completeness across a restart.
     /// </summary>
     public sealed class Integritaet
     {
@@ -49,20 +48,20 @@ namespace QrilConnector.Core
         private readonly Dictionary<string, Zaehler> _instrumente = new Dictionary<string, Zaehler>();
         private long _verworfenOhneArt;
 
-        /// <summary>Sitzungskennung dieses Laufs (12 Hex-Zeichen, stabil je Start).</summary>
+        /// <summary>Session identifier of this run (12 hex characters, stable per start).</summary>
         public string Epoche { get; } = Guid.NewGuid().ToString("N").Substring(0, 12);
 
-        /// <summary>Startzeit der Epoche (UTC).</summary>
+        /// <summary>Start time of the epoch (UTC).</summary>
         public DateTime StartUtc { get; } = DateTime.UtcNow;
 
-        /// <summary>Art eines Frames aus Typ und Seite — dieselbe Einteilung wie im Server.</summary>
+        /// <summary>Type of a frame from type and side — the same classification as in the server.</summary>
         public static string Art(string typ, string? side)
         {
             switch (typ)
             {
                 case Protocol.Tick:
-                    // Quote = alles, was nicht ``last`` ist. Dieselbe Regel wie beim
-                    // Puffer-Vorrang (Quotes zuerst opfern).
+                    // Quote = everything that is not ``last``. The same rule as in the
+                    // buffer priority (sacrifice quotes first).
                     return string.Equals(side, "bid", StringComparison.OrdinalIgnoreCase)
                         || string.Equals(side, "ask", StringComparison.OrdinalIgnoreCase)
                         ? "quote" : "trade";
@@ -114,7 +113,7 @@ namespace QrilConnector.Core
                 if (voll) z.VerworfenVoll++; else z.VerworfenVeraltet++;
             });
 
-        /// <summary>Baut auf „Erfassung ist immer der erste Schritt" auf.</summary>
+        /// <summary>Builds on "recording is always the first step".</summary>
         public void ErfasstUndGepuffert(string art, string instrument, bool angenommen)
         {
             if (angenommen) Gepuffert(art, instrument);
@@ -125,17 +124,17 @@ namespace QrilConnector.Core
             }
         }
 
-        /// <summary>Verworfene Frames ohne Artbezug (z. B. Sammel-Skip beim Aufbau).</summary>
+        /// <summary>Discarded frames without a type reference (e.g. batch skip during setup).</summary>
         public void VerworfenVeraltet(long anzahl)
         {
             if (anzahl <= 0) return;
             lock (_sync) _verworfenOhneArt += anzahl;
         }
 
-        /// <summary>Quittung des Servers: höchste dauerhaft abgelegte Sequenz je Strom.</summary>
+        /// <summary>Server acknowledgment: highest durably stored sequence per stream.</summary>
         public void Bestaetigt(string strom, long seq, long anzahl = 1)
         {
-            // ``strom`` kommt als "md.tick|Globex:NQ 12-26" bzw. "md.tick|INSTR".
+            // ``strom`` comes as "md.tick|Globex:NQ 12-26" or "md.tick|INSTR".
             string art = strom;
             string instrument = string.Empty;
             int trenner = strom.IndexOf('|');
@@ -161,11 +160,11 @@ namespace QrilConnector.Core
             }
         }
 
-        /// <summary>Art und Instrument direkt aus dem Frame-Text lesen (ohne JSON-Parser).</summary>
+        /// <summary>Read type and instrument directly from the frame text (without a JSON parser).</summary>
         /// <remarks>
-        /// Der Sender hat nur den fertigen Text in der Hand. Ein vollständiger
-        /// <c>JsonNode.Parse</c> je Frame wäre bei ~1 700 Frames/s messbar teuer —
-        /// die beiden Felder stehen aber früh und fest im Kopf des Frames.
+        /// The sender only has the finished text in hand. A full
+        /// <c>JsonNode.Parse</c> per frame would be measurably expensive at ~1 700 frames/s —
+        /// but the two fields sit early and fixed in the frame's head.
         /// </remarks>
         public void GesendetAusJson(string json)
         {
@@ -190,15 +189,15 @@ namespace QrilConnector.Core
             return e > p ? json.Substring(p, e - p) : string.Empty;
         }
 
-        /// <summary>Obergrenze der je Instrument einzeln gemeldeten Zeilen.</summary>
+        /// <summary>Upper limit of the lines reported individually per instrument.</summary>
         /// <remarks>
-        /// Der Block reist in <c>hello</c>/<c>heartbeat</c> mit und faellt damit unter
-        /// <see cref="Protocol.MaxFrameBytes"/> (262 144 B). Gemessen: 1 605
-        /// Instrumente = <b>287 525 B</b> — jeder Sitzungsaufbau brach in
-        /// <c>Frame.ToJson()</c> ab, das Geraet kam in eine 2,5-s-Reconnect-Schleife
-        /// (1 450 Sitzungen/h). Die Einzelzeilen sind Diagnose, nicht Buchhaltung:
-        /// die Summen bleiben vollstaendig, die aktivsten 200 Instrumente werden
-        /// genannt, der Rest als Zahl.
+        /// The block travels along in <c>hello</c>/<c>heartbeat</c> and thus falls under
+        /// <see cref="Protocol.MaxFrameBytes"/> (262 144 B). Measured: 1 605
+        /// instruments = <b>287 525 B</b> — every session setup aborted in
+        /// <c>Frame.ToJson()</c>, the device entered a 2,5-s reconnect loop
+        /// (1 450 sessions/h). The individual lines are diagnostics, not bookkeeping:
+        /// the totals remain complete, the 200 most active instruments are
+        /// named, the rest as a number.
         /// </remarks>
         private const int MaxInstrumente = 200;
 
@@ -218,9 +217,9 @@ namespace QrilConnector.Core
                     verworfen += kv.Value.Verworfen;
                     bestaetigt += kv.Value.Bestaetigt;
                 }
-                //: Gedeckelt und nach Aktivitaet sortiert: die Zeilen sind Diagnose,
-                //: und ein Frame ueber MaxFrameBytes ist kein gueltiger Frame. Die
-                //: Auswahl ist damit deterministisch (Aktivitaet, dann Reihenfolge).
+                //: Capped and sorted by activity: the lines are diagnostics,
+                //: and a frame over MaxFrameBytes is not a valid frame. The
+                //: selection is therefore deterministic (activity, then order).
                 var sortiert = new List<KeyValuePair<string, Zaehler>>(_instrumente);
                 sortiert.Sort((a, b) => Aktivitaet(b.Value).CompareTo(Aktivitaet(a.Value)));
                 gesamt = sortiert.Count;

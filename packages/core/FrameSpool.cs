@@ -6,24 +6,24 @@ using System.Text;
 namespace QrilConnector.Core
 {
     /// <summary>
-    /// Art eines gepufferten Frames — nur für die Verlustbuchhaltung. Der Puffer
-    /// unterscheidet damit, WAS er unter Last wegwirft; ``Quote`` bleibt die
-    /// Steuerentscheidung (Quote-Vorrang), ``Art`` ist die Messung danach.
+    /// Kind of a buffered frame — only for loss accounting. The buffer thus
+    /// distinguishes WHAT it throws away under load; ``Quote`` remains the
+    /// control decision (quote priority), ``Art`` is the measurement after it.
     /// </summary>
     public enum FrameArt : byte
     {
-        /// <summary>Kurs/Tick (``md.tick`` mit ``last``) — ein Datenpunkt.</summary>
+        /// <summary>Price/tick (``md.tick`` with ``last``) — one data point.</summary>
         Kurs = 0,
-        /// <summary>Konto-/Order-/Statusmeldung.</summary>
+        /// <summary>Account/order/status message.</summary>
         Konto = 1,
-        /// <summary>Kerze (``md.bar``) — mit ihr fällt eine ganze Minute Volumen.</summary>
+        /// <summary>Candle (``md.bar``) — a whole minute of volume falls with it.</summary>
         Kerze = 2,
     }
 
     /// <summary>
-    /// Minimaler Logausgang der Kernbibliothek. Die Core weiss nicht, wohin
-    /// geschrieben werden soll (NT8-Dateilog, Konsole, Test) — der Host setzt
-    /// <see cref="Sink"/>. Fehlt er, passiert nichts: Loggen darf nie werfen.
+    /// Minimal log output of the core library. The core does not know where
+    /// to write (NT8 file log, console, test) — the host sets
+    /// <see cref="Sink"/>. If it is missing, nothing happens: logging must never throw.
     /// </summary>
     public static class Logger
     {
@@ -36,34 +36,34 @@ namespace QrilConnector.Core
     }
 
     /// <summary>
-    /// Kapazitätsbegrenzter, persistenter Puffer für Frames, die beim Abbruch
-    /// der QRIL-Verbindung nicht verloren gehen dürfen (siehe ARCHITECTURE.md).
+    /// Capacity-limited, persistent buffer for frames that must not be lost
+    /// when the QRIL connection aborts (see ARCHITECTURE.md).
     /// </summary>
     /// <remarks>
-    /// <para><b>Format.</b> Anhänge-Datei, je Datensatz: 4 Byte Länge
-    /// (little endian) + UTF-8-JSON. Dazu ein Checkpoint
-    /// (<c>*.ckpt</c>), der den Lesestand hält — ein Neustart des Connectors
-    /// setzt dort fort, nicht am Anfang (sonst würden Ticks doppelt gesendet,
-    /// und der Server sähe Sequenz-Duplikate).</para>
-    /// <para><b>Überlaufstrategie (bewusst gewählt).</b> Ist der Puffer voll,
-    /// wird der <i>älteste</i> Datensatz verworfen, nicht der neueste: für die
-    /// Fortsetzung einer Zeitreihe ist das jüngste Fenster maßgeblich, und der
-    /// Verlust wird als Lücke gemeldet (<see cref="Dropped"/>), nicht verschwiegen.
-    /// Ein Puffer, der stattdessen neue Ereignisse wegwirft, „hält" alte Daten
-    /// und verliert genau die, die der Chart braucht.</para>
-    /// <para><b>Grenzen.</b> Dieser Puffer ist kein Archiv. Er überbrückt
-    /// Verbindungsabbrüche (Minuten), nicht Tage. Alles darüber gehört in den
-    /// Data Vault auf der Serverseite.</para>
-    /// <para><b>Verwurf-Index (30.10.2026, gemessen).</b> Der alte Weg, den
-    /// ältesten Datensatz zu verwerfen, öffnete <i>je verworfenem Frame</i> eine
-    /// eigene Datei (<c>NextRecordEnd</c>). Unter Last (2 000 Frames/s am
-    /// Prüfstand, auf Windows zusätzlich Virenscanner) sind das 2 000 Dateiöffnungen
-    /// pro Sekunde — alle unter der Sperre, die auch der Tick-Handler braucht.
-    /// Gemessen: Einreihung p99 16,5 ms, **max 588 ms**. Im Add-on heißt das:
-    /// die NT8-Oberfläche friert ein, während der Markt läuft. Jetzt hält ein
-    /// Index im Speicher (Ende-Offset + Ist-Quote) den Pufferstand; Verwerfen ist
-    /// ein <c>Dequeue</c> ohne Dateizugriff, und der Puffer kennt die Art des
-    /// verworfenen Frames — die einzige Zahl, die den Quote-Vorrang beweist.</para>
+    /// <para><b>Format.</b> Append-only file, per record: 4-byte length
+    /// (little endian) + UTF-8 JSON. Plus a checkpoint
+    /// (<c>*.ckpt</c>) that holds the read position — a restart of the connector
+    /// resumes there, not at the beginning (otherwise ticks would be sent
+    /// twice and the server would see sequence duplicates).</para>
+    /// <para><b>Overflow strategy (deliberate choice).</b> When the buffer is
+    /// full, the <i>oldest</i> record is discarded, not the newest: for the
+    /// continuation of a time series the most recent window matters, and the
+    /// loss is reported as a gap (<see cref="Dropped"/>), not hidden.
+    /// A buffer that throws away new events instead "keeps" old data
+    /// and loses exactly the ones the chart needs.</para>
+    /// <para><b>Limits.</b> This buffer is not an archive. It bridges
+    /// connection drops (minutes), not days. Everything beyond that belongs in the
+    /// data vault on the server side.</para>
+    /// <para><b>Discard index (measured 30.10.2026).</b> The old way of discarding
+    /// the oldest record opened a separate file <i>per discarded frame</i>
+    /// (<c>NextRecordEnd</c>). Under load (2 000 frames/s on the test bench, plus
+    /// an antivirus scanner on Windows) that is 2 000 file opens per second — all
+    /// under the lock the tick handler also needs. Measured: enqueue p99 16,5 ms,
+    /// **max 588 ms**. In the add-on that means: the NT8 UI freezes while the
+    /// market is running. Now an index in memory (end offset + current quote) holds
+    /// the buffer state; discarding is a <c>Dequeue</c> without file access, and
+    /// the buffer knows the kind of the discarded frame — the only number that
+    /// proves quote priority.</para>
     /// </remarks>
     public sealed class FrameSpool : IDisposable
     {
@@ -72,62 +72,62 @@ namespace QrilConnector.Core
         private readonly int _maxRecords;
         private readonly object _sync = new object();
         private readonly object _verdreh = new object();
-        //: Zweites Segment: die abgedrehte Datei, aus der noch gelesen wird.
+        //: Second segment: the rotated-out file that is still being read from.
         private readonly string _altPfad;
-        //: Datei, aus der gerade gelesen wird (``_path`` oder ``_altPfad``).
+        //: File currently being read from (``_path`` or ``_altPfad``).
         private string _lesePfad;
-        //: Anzahl der Index-Einträge, die noch zum ALTEN Segment gehören. Erst
-        //: wenn sie alle gelesen sind, darf zurückgewechselt werden — sonst
-        //: zeigten ihre Offsets in die falsche Datei.
+        //: Number of index entries that still belong to the OLD segment. Only
+        //: once all of them have been read may we switch back — otherwise
+        //: their offsets would point into the wrong file.
         private int _altOffen;
         private FileStream? _write;
         private long _dropped;
         private long _droppedQuotes;
         private long _droppedKurs;
-        //: Getrennte Buchhaltung der verworfenen KERZEN. Eine Kerze ist kein
-        //: Datenpunkt: mit ihr faellt eine ganze Minute Volumen aus dem Bestand.
-        //: Ohne diese zwei Zahlen war der Verlust am 03.12.2026 nur „1–3 %" aus
-        //: einer Gegenrechnung — nicht die Menge, die der Puffer selbst wegwarf.
+        //: Separate accounting of discarded CANDLES. A candle is not a
+        //: data point: a whole minute of volume drops out of the inventory with it.
+        //: Without these two numbers, the loss on 03.12.2026 was only "1–3 %" from
+        //: a reverse calculation — not the amount the buffer itself threw away.
         private long _droppedKerzen;
         private decimal _verlorenesKerzenvolumen;
-        //: Frames, die ueber die Kapazitaet hinaus geschrieben wurden, weil vorne
-        //: ein Einmal-Frame lag (Balken/Fill/Konto). Kein Verlust, nur Wachstum.
+        //: Frames written beyond capacity because at the front sat a
+        //: one-shot frame (bar/fill/account). Not a loss, only growth.
         private long _ueberKapazitaet;
         private DateTime _letzteUeberKapazitaet = DateTime.MinValue;
         private int _count;
-        //: Frames seit dem letzten Festplatten-Sync (siehe Add).
+        //: Frames since the last disk sync (see Add).
         private int _seitFlush;
         private long _readOffset;
-        //: Zuletzt geschriebener Checkpoint — Schreibvorgänge werden gedrosselt.
+        //: Last written checkpoint — writes are throttled.
         private long _letzterCkptTick;
-        /// <summary>Ein Datensatz im Puffer: wo er endet, ob er entbehrlich ist
-        /// und — für die Verlustbuchhaltung — welche Art und welches Volumen er trägt.</summary>
+        /// <summary>A record in the buffer: where it ends, whether it is expendable
+        /// and — for loss accounting — which kind and which volume it carries.</summary>
         private struct Eintrag
         {
             public long Ende;
             public bool Quote;
             public FrameArt Art;
             public decimal Volumen;
-            //: Darf dieser Frame bei vollem Puffer verdraengt werden? Ticks und
-            //: Quotes ja — ein Balken, ein Fill oder eine Kontomeldung nein:
-            //: die existieren genau einmal (Regel 4a, `qrl-order-state-reconciliation`).
+            //: May this frame be evicted when the buffer is full? Ticks and
+            //: quotes yes — a bar, a fill or an account message no:
+            //: those exist exactly once (rule 4a, `qrl-order-state-reconciliation`).
             public bool Entbehrlich;
         }
-        //: Alle Datensätze zwischen Lesestand und Schreibende, in Reihenfolge.
-        //: <c>Count</c> dieser Warteschlange ist die Wahrheit über <see cref="_count"/>.
+        //: All records between read position and write end, in order.
+        //: The <c>Count</c> of this queue is the truth about <see cref="_count"/>.
         private readonly Queue<Eintrag> _index = new Queue<Eintrag>();
 
         /// <param name="wechselMindestgroesse">
-        /// Ab welcher Dateigröße abgedreht werden darf. Default 256 KiB: kleiner ist
-        /// das Abdrehen teurer als das Wachsen (Prüfstand: 2 440 Wechsel in 15 s).
+        /// File size from which rotation is allowed. Default 256 KiB: below that,
+        /// rotating is more expensive than growing (test bench: 2 440 rotations in 15 s).
         /// </param>
         public FrameSpool(string path, int maxRecords = 20000, long wechselMindestgroesse = 256 * 1024)
         {
             if (maxRecords <= 0) throw new ArgumentOutOfRangeException(nameof(maxRecords));
             _maxRecords = maxRecords;
             _wechselMindestgroesse = wechselMindestgroesse;
-            // Voll qualifiziert: die Eigenschaft ``Path`` dieser Klasse verdeckt
-            // sonst ``System.IO.Path`` (CS1061).
+            // Fully qualified: otherwise the ``Path`` property of this class
+            // hides ``System.IO.Path`` (CS1061).
             string ordner = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(path))!;
             Directory.CreateDirectory(ordner);
             _path = path;
@@ -137,11 +137,11 @@ namespace QrilConnector.Core
             LoadCheckpoint();
             _write = OpenWriteFile(path);
 
-            // Ist die angestammte Datei nicht zu bekommen (z. B. weil der vorige
-            // NT8-Prozess bei einem Neustart noch darauf sitzt), wird auf eine
-            // prozesseigene Datei ausgewichen, statt den Connector gar nicht zu
-            // starten. Der Ausweich kostet die Fortsetzung des alten Pufferinhalts —
-            // und genau das wird geloggt, damit es nicht stillschweigend passiert.
+            // If the original file cannot be obtained (e.g. because the previous
+            // NT8 process still holds it during a restart), we fall back to a
+            // per-process file instead of not starting the connector at all.
+            // The fallback costs the continuation of the old buffer contents —
+            // and that is logged precisely so it does not happen silently.
             if (_write == null)
             {
                 string ausweich = System.IO.Path.Combine(
@@ -163,38 +163,38 @@ namespace QrilConnector.Core
 
         public string Path => _path;
         /// <summary>
-        /// Verworfene QUOTE-Frames (bid/ask). Getrennt gezaehlt, weil sie etwas
-        /// anderes sind als ein verlorener Kurs: Quotes sind zwei Drittel des
-        /// Stroms und fuer OHLCV entbehrlich, ein verlorener ``last``-Tick
-        /// veraendert Volumen und Kerze.
+        /// Discarded QUOTE frames (bid/ask). Counted separately because they are
+        /// something different from a lost price: quotes are two thirds of the
+        /// stream and expendable for OHLCV, a lost ``last`` tick
+        /// changes volume and candle.
         /// </summary>
         public long DroppedQuotes { get { lock (_sync) return _droppedQuotes; } }
 
         /// <summary>
-        /// Verworfene KURS-Frames (Ticks mit ``last``, Kerzen, Kontomeldungen) —
-        /// die Zahl, die im Betrieb **null bleiben muss**. Wächst sie, hat der
-        /// Quote-Vorrang nicht gereicht und der Chart verliert Volumen.
+        /// Discarded PRICE frames (ticks with ``last``, candles, account messages) —
+        /// the number that **must stay zero** in production. If it grows, quote
+        /// priority was not enough and the chart loses volume.
         /// </summary>
         public long DroppedKurs { get { lock (_sync) return _droppedKurs; } }
 
         public long Dropped { get { lock (_sync) return _dropped; } }
 
-        /// <summary>Verworfene KERZEN (``md.bar``) — je Kerze eine Minute Volumen.</summary>
+        /// <summary>Discarded CANDLES (``md.bar``) — one minute of volume per candle.</summary>
         public long DroppedBars { get { lock (_sync) return _droppedKerzen; } }
 
-        /// <summary>Das in verworfenen Kerzen steckende Volumen (Kontrakte).</summary>
+        /// <summary>The volume contained in discarded candles (contracts).</summary>
         public decimal DroppedBarVolume { get { lock (_sync) return _verlorenesKerzenvolumen; } }
 
-        /// <summary>Wie oft das Segment abgedreht wurde (Diagnose).</summary>
+        /// <summary>How often the segment has been rotated (diagnostics).</summary>
         public long Segmentwechsel { get { lock (_sync) return _wechsel; } }
         private long _wechsel;
         private long _letzteLeerMeldung;
         public int Pending { get { lock (_sync) return _count; } }
 
         /// <summary>
-        /// Schreibt die Puffer auf die Platte. Wird aus dem Hintergrund-Takt gerufen,
-        /// **nicht** aus dem Tick-Handler — dort waere es ein Sync im NT8-UI-Thread
-        /// (genau das fror am 22.10. die Command-Center-Buttons ein).
+        /// Writes the buffers to disk. Called from the background clock,
+        /// **not** from the tick handler — there it would be a sync on the NT8 UI
+        /// thread (exactly that froze the Command Center buttons on 22.10.).
         /// </summary>
         public void FlushToDisk()
         {
@@ -205,22 +205,21 @@ namespace QrilConnector.Core
             }
         }
 
-        /// <summary>Schreibt einen Frame. Rückgabe false = verworfen (Puffer voll).</summary>
+        /// <summary>Writes a frame. Returns false = discarded (buffer full).</summary>
         /// <summary>
-        /// Reiht einen Frame ein.
+        /// Enqueues a frame.
         ///
-        /// <paramref name="quote"/> = der Frame ist ein Bid/Ask-Update. Ist der
-        /// Puffer voll, wird dann NICHT der aelteste Frame verdraengt, sondern
-        /// dieser neue Quote verworfen: am 23.10. lief der Puffer bei ~800
-        /// Frames/s voll und die Verdraengung traf die aeltesten Frames —
-        /// darunter ``last``-Ticks. Sichtbar wurde das als Luecken im
-        /// Ticksstrom bei vollstaendig stimmenden Kerzen. Quotes zuerst zu
-        /// opfern haelt Kurs und Volumen vollstaendig.
-        /// <paramref name="entbehrlich"/> = der Frame darf bei vollem Puffer
-        /// verdraengt werden. Vorgabe ist <c>false</c>: Ein Balken, ein Fill oder
-        /// eine Kontomeldung existiert genau einmal und darf NICHT verschwinden,
-        /// weil Plattenplatz knapp wird. Nur Momentaufnahmen (Tick, Quote) ruft
-        /// der Client ausdruecklich als entbehrlich auf.
+        /// <paramref name="quote"/> = the frame is a bid/ask update. When the
+        /// buffer is full, the oldest frame is then NOT evicted; instead this new
+        /// quote is discarded: on 23.10. the buffer filled at ~800 frames/s and
+        /// eviction hit the oldest frames — including ``last`` ticks. This showed
+        /// up as gaps in the tick stream while candles matched perfectly.
+        /// Sacrificing quotes first keeps price and volume complete.
+        /// <paramref name="entbehrlich"/> = the frame may be evicted when the
+        /// buffer is full. The default is <c>false</c>: a bar, a fill or an
+        /// account message exists exactly once and must NOT disappear just
+        /// because disk space is scarce. Only snapshots (tick, quote) are
+        /// explicitly marked expendable by the client.
         /// </summary>
         public bool Enqueue(string json, bool quote = false,
                             FrameArt art = FrameArt.Kurs, decimal volumen = 0m,
@@ -233,52 +232,51 @@ namespace QrilConnector.Core
             lock (_sync)
             {
                 if (_write == null) throw new ObjectDisposedException(nameof(FrameSpool));
-                // HOCHWASSERMARKE (30.10.2026): Quotes werden ab der halben
-                // Kapazität gar nicht mehr angenommen. Vorher entschied erst der
-                // VOLLE Puffer über sie — dann lagen 50 % Quotes im Puffer und die
-                // Verdraengung traf die ältesten Frames, also auch ``last``-Ticks.
-                // Gemessen: 56 % der verlorenen Frames waren Kurse, obwohl Quotes
-                // zwei Drittel des Stroms sind — der Vorrang wirkte praktisch nicht.
+                // HIGH-WATER MARK (30.10.2026): quotes are no longer accepted at
+                // half capacity. Before, only the FULL buffer decided about them —
+                // then 50 % quotes sat in the buffer and eviction hit the oldest
+                // frames, including ``last`` ticks. Measured: 56 % of lost frames
+                // were prices, although quotes are two thirds of the stream —
+                // the priority practically had no effect.
                 if (quote && _count >= _maxRecords / 2)
                 {
                     _droppedQuotes++;
-                    _dropped++;              // Dropped = Summe aller Verluste
+                    _dropped++;              // Dropped = sum of all losses
                     return false;
                 }
                 if (_count >= _maxRecords && quote)
                 {
-                    // Voll und der Neue ist entbehrlich: ihn verwerfen, den
-                    // Bestand unangetastet lassen.
+                    // Full and the new one is expendable: discard it and leave
+                    // the existing contents untouched.
                     _droppedQuotes++;
                     _dropped++;
                     return false;
                 }
                 if (_count >= _maxRecords)
                 {
-                    // Verdraengen ist nur vorne moeglich: der Leser arbeitet
-                    // sequenziell, ein Loch in der Mitte wuerde ihn stehen lassen.
+                    // Eviction is only possible at the front: the reader works
+                    // sequentially, a hole in the middle would stall it.
                     bool vorneEntbehrlich = _index.Count > 0 && _index.Peek().Entbehrlich;
                     if (vorneEntbehrlich && VerwerfeAeltestes())
                     {
-                        // verdraengt (Ticks/Quotes) — der neue Frame wird eingereiht
+                        // evicted (ticks/quotes) — the new frame gets enqueued
                     }
                     else if (entbehrlich)
                     {
-                        // Der Neue ist selbst entbehrlich, vorne liegt ein
-                        // Einmal-Frame: ihn abweisen, den Bestand unangetastet
-                        // lassen. (Der Fall ohne Index zaehlt ebenfalls hier.)
+                        // The new one is itself expendable and a one-shot frame
+                        // sits at the front: reject it and leave the existing
+                        // contents untouched. (The no-index case counts here too.)
                         _dropped++;
                         if (quote) _droppedQuotes++; else _droppedKurs++;
                         return false;
                     }
                     else
                     {
-                        // Einmal-Frame bei vollem Puffer: NICHT verwerfen. Ein
-                        // Balken/Fill/Kontostand ist nicht nachbestellbar, ein
-                        // voller Puffer ist dagegen nur Plattenplatz. Gemessen
-                        // 04.12.2026: 2,77 Mio Verwuerfe ohne einen einzigen
-                        // Quote — genau die Frames, die der Server nicht
-                        // nachholen kann.
+                        // One-shot frame with a full buffer: do NOT discard. A
+                        // bar/fill/account balance cannot be reordered, whereas a
+                        // full buffer is only disk space. Measured 04.12.2026:
+                        // 2,77 Mio discards without a single quote — exactly the
+                        // frames the server cannot catch up on.
                         _ueberKapazitaet++;
                         if ((DateTime.UtcNow - _letzteUeberKapazitaet).TotalSeconds >= 60)
                         {
@@ -294,15 +292,15 @@ namespace QrilConnector.Core
                 byte[] len = BitConverter.GetBytes(payload.Length);
                 _write.Write(len, 0, 4);
                 _write.Write(payload, 0, payload.Length);
-                // ``Flush(false)``: schiebt die Bytes in den OS-Puffer, OHNE
-                // Festplatten-Sync. Das ist noetig, weil der LESER ein eigenes
-                // FileStream oeffnet und nur sieht, was den Benutzer-Puffer verlassen
-                // hat — ohne diesen Flush las er Muell ("Frame ist kein JSON: Invalid
-                // control character", am Zielsystem 22.10. gesehen).
-                // Der teure Sync (``Flush(true)``) laeuft NICHT hier, sondern im
-                // 2-Sekunden-Takt ueber FlushToDisk(): er blockierte sonst NT8s
-                // Oberflaechen-Thread (Command-Center-Buttons froren ein) und liess
-                // den Marktdaten-Rueckstand auf 185 s wachsen.
+                // ``Flush(false)``: pushes the bytes into the OS buffer WITHOUT a
+                // disk sync. That is necessary because the READER opens its own
+                // FileStream and only sees what has left the user buffer — without
+                // this flush it read garbage ("Frame ist kein JSON: Invalid
+                // control character", seen on the target system on 22.10.).
+                // The expensive sync (``Flush(true)``) does NOT run here, but on
+                // a 2-second cadence via FlushToDisk(): otherwise it would block
+                // NT8's UI thread (Command Center buttons froze) and let the
+                // market-data backlog grow to 185 s.
                 _write.Flush(false);
                 long ende = start + 4 + payload.Length;
                 _index.Enqueue(new Eintrag { Ende = ende, Quote = quote, Art = art,
@@ -313,21 +311,21 @@ namespace QrilConnector.Core
         }
 
         /// <summary>
-        /// Liest bis zu <paramref name="max"/> Datensätze und schiebt den
-        /// Checkpoint hinter den letzten gelesenen. Der Aufrufer muss die
-        /// Zustellung bestätigen, indem er das Ergebnis weiterverarbeitet —“
-        /// ein „lesen und nicht senden" verliert die Frames (bewusst: kein
-        /// doppeltes Senden bei unklarer Zustellung).
+        /// Reads up to <paramref name="max"/> records and advances the
+        /// checkpoint past the last one read. The caller must confirm
+        /// delivery by processing the result —"reading and not sending"
+        /// loses the frames (deliberate: no duplicate sending on unclear
+        /// delivery).
         /// </summary>
         /// <summary>
-        /// Liest bis zu <paramref name="max"/> Frames, OHNE den Lesestand zu
-        /// verschieben. Erst <see cref="Commit"/> macht sie endgueltig weg.
+        /// Reads up to <paramref name="max"/> frames WITHOUT moving the read
+        /// position. Only <see cref="Commit"/> finally removes them.
         /// </summary>
         /// <remarks>
-        /// Warum getrennt: ein Drain vor dem Senden verliert bei jedem
-        /// Verbindungsabbruch die bereits gelesenen Frames — sie sind aus dem
-        /// Puffer weg, aber nie beim Server angekommen. Am Zielsystem als
-        /// Lueckensprung messbar (gaps-Zaehler je Sitzung).
+        /// Why separate: a drain before sending loses the already read frames
+        /// on every connection abort — they are gone from the buffer but never
+        /// reached the server. Measurable on the target system as a gap jump
+        /// (gaps counter per session).
         /// </remarks>
         public List<string> Read(int max, out long endOffset)
         {
@@ -337,9 +335,9 @@ namespace QrilConnector.Core
             {
                 if (_readOffset >= Laenge(_lesePfad))
                 {
-                    // Diagnose fuer den pathologischen Zustand „Frames offen, aber
-                    // nichts lesbar": genau das ließ den Sender nach einem
-                    // Segmentwechsel stillstehen (30.10.2026).
+                    // Diagnose for the pathological state "frames open but
+                    // nothing readable": exactly that left the sender stalled
+                    // after a segment rotation (30.10.2026).
                     long jetzt = System.Diagnostics.Stopwatch.GetTimestamp();
                     if (_count > 0
                         && (jetzt - _letzteLeerMeldung) * 1000.0 / System.Diagnostics.Stopwatch.Frequency > 5000)
@@ -374,27 +372,27 @@ namespace QrilConnector.Core
         }
 
         /// <summary>
-        /// Überspringt Frames, die älter als <paramref name="grenze"/> sind, und
-        /// schiebt den Lesestand hinter den letzten veralteten.
+        /// Skips frames older than <paramref name="grenze"/> and advances the
+        /// read position past the last stale one.
         /// </summary>
         /// <remarks>
-        /// Warum es das geben muss (gemessen 22.10. abends): im eingeschwungenen
-        /// Betrieb laufen Produktion und Abfluss GLEICH schnell — ein einmal
-        /// entstandener Rückstand bleibt dann für immer stehen. Gemessen: 81 s
-        /// hinter der Uhr (enges Band, also kein Netz), Puffer dauerhaft am
-        /// Anschlag, 12 Frames/s verworfen, nur ES kam durch. Ein Puffer, der von
-        /// selbst nie leerer wird, muss beim Verbindungsaufbau auf den frischen
-        /// Teil gekürzt werden: ein 80 s alter Tick ist im Chart wertlos, und der
-        /// Server verwirft ihn ohnehin (Nachlieferungs-Grenze 180 s).
+        /// Why this has to exist (measured on the evening of 22.10.): in steady
+        /// state, production and drain run at the SAME speed — once a backlog
+        /// has formed, it stays forever. Measured: 81 s behind the clock (narrow
+        /// band, so not the network), buffer permanently at the limit, 12 frames/s
+        /// discarded, only ES got through. A buffer that never empties by itself
+        /// must be trimmed to the fresh part on connection setup: an 80 s old tick
+        /// is worthless in the chart, and the server discards it anyway (catch-up
+        /// limit 180 s).
         ///
-        /// **Nur Verwerfbares fällt (04.11.2026).** Bis hierher warf die Kürzung
-        /// JEDEN Frame über 30 s weg — im Gerätelog stand „verworfen 769 935
-        /// (davon Quotes 0)", also Trades, Balken und Kontomeldungen, die es nur
-        /// einmal gibt. Ein Tick ist reproduzierbar (Chart zeigt ihn nicht mehr),
-        /// ein Fill nicht. <paramref name="verwerfbar"/> entscheidet deshalb je
-        /// Frame; der erste nicht verwerfbare Frame beendet die Kürzung, damit
-        /// die Leseposition vor ihm stehen bleibt und er beim nächsten Schub
-        /// mitgeht.
+        /// **Only discardable frames are dropped (04.11.2026).** Until then the
+        /// trim threw away EVERY frame older than 30 s — the device log said
+        /// "verworfen 769 935 (davon Quotes 0)", i.e. trades, bars and account
+        /// messages that exist only once. A tick is reproducible (the chart no
+        /// longer shows it), a fill is not. <paramref name="verwerfbar"/> therefore
+        /// decides per frame; the first non-discardable frame ends the trim so
+        /// that the read position stays before it and it goes along on the next
+        /// push.
         /// </remarks>
         public int SkipStale(Func<string, DateTime?> zeitVon, DateTime grenze,
                             int max = 100_000, Func<string, bool> verwerfbar = null)
@@ -417,9 +415,9 @@ namespace QrilConnector.Core
                         if (read.Read(payload, 0, len) != len) break;
                         string text = Encoding.UTF8.GetString(payload);
                         DateTime? t = zeitVon(text);
-                        if (t.HasValue && t.Value >= grenze) break;   // ab hier frisch
-                        // Ein Fill/Balken/Kontostand lässt sich nicht wiederholen —
-                        // er bleibt im Puffer und geht beim nächsten Schub mit.
+                        if (t.HasValue && t.Value >= grenze) break;   // fresh from here on
+                        // A fill/bar/account balance cannot be repeated —
+                        // it stays in the buffer and goes along on the next push.
                         if (verwerfbar != null && !verwerfbar(text)) break;
                         letzterVeralteter = read.Position;
                         uebersprungen++;
@@ -437,18 +435,19 @@ namespace QrilConnector.Core
             }
         }
 
-        /// <summary>Übernimmt einen gelesenen Block als zugestellt.</summary>
+        /// <summary>Accepts a read block as delivered.</summary>
         /// <param name="anzahl">
-        /// Anzahl der Frames im Block. Wird sie angegeben, wird der offene Stand
-        /// fortgeschrieben (``_count - anzahl``) statt neu gezählt.
+        /// Number of frames in the block. If given, the open count is updated
+        /// (``_count - anzahl``) instead of counted anew.
         /// </param>
         /// <remarks>
-        /// Warum das kein Detail ist (gemessen 22.10. abends): ``CountRecords`` zählte
-        /// jeden offenen Datensatz einzeln und öffnete dafür über ``NextRecordEnd``
-        /// JEWEILS eine eigene Datei. Bei vollem Puffer (20 000) kostete ein Commit
-        /// damit **~11 s** — der Sender schaffte 200 Frames je 11 s, der Puffer blieb
-        /// voll, und über die Hälfte wurde verworfen. Auf einem Windows-VPS mit
-        /// Virenscanner ist ein Datei-Öffnen teuer; 20 000 davon sind eine Sekundenarie.
+        /// Why this is not a detail (measured on the evening of 22.10.):
+        /// ``CountRecords`` counted every open record individually and opened a
+        /// separate file for each via ``NextRecordEnd``. With a full buffer
+        /// (20 000) a commit thus cost **~11 s** — the sender managed 200 frames
+        /// per 11 s, the buffer stayed full, and more than half was discarded.
+        /// On a Windows VPS with an antivirus scanner, opening a file is
+        /// expensive; 20 000 of those are an aria lasting seconds.
         /// </remarks>
         public void Commit(long endOffset, int anzahl = -1)
         {
@@ -458,11 +457,11 @@ namespace QrilConnector.Core
                 _readOffset = endOffset;
                 if (anzahl >= 0) Verbrauche(anzahl);
                 else _count = IndexAufbauen();   // ohne Anzahl: aus der Datei neu zaehlen
-                // Der Checkpoint wird gedrosselt geschrieben (siehe SaveCheckpoint):
-                // er kostet drei Dateivorgänge unter DIESER Sperre — der Tick-Handler
-                // wartet darauf. Gemessen im Prüfstand bei 125 Blöcken/s: p99 16,5 ms,
-                // max 281 ms. Ein Verlustfenster von 250 ms ist der billigere Preis;
-                // der Server ist ohnehin at-least-once (er entdoppelt über ``id``/``seq``).
+                // The checkpoint is written throttled (see SaveCheckpoint):
+                // it costs three file operations under THIS lock — the tick handler
+                // waits on it. Measured on the test bench at 125 blocks/s: p99 16,5 ms,
+                // max 281 ms. A loss window of 250 ms is the cheaper price;
+                // the server is at-least-once anyway (it deduplicates via ``id``/``seq``).
                 SaveCheckpoint();
                 if (anzahl >= 0) _count = _index.Count;
                 SegmentWechseln();
@@ -476,10 +475,10 @@ namespace QrilConnector.Core
             {
                 if (_readOffset < Laenge(_lesePfad))
                 {
-                    // Der Lese-Handle lebt NUR in diesem Block. Solange er offen ist,
-                    // laesst Windows die Datei nicht loeschen; eine Kompaktierung darin
-                    // scheitert und hinterlaesst einen geschlossenen Schreibstrom
-                    // (am Zielsystem gemessen: "Cannot access a closed file").
+                    // The read handle lives ONLY in this block. While it is open,
+                    // Windows will not let the file be deleted; a compaction inside
+                    // fails and leaves a closed write stream behind
+                    // (measured on the target system: "Cannot access a closed file").
                     using (var read = new FileStream(_lesePfad, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
                     {
                         read.Seek(_readOffset, SeekOrigin.Begin);
@@ -517,13 +516,13 @@ namespace QrilConnector.Core
         }
 
         // ── intern ────────────────────────────────────────────────
-        /// <summary>Verwirft den ältesten Datensatz — ohne Dateizugriff, mit Art.</summary>
+        /// <summary>Discards the oldest record — without file access, with kind.</summary>
         private bool VerwerfeAeltestes()
         {
             if (_index.Count == 0)
             {
-                // Kein Index (z. B. Puffer gerade leer): dann gibt es nichts zu
-                // verdrängen und der neue Frame wird abgewiesen statt zu wachsen.
+                // No index (e.g. buffer currently empty): then there is nothing
+                // to evict and the new frame is rejected instead of growing.
                 return false;
             }
             Eintrag alt = _index.Dequeue();
@@ -539,17 +538,17 @@ namespace QrilConnector.Core
                 _verlorenesKerzenvolumen += alt.Volumen;
             }
             SaveCheckpoint();
-            // Auch das Verwerfen schiebt den Lesestand vor: ist damit der letzte
-            // Eintrag des Altsegments weg, muss der Wechsel JETZT passieren. Sonst
-            // liest der Sender weiter aus der alten Datei an einem Stand hinter
-            // ihrem Ende — er bekommt nichts mehr, der Puffer läuft voll, und der
-            // Kanal sieht tot aus, obwohl der Gegenpart schnell liest (im Prüfstand
-            // gemessen: gesendet 542 bei 30 000 Frames).
+            // Discarding also advances the read position: if the last entry of
+            // the old segment is thereby gone, the switch must happen NOW. Otherwise
+            // the sender keeps reading from the old file at a position past its
+            // end — it gets nothing more, the buffer fills up, and the channel
+            // looks dead although the peer reads quickly (measured on the test
+            // bench: 542 sent at 30 000 frames).
             SegmentWechseln();
             return true;
         }
 
-        /// <summary>Nimmt die ersten <paramref name="anzahl"/> Einträge aus dem Index.</summary>
+        /// <summary>Removes the first <paramref name="anzahl"/> entries from the index.</summary>
         private void Verbrauche(int anzahl)
         {
             if (anzahl <= 0) return;
@@ -560,7 +559,7 @@ namespace QrilConnector.Core
             }
         }
 
-        /// <summary>Ist der Frame eine Quote (Bid/Ask)? Billig, ohne JSON-Parser.</summary>
+        /// <summary>Is the frame a quote (bid/ask)? Cheap, without a JSON parser.</summary>
         private static bool IstQuote(string json)
         {
             return json.IndexOf("\"side\":\"bid\"", StringComparison.Ordinal) >= 0
@@ -573,9 +572,9 @@ namespace QrilConnector.Core
         }
 
         /// <summary>
-        /// Oeffnet die Pufferdatei mit begrenzten Wiederholungen. Ein Neustart von
-        /// NT8 ueberlappt mit dem alten Prozess um Sekunden — in dieser Zeit ist die
-        /// Datei gesperrt. Rueckgabe null heisst: endgueltig nicht oeffenbar.
+        /// Opens the buffer file with a bounded number of retries. An NT8 restart
+        /// overlaps with the old process by seconds — during that time the file is
+        /// locked. A null return means: permanently unopenable.
         /// </summary>
         private static FileStream OpenWriteFile(string path, int versuche = 20)
         {
@@ -599,14 +598,14 @@ namespace QrilConnector.Core
         }
 
         /// <summary>
-        /// Baut den Index aus den vorhandenen Dateien auf und liefert die Anzahl.
+        /// Builds the index from the existing files and returns the count.
         /// </summary>
         /// <remarks>
-        /// Zwei Segmente sind möglich: das ALTE (``_path + ".alt"``), aus dem nach
-        /// einem Abdrehen noch gelesen wird, und die laufende Datei. Die Reihenfolge
-        /// im Index ist die Lese-Reihenfolge; der Checkpoint-Offset gilt für das
-        /// Segment, aus dem zuletzt gelesen wurde. Ein Durchlauf je Datei, EINE
-        /// geoeffnete Datei — der Aufwand entsteht beim Start, nicht je Frame.
+        /// Two segments are possible: the OLD one (``_path + ".alt"``), which is
+        /// still read from after a rotation, and the current file. The order in
+        /// the index is the read order; the checkpoint offset applies to the
+        /// segment that was read from last. One pass per file, ONE open file —
+        /// the cost arises at startup, not per frame.
         /// </remarks>
         private int IndexAufbauen()
         {
@@ -615,7 +614,7 @@ namespace QrilConnector.Core
             _lesePfad = File.Exists(_altPfad) ? _altPfad : _path;
             if (_lesePfad != _path && _readOffset >= Laenge(_altPfad))
             {
-                // Das Altsegment war beim Beenden schon fertig — wegraeumen.
+                // The old segment was already finished at shutdown — clean it up.
                 Loesche(_altPfad);
                 _lesePfad = _path;
                 _readOffset = 0;
@@ -631,7 +630,7 @@ namespace QrilConnector.Core
             return n;
         }
 
-        /// <summary>Haengt alle Datensaetze ab <paramref name="ab"/> an den Index an.</summary>
+        /// <summary>Appends all records from <paramref name="ab"/> to the index.</summary>
         private int IndexAusDatei(string pfad, long ab)
         {
             int n = 0;
@@ -663,16 +662,16 @@ namespace QrilConnector.Core
             return n;
         }
 
-        /// <summary>Ist ein Abdrehen faellig? (billig, unter der Sperre)</summary>
+        /// <summary>Is a rotation due? (cheap, under the lock)</summary>
         public bool UmdrehenFaellig()
         {
             lock (_sync) return UmdrehenFaelligIntern();
         }
 
         /// <remarks>
-        /// Untergrenze 256 KiB: ohne sie dreht ein leerer Puffer bei jedem Schub
-        /// (gemessen: 2 440 Wechsel in 15 s — das sind so viele Dateivorgänge wie
-        /// Frames). Erst ab dieser Größe ist das Abdrehen billiger als das Wachsen.
+        /// Lower bound 256 KiB: without it an empty buffer rotates on every push
+        /// (measured: 2 440 rotations in 15 s — that is as many file operations as
+        /// frames). Only from this size on is rotating cheaper than growing.
         /// </remarks>
         private readonly long _wechselMindestgroesse;
 
@@ -684,23 +683,23 @@ namespace QrilConnector.Core
         }
 
         /// <summary>
-        /// Dreht das Segment ab: die bisherige Datei wird zur Lesequelle, eine neue
-        /// leere Datei nimmt die neuen Frames auf. Umbenennen kostet nichts — es
-        /// wird NICHTS kopiert.
+        /// Rotates the segment: the previous file becomes the read source, a new
+        /// empty file takes the new frames. Renaming costs nothing — NOTHING
+        /// is copied.
         /// </summary>
         /// <remarks>
-        /// <para><b>Warum nicht mehr kopiert wird (gemessen 30.10.2026).</b> Die alte
-        /// Verdichtung kopierte die noch offene Haelfte der Datei, um den gelesenen
-        /// Teil wegzuwerfen. Auch nach dem Herausziehen aus der Puffersperre blieb
-        /// sie der laengste Einzelvorgang: ``Verdichtung 190 ms`` im Protokoll, und
-        /// die Einreihung im Tick-Handler lag im selben Lauf bei max 190,3 ms — die
-        /// Kopie konkurriert um dieselbe Platte wie das Anhaengen. Ein Segmentwechsel
-        /// ist ein ``File.Move`` (Metadaten) plus eine neue Datei: kein Byte wird
-        /// bewegt, der Stall faellt weg.</para>
-        /// <para><b>Reihenfolge.</b> Der Schreibstrom wird geschlossen, BEVOR die
-        /// Datei umbenannt wird (Windows laesst sie sonst nicht los), und danach neu
-        /// geoeffnet. Der Lesestand bleibt gueltig, weil das Umbenennen die Offsets
-        /// nicht veraendert.</para>
+        /// <para><b>Why nothing is copied anymore (measured 30.10.2026).</b> The old
+        /// compaction copied the still-open half of the file in order to discard the
+        /// already-read part. Even after moving it out of the buffer lock, it remained
+        /// the longest single operation: ``Verdichtung 190 ms`` in the log, and
+        /// enqueue in the tick handler was at max 190,3 ms in the same run — the
+        /// copy competes for the same disk as the appending. A segment rotation
+        /// is a ``File.Move`` (metadata) plus a new file: not a byte is moved,
+        /// the stall is gone.</para>
+        /// <para><b>Order.</b> The write stream is closed BEFORE the file is
+        /// renamed (otherwise Windows does not let go of it), then reopened.
+        /// The read position remains valid because renaming does not change
+        /// the offsets.</para>
         /// </remarks>
         public bool Umdrehen()
         {
@@ -719,14 +718,15 @@ namespace QrilConnector.Core
                     _write = OpenWriteFile(_path);
                     if (_write == null) throw new IOException("neue Pufferdatei nicht anlegbar");
                     _lesePfad = _altPfad;
-                    // Alle bisherigen Index-Eintraege gehoeren jetzt zum Altsegment.
+                    // All previous index entries now belong to the old segment.
                     _altOffen = _index.Count;
                     _wechsel++;
-                    // Ist der Puffer leer (nichts ungelesen), ist das Altsegment mit
-                    // dem Abdrehen schon fertig: sofort zurueck auf die neue Datei.
-                    // Ohne diesen Schritt stand der Sender fuer immer am Ende der
-                    // alten Datei — gemessen 30.10.2026: 691 Frames gesendet, dann
-                    // „Puffer: 14341 offen, aber Lesestand am Ende von frames.log.alt".
+                    // If the buffer is empty (nothing unread), the old segment is
+                    // already finished with the rotation: switch straight back to
+                    // the new file. Without this step the sender stood forever at
+                    // the end of the old file — measured 30.10.2026: 691 frames
+                    // sent, then
+                    // "Puffer: 14341 offen, aber Lesestand am Ende von frames.log.alt".
                     SegmentWechseln();
                     SaveCheckpoint(sofort: true);
                 }
@@ -755,9 +755,9 @@ namespace QrilConnector.Core
         }
 
         /// <summary>
-        /// Wechselt zurueck auf die laufende Datei, sobald das Altsegment vollstaendig
-        /// gelesen ist. Wird aus den Wegen gerufen, die den Lesestand vorschieben
-        /// (Commit, SkipStale, Drain) und laeuft dort bereits unter der Sperre.
+        /// Switches back to the current file once the old segment has been
+        /// read completely. Called from the paths that advance the read position
+        /// (Commit, SkipStale, Drain) and already runs there under the lock.
         /// </summary>
         private void SegmentWechseln()
         {
@@ -774,12 +774,12 @@ namespace QrilConnector.Core
         }
 
         /// <summary>
-        /// Schreibt den Lesestand. Gedrosselt auf 250 ms, weil der Vorgang drei
-        /// Dateioperationen kostet und unter DERSELBEN Sperre läuft wie das Einreihen
-        /// im Tick-Handler (gemessen 30.10.2026: p99 16,5 ms, max 281 ms).
+        /// Writes the read position. Throttled to 250 ms because the operation costs
+        /// three file operations and runs under the SAME lock as enqueueing in the
+        /// tick handler (measured 30.10.2026: p99 16,5 ms, max 281 ms).
         /// </summary>
-        /// <param name="sofort">Für Wege, die keinen Verlust kosten dürfen
-        /// (Drain, Dispose, Sprung des Lesestands).</param>
+        /// <param name="sofort">For paths that must not cost any loss
+        /// (drain, dispose, jump of the read position).</param>
         private void SaveCheckpoint(bool sofort = false)
         {
             long jetzt = System.Diagnostics.Stopwatch.GetTimestamp();

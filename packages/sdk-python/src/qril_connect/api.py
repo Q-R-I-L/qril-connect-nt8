@@ -122,16 +122,16 @@ MAX_SOURCE_ENTRIES = 500
 TOKEN_ENV = "QRCONNECT_TOKEN"
 TOKEN_BYTES = 32
 UI_COOKIE = "qrc_ui"
-#: Standard-Lebensdauer des Einmal-Codes. Überschreibbar über `QRCONNECT_PAIR_TTL`, weil eine
-#: Vorschau hinter Basic-Auth (https://qril.io/tool/) sonst nach zwei Minuten tot ist. Der Code
-#: bleibt EINMALIG; eine längere Frist verlängert nur das Fenster, in dem er benutzt werden kann.
+#: Default lifetime of the one-time code. Overridable via `QRCONNECT_PAIR_TTL`, because a
+#: preview behind Basic Auth (https://qril.io/tool/) would otherwise die after two minutes.
+#: The code remains SINGLE-USE; a longer TTL only extends the window in which it can be used.
 PAIR_TTL_SECONDS = 120
 PAIR_TTL_MAX = 86_400
 UI_SESSION_SECONDS = 8 * 3600
 
 
 def pair_ttl() -> int:
-    """Die Frist dieses Prozesses: 120 s, oder was `QRCONNECT_PAIR_TTL` sagt (30 … 86400)."""
+    """The TTL of this process: 120 s, or whatever `QRCONNECT_PAIR_TTL` says (30 … 86400)."""
     raw = os.environ.get("QRCONNECT_PAIR_TTL")
     if not raw:
         return PAIR_TTL_SECONDS
@@ -333,7 +333,7 @@ def make_handler(
 
         @property
         def _pipe(self) -> str:
-            """Rohrname, gegen den die Control-Centre-Flächen fragen. Nie im Datensatz."""
+            """Pipe name the control-centre surfaces ask against. Never in the dataset."""
             return str(getattr(self.server, "pipe_name", None) or "qril-connect")
 
         def log_message(self, fmt: str, *args: Any) -> None:  # keep stdout clean
@@ -1023,7 +1023,7 @@ def make_handler(
                 self._send_html(ui.limits_page(TOOL_VERSION))
                 return
             if path == "/ui/connections":
-                #: Kurzer Deckel: eine Seite, die 30 s auf ein Rohr wartet, ist keine Seite.
+                #: Short cap: a page that waits 30 s on a pipe is not a page.
                 report = inspect_addon(self._pipe, timeout=2.0)
                 self._send_html(ui.connections_page(report.as_dict()))
                 return
@@ -1345,8 +1345,8 @@ def make_server(
     server.auth_token_created = created
     server.auth_token_file = token_file
     server.jobs_root = pathlib.Path(jobs_root) if jobs_root else None
-    #: Nur ein Name: die Flächen fragen diesen Rohrnamen, wenn sie einen Snapshot oder den
-    #: Verbindungsstatus brauchen. Ein zweiter Ort für dieselbe Zeichenkette wäre ein Fehler.
+    #: One name only: the surfaces ask this pipe name when they need a snapshot or the
+    #: connection status. A second place for the same string would be a bug.
     server.pipe_name = pipe
     if worker:
         # One drainer per server process, and off unless asked for: `serve` and `agent` ask, a test

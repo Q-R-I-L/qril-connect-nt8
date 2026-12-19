@@ -10,13 +10,13 @@ using System.Text.Json.Nodes;
 namespace QrilConnector.Core
 {
     /// <summary>
-    /// Das Ergebnis eines Policy-Ladevorgangs — mit <em>allem</em>, was der Betreiber
-    /// wissen muss: welche Datei, welcher Zustand, welche Fehler, und die Policy, die
-    /// tatsächlich gilt.
+    /// The result of a policy load — with <em>everything</em> the operator
+    /// needs to know: which file, which state, which errors, and the policy that
+    /// actually applies.
     /// </summary>
     public sealed class OrderPolicyLoad
     {
-        /// <summary>„ok" = Datei gelesen und geprüft · „missing" = keine Datei (fail-closed) · „invalid" = Fehler (fail-closed).</summary>
+        /// <summary>"ok" = file read and validated · "missing" = no file (fail-closed) · "invalid" = errors (fail-closed).</summary>
         public string Status { get; }
         public string Path { get; }
         public OrderGuardPolicy Policy { get; }
@@ -40,26 +40,26 @@ namespace QrilConnector.Core
     }
 
     /// <summary>
-    /// Die Policy-Datei des Agenten — die <em>einzige</em> Quelle für Orderversand.
+    /// The agent's policy file — the <em>only</em> source for order submission.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Sie liegt beim Agenten, nicht beim Add-on: das Add-on liest sie nur. Wer sie
-    /// schreibt, ist damit eine bewusste Handlung an einer Stelle (Agent-Config /
-    /// <c>qrconnect guard write</c>), und nicht ein Nebeneffekt eines NT8-Menüs.
+    /// It lives with the agent, not with the add-on: the add-on only reads it. Whoever
+    /// writes it thereby performs a deliberate action in one place (agent config /
+    /// <c>qrconnect guard write</c>), and not a side effect of an NT8 menu.
     /// </para>
     /// <para>
-    /// Fail-closed heisst hier wörtlich: unbekannter Schlüssel, falscher Typ,
-    /// unlesbare Datei, fehlende Datei ⇒ <see cref="OrderGuardPolicy.FailClosed"/>.
-    /// Es gibt keinen Pfad, auf dem ein Tippfehler zu „Orders sind an" führt.
+    /// Fail-closed here means literally: unknown key, wrong type,
+    /// unreadable file, missing file ⇒ <see cref="OrderGuardPolicy.FailClosed"/>.
+    /// There is no path on which a typo leads to "orders are on".
     /// </para>
     /// </remarks>
     public static class OrderPolicyFile
     {
-        /// <summary>Schema-Version der Datei. Eine andere Zahl ist ein Fehler, keine Einladung.</summary>
+        /// <summary>Schema version of the file. A different number is an error, not an invitation.</summary>
         public const int SchemaVersion = 1;
 
-        /// <summary>Die Schlüssel, die die Datei tragen darf — dieselbe Liste wie im Python-Writer.</summary>
+        /// <summary>The keys the file may carry — the same list as in the Python writer.</summary>
         public static readonly string[] Keys =
         {
             "allowed_accounts",
@@ -73,8 +73,8 @@ namespace QrilConnector.Core
         };
 
         /// <summary>
-        /// Wo der Agent die Policy ablegt. Das Add-on liest denselben Pfad;
-        /// <c>QRCONNECT_POLICY</c> überschreibt ihn auf beiden Seiten.
+        /// Where the agent stores the policy. The add-on reads the same path;
+        /// <c>QRCONNECT_POLICY</c> overrides it on both sides.
         /// </summary>
         public static string DefaultPath()
         {
@@ -88,7 +88,7 @@ namespace QrilConnector.Core
                 ".local", "state", "qril-connect", "policy.json");
         }
 
-        /// <summary>Datei lesen und prüfen. Wirft nie — jeder Fehler landet in <see cref="OrderPolicyLoad.Errors"/>.</summary>
+        /// <summary>Read and validate the file. Never throws — every error ends up in <see cref="OrderPolicyLoad.Errors"/>.</summary>
         public static OrderPolicyLoad Load(string? path)
         {
             string ziel = string.IsNullOrWhiteSpace(path) ? DefaultPath() : path!;
@@ -103,7 +103,7 @@ namespace QrilConnector.Core
             }
         }
 
-        /// <summary>Text prüfen (der Testweg ohne Datei).</summary>
+        /// <summary>Validate text (the test path without a file).</summary>
         public static OrderPolicyLoad ParseText(string json, string path = "(text)")
         {
             List<string> fehler = new List<string>();
@@ -151,9 +151,9 @@ namespace QrilConnector.Core
             if (policy.MaxOrdersPerMinute < 0)
                 fehler.Add("max_orders_per_minute darf nicht negativ sein: " + policy.MaxOrdersPerMinute.ToString(CultureInfo.InvariantCulture));
 
-            // „an, aber für niemanden" ist ein Konfigurationsfehler, kein Zustand:
-            // die Wache würde jede Order ablehnen und der Betreiber sucht den Grund
-            // in NT8 statt in seiner Datei.
+            // "on, but for nobody" is a configuration error, not a state:
+            // the guard would reject every order and the operator would look for the reason
+            // in NT8 instead of in their file.
             if (policy.Enabled && policy.AllowedAccounts.Count == 0)
                 fehler.Add("enabled = true ohne allowed_accounts — die Wache würde jede Order ablehnen");
 
@@ -232,7 +232,7 @@ namespace QrilConnector.Core
         }
     }
 
-    /// <summary>Eine offene Position, wie der Host sie meldet. Vorzeichen = Richtung.</summary>
+    /// <summary>An open position as reported by the host. Sign = direction.</summary>
     public sealed class PositionView
     {
         public string AccountId { get; set; } = string.Empty;
@@ -241,7 +241,7 @@ namespace QrilConnector.Core
         public bool IsSimAccount { get; set; } = true;
     }
 
-    /// <summary>Eine arbeitende Order, die vor dem Flatten storniert gehört.</summary>
+    /// <summary>A working order that should be cancelled before flattening.</summary>
     public sealed class WorkingOrderView
     {
         public string AccountId { get; set; } = string.Empty;
@@ -254,9 +254,9 @@ namespace QrilConnector.Core
 
     public enum FlattenStepKind
     {
-        /// <summary>Arbeitende Order stornieren. Erzeugt keine Exposure, geht nicht durch die Wache.</summary>
+        /// <summary>Cancel a working order. Creates no exposure, does not go through the guard.</summary>
         Cancel,
-        /// <summary>Position schliessen. Geht durch dieselbe Wache wie jede andere Order.</summary>
+        /// <summary>Close a position. Goes through the same guard as any other order.</summary>
         Close
     }
 
@@ -271,7 +271,7 @@ namespace QrilConnector.Core
         public decimal Quantity { get; internal set; }
         public string Note { get; internal set; } = string.Empty;
 
-        /// <summary>Urteil der Wache — <c>null</c> bei einem Storno (kein Limit, aber auch kein Send).</summary>
+        /// <summary>Guard verdict — <c>null</c> for a cancel (no limit, but no send either).</summary>
         public OrderDecision? Decision { get; internal set; }
 
         public bool Allowed => Decision != null && Decision.Allowed;
@@ -297,7 +297,7 @@ namespace QrilConnector.Core
         public IEnumerable<FlattenStep> Cancels => Steps.Where(s => s.Kind == FlattenStepKind.Cancel);
         public IEnumerable<FlattenStep> Blocked => Closes.Where(s => !s.Allowed);
 
-        /// <summary>Wahr, wenn es nichts zu tun gibt oder jede Schliessung durch die Wache darf.</summary>
+        /// <summary>True when there is nothing to do or every close is permitted by the guard.</summary>
         public bool Complete => Refusal.Length == 0 && !Blocked.Any();
     }
 
@@ -311,13 +311,13 @@ namespace QrilConnector.Core
     }
 
     /// <summary>
-    /// Merkt sich, wann die Policy-Datei zuletzt gelesen wurde, und liest nur neu,
-    /// wenn sie sich geändert hat.
+    /// Remembers when the policy file was last read and only re-reads it
+    /// when it has changed.
     /// </summary>
     /// <remarks>
-    /// Ohne das müsste man das Add-on neu starten, damit eine geänderte Policy greift
-    /// — und ein NT8-Neustart reisst die laufende Datenstrecke. Ein <c>stat</c> je
-    /// Order ist dafür billig genug; Orders sind selten.
+    /// Without this you would have to restart the add-on for a changed policy to take
+    /// effect — and an NT8 restart tears down the running data path. One <c>stat</c> per
+    /// order is cheap enough for that; orders are rare.
     /// </remarks>
     public sealed class OrderPolicyWatcher
     {
@@ -334,8 +334,8 @@ namespace QrilConnector.Core
         public string Path => _path();
 
         /// <summary>
-        /// Null, wenn sich nichts geändert hat; sonst der neue Ladezustand.
-        /// Eine <em>verschwundene</em> Datei ist eine Änderung (fail-closed).
+        /// Null if nothing has changed; otherwise the new load state.
+        /// A <em>vanished</em> file is a change (fail-closed).
         /// </summary>
         public OrderPolicyLoad? Poll()
         {
@@ -362,13 +362,13 @@ namespace QrilConnector.Core
     }
 
     /// <summary>
-    /// Der Bestellweg des Produkts: Policy laden, Wache halten, senden oder nicht,
-    /// und ein Flatten, das die Wache nicht umgeht.
+    /// The product's order path: load the policy, hold the guard, send or not,
+    /// and a flatten that does not bypass the guard.
     /// </summary>
     /// <remarks>
-    /// Der eigentliche NT8-Aufruf kommt als Delegat herein. Deshalb ist dieser Teil
-    /// auf Linux vollständig prüfbar: der Selbsttest setzt einen Zähler an die Stelle
-    /// von NT8 und sieht, ob gesendet wurde oder nicht.
+    /// The actual NT8 call comes in as a delegate. That is why this part is fully
+    /// testable on Linux: the self-test puts a counter in place of
+    /// NT8 and sees whether something was sent or not.
     /// </remarks>
     public sealed class OrderGateway
     {
@@ -381,7 +381,7 @@ namespace QrilConnector.Core
         public long Rejected { get; private set; }
         public long DryRuns { get; private set; }
 
-        /// <summary>Zuletzt gelesene Policy-Datei samt Zustand.</summary>
+        /// <summary>Last read policy file including its state.</summary>
         public OrderPolicyLoad PolicyLoad => _load;
 
         public OrderGuard Guard => _guard;
@@ -394,9 +394,9 @@ namespace QrilConnector.Core
         }
 
         /// <summary>
-        /// Policy neu lesen und in die <em>bestehende</em> Wache übernehmen
-        /// (Kennungsregister und Not-Aus bleiben). Gibt den Ladezustand zurück;
-        /// bei Fehlern gilt fail-closed, und das ist am Rückgabewert sichtbar.
+        /// Re-read the policy and adopt it into the <em>existing</em> guard
+        /// (identifier registry and emergency stop remain). Returns the load state;
+        /// on errors fail-closed applies, and that is visible in the return value.
         /// </summary>
         public OrderPolicyLoad ReloadPolicy(string? path = null)
         {
@@ -406,7 +406,7 @@ namespace QrilConnector.Core
             return _load;
         }
 
-        /// <summary>Order prüfen und — nur bei <see cref="OrderDecision.Allowed"/> — senden.</summary>
+        /// <summary>Check the order and — only on <see cref="OrderDecision.Allowed"/> — send it.</summary>
         public OrderDecision Submit(OrderIntentView intent)
         {
             OrderDecision entscheidung = _guard.Check(intent);
@@ -419,8 +419,8 @@ namespace QrilConnector.Core
 
             if (_send == null)
             {
-                // Kein Sender verdrahtet heisst nicht „gesendet". Das ist ein Fehler
-                // in der Verdrahtung, kein Zustand, und wird wie eine Ablehnung behandelt.
+                // No sender wired up does not mean "sent". That is an error
+                // in the wiring, not a state, and is treated like a rejection.
                 Rejected++;
                 _guard.Note(intent, GuardCode.HostRefused, "kein Sender verdrahtet — nichts gesendet");
                 return OrderDecision.Reject(GuardCode.HostRefused, "kein Sender verdrahtet — nichts gesendet");
@@ -449,14 +449,14 @@ namespace QrilConnector.Core
         }
 
         /// <summary>
-        /// Flatten planen: erst alle arbeitenden Orders stornieren, dann je Position
-        /// eine glattstellende Market-Order — jede durch die Wache, keine Ausnahme.
+        /// Plan a flatten: first cancel all working orders, then one flattening
+        /// market order per position — each through the guard, no exception.
         /// </summary>
         /// <remarks>
-        /// Es wird bewusst <em>nicht</em> in Teilmengen zerlegt, wenn eine Position
-        /// über <see cref="OrderGuardPolicy.MaxQuantity"/> liegt: eine still zerlegte
-        /// Schliessung wäre eine Orderentscheidung, die niemand getroffen hat. Die
-        /// Grenze wird gemeldet, der Betreiber hebt sie an oder lässt es.
+        /// It is deliberately <em>not</em> split into partial quantities when a position
+        /// exceeds <see cref="OrderGuardPolicy.MaxQuantity"/>: a silently split
+        /// close would be an order decision nobody made. The
+        /// limit is reported, and the operator raises it or leaves it.
         /// </remarks>
         public FlattenPlan PlanFlatten(IEnumerable<PositionView>? positions,
                                       IEnumerable<WorkingOrderView>? workingOrders)
@@ -498,9 +498,9 @@ namespace QrilConnector.Core
                 decimal menge = Math.Abs(p.Quantity);
                 string seite = p.Quantity < 0m ? "BUY" : "SELL";
 
-                // Kennung aus dem Inhalt, nicht aus der Uhr: ein zweiter Klick auf
-                // „Flatten" bei unveränderter Position ergibt dieselbe Kennung und
-                // wird als Doppel erkannt, statt die Position zweimal zu schliessen.
+                // Identifier from the content, not from the clock: a second click on
+                // "Flatten" with an unchanged position yields the same identifier and
+                // is recognised as a duplicate instead of closing the position twice.
                 string kennung = "flatten-" + Sauber(p.AccountId) + "-" + Sauber(p.InstrumentId) +
                                  "-" + menge.ToString("0.####", CultureInfo.InvariantCulture) +
                                  "-" + nummer.ToString(CultureInfo.InvariantCulture);
@@ -517,8 +517,8 @@ namespace QrilConnector.Core
                     IsSimAccount = p.IsSimAccount
                 };
 
-                // Vorschau, nicht Entscheidung: ein Plan darf keine Kennung verbrauchen,
-                // sonst wäre seine eigene Ausführung ein Doppel.
+                // Preview, not decision: a plan must not consume an identifier,
+                // otherwise its own execution would be a duplicate.
                 OrderDecision entscheidung = _guard.Preview(intent);
                 schritte.Add(new FlattenStep
                 {
@@ -539,13 +539,13 @@ namespace QrilConnector.Core
         }
 
         /// <summary>
-        /// Plan ausführen: erlaubte Schliessungen senden, Stornos melden.
+        /// Execute the plan: send permitted closes, report cancels.
         /// </summary>
         /// <remarks>
-        /// Stornos werden gezählt, aber hier nicht gesendet — der Host muss sie über
-        /// seine eigene Cancel-API absetzen (die Wache sitzt im Submit). Wer das
-        /// verwechselt, sieht <see cref="FlattenExecution.Cancelled"/> als Absicht,
-        /// nicht als Beleg.
+        /// Cancels are counted but not sent here — the host must submit them via
+        /// its own cancel API (the guard sits in Submit). Anyone who confuses this
+        /// sees <see cref="FlattenExecution.Cancelled"/> as intent,
+        /// not as proof.
         /// </remarks>
         public FlattenExecution ExecuteFlatten(FlattenPlan plan)
         {

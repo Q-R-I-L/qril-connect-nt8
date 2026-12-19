@@ -7,9 +7,9 @@ using QrilConnector.Core;
 namespace QrilConnector.SelfTest
 {
     /// <summary>
-    /// Selbsttest ohne Testframework: jede Prüfung ist eine Zeile, jeder Fehlschlag
-    /// beendet mit Exit-Code 1. Damit ist ein grüner Lauf in CI und auf dem
-    /// Zielrechner derselbe Beweis, ohne NuGet-Testinfrastruktur.
+    /// Self-test without a test framework: every check is one line, every failure
+    /// ends with exit code 1. A green run in CI and on the target machine is thus
+    /// the same proof, without any NuGet test infrastructure.
     /// </summary>
     internal static class Program
     {
@@ -24,13 +24,13 @@ namespace QrilConnector.SelfTest
 
         private static int Main(string[] args)
         {
-            // Lastprüfstand: eigener Modus, damit der normale Selbsttest ohne Netz
-            // und ohne Zeitabhängigkeit bleibt (``--last <url> <s> <frames/s>``).
+            // Load test bench: its own mode so the normal self-test stays without
+            // network and without time dependency (``--last <url> <s> <frames/s>``).
             if (args.Length > 0 && args[0] == "--last") return LastProbe.Run(args);
-            //: Frame-Datei für die Gegenprobe auf der Python-Seite
+            //: Frame file for the cross-check on the Python side
             //: (`scripts/check_history_frames.py`).
             if (args.Length > 1 && args[0] == "--emit-history") return HistoryPipeChecks.Emit(args[1]);
-            //: Dasselbe für den Preis-Snapshot (OB-06), gelesen von `scripts/check_quote_frames.py`.
+            //: The same for the price snapshot (OB-06), read by `scripts/check_quote_frames.py`.
             if (args.Length > 1 && args[0] == "--emit-quote") return HistoryPipeChecks.EmitQuote(args[1]);
 
             Console.WriteLine("QrilConnector.SelfTest");
@@ -54,9 +54,9 @@ namespace QrilConnector.SelfTest
         }
 
         /// <summary>
-        /// Die Schalter aus `C:\qril\connect.json` (Audit-Befund S9 und die Rohr-Abschaltung).
-        /// Jede Zeile ist eine Entscheidung, die das Add-on sonst stillschweigend für den
-        /// Betreiber trifft — deshalb steht sie hier mit beiden Richtungen.
+        /// The switches from `C:\qril\connect.json` (audit finding S9 and the pipe kill switch).
+        /// Each line is a decision the add-on would otherwise make silently on behalf of the
+        /// operator — which is why it is listed here in both directions.
         /// </summary>
         private static void Schalter()
         {
@@ -96,9 +96,9 @@ namespace QrilConnector.SelfTest
         }
 
         /// <summary>
-        /// Die Orderwache aus <see cref="OrderGuard"/>: Limit, Allowlist,
-        /// Kill-Switch, Idempotenz, Bracket-Seite, Protokoll. Jede Prüfung ist ein
-        /// Befund aus dem Security-Audit (S1–S6), keine Erfindung.
+        /// The order guard from <see cref="OrderGuard"/>: limits, allowlist,
+        /// kill switch, idempotence, bracket side, audit log. Every check is a
+        /// finding from the security audit (S1–S6), not an invention.
         /// </summary>
         private static void OrderWache()
         {
@@ -112,10 +112,10 @@ namespace QrilConnector.SelfTest
                 var p = new OrderGuardPolicy
                 {
                     Enabled = true,
-                    //: Der Klassenstandard ist DryRun = true (fail-closed). Diese
-                    //: Prüfungen wollen aber den echten Sendefall belegen, also
-                    //: wird der Dry-Run hier ausdrücklich abgeschaltet — genau so,
-                    //: wie es eine Policy-Datei mit "dry_run": false tut.
+                    //: The class default is DryRun = true (fail-closed). These
+                    //: checks want to prove the real send case, so dry run is
+                    //: explicitly switched off here — exactly as a policy file
+                    //: with "dry_run": false does.
                     DryRun = false,
                     SimOnly = true,
                     MaxQuantity = maxMenge,
@@ -143,12 +143,12 @@ namespace QrilConnector.SelfTest
                     IsSimAccount = sim
                 };
 
-            // ── S1 Grundzustand: ohne Freigabe geht nichts ────────────────
+            // ── S1 initial state: nothing happens without clearance ───────
             var zu = new OrderGuard(OrderGuardPolicy.FailClosed(), uhr);
             Check("Standard-Policy weist ab (OrdersDisabled)",
                   zu.Check(Order("s1")).Code == GuardCode.OrdersDisabled);
 
-            // ── Freigabe, Limit, Idempotenz ───────────────────────────────
+            // ── Clearance, limit, idempotence ──────────────────────────────
             var wache = new OrderGuard(Politik(), uhr);
             Check("konforme Order wird freigegeben", wache.Check(Order("o1")).Allowed);
             Check("Kennung ist danach registriert", wache.Seen("o1"));
@@ -168,7 +168,7 @@ namespace QrilConnector.SelfTest
                   wache.Check(Order("")).Code == GuardCode.MissingClientOrderId);
             Check("abgewiesene Order wird NICHT als Kennung verbucht", !wache.Seen("o2"));
 
-            // ── S5 Bracket-Seite ──────────────────────────────────────────
+            // ── S5 bracket side ───────────────────────────────────────────
             var bracket = new OrderGuard(Politik(), uhr);
             Check("Kauf mit Stop über dem Einstieg wird abgewiesen",
                   bracket.Check(Order("b1", menge: 1m, preis: 100m, sl: 101m)).Code == GuardCode.BracketSideInvalid);
@@ -181,14 +181,14 @@ namespace QrilConnector.SelfTest
             Check("Market-Order mit Schutz wird abgewiesen (Seite nicht prüfbar)",
                   bracket.Check(Order("b5", preis: 0m, sl: 99m)).Code == GuardCode.BracketNeedsLimitPrice);
 
-            // ── S3 Kill-Switch ────────────────────────────────────────────
+            // ── S3 kill switch ────────────────────────────────────────────
             var notaus = new OrderGuard(Politik(), uhr);
             notaus.Halt("Operator");
             Check("Not-Aus weist ab", notaus.Check(Order("k1")).Code == GuardCode.KillSwitch);
             notaus.Resume();
             Check("nach Resume wieder offen", notaus.Check(Order("k1")).Allowed);
 
-            // ── S1 Ratio-Grenze und ihr Zeitfenster ───────────────────────
+            // ── S1 rate limit and its time window ─────────────────────────
             var takt = new OrderGuard(Politik(rate: 2), uhr);
             Check("Order 1 im Takt erlaubt", takt.Check(Order("t1")).Allowed);
             Check("Order 2 im Takt erlaubt", takt.Check(Order("t2")).Allowed);
@@ -196,7 +196,7 @@ namespace QrilConnector.SelfTest
             jetzt = jetzt.AddSeconds(61);
             Check("nach einer Minute wieder erlaubt", takt.Check(Order("t3")).Allowed);
 
-            // ── S6 Protokoll ──────────────────────────────────────────────
+            // ── S6 audit log ──────────────────────────────────────────────
             var audit = wache.Audit;
             Check("Protokoll enthält Ablehnungen", audit.Count >= 8, "Einträge: " + audit.Count);
             bool belegt = false;
@@ -204,7 +204,7 @@ namespace QrilConnector.SelfTest
                 if (e.Code == GuardCode.NotionalLimit && e.ClientOrderId == "o4") belegt = true;
             Check("Ablehnungsgrund steht mit Kennung im Protokoll", belegt);
 
-            // ── Idempotenz-Deckel bleibt begrenzt ─────────────────────────
+            // ── idempotence cap stays bounded ─────────────────────────────
             var eng = new OrderGuard(Politik(), uhr);
             eng.Policy.LedgerCapacity = 16;
             for (int n = 0; n < 40; n++) eng.Check(Order("c" + n.ToString()));
@@ -229,11 +229,11 @@ namespace QrilConnector.SelfTest
             Check("Preis bleibt String", root["body"]!["price"]!.GetValue<string>() == "18500.25");
             Check("Typ ohne Punkt hat leeren Kanal", Protocol.ChannelOf(Protocol.Heartbeat) == "");
 
-            // Ein Rahmen mit einer Liste, die per Add(string) entsteht — genau die
-            // Form, die der hello-Frame im Netz hat (accounts/instruments). Am
-            // 30.10.2026 brach damit die EMPFANGS-Aufgabe ab, sobald der Server das
-            // hello_ack schickte: "JsonSerializerOptions instance must specify a
-            // TypeInfoResolver". Kein Kanal, kein Tick — nur ein Absturz im Log.
+            // A frame with a list built via Add(string) — exactly the shape the
+            // hello frame has on the wire (accounts/instruments). On 30.10.2026
+            // this made the RECEIVE task abort as soon as the server sent
+            // hello_ack: "JsonSerializerOptions instance must specify a
+            // TypeInfoResolver". No channel, no tick — just a crash in the log.
             var liste = new JsonArray();
             liste.Add("PROVIDER-A");
             bool serialisierbar = true;
@@ -273,7 +273,7 @@ namespace QrilConnector.SelfTest
             Console.WriteLine("\nDatenqualität");
             Check("ok", DataQuality.Ok.ToWire() == "ok");
             Check("stale", DataQuality.Stale.ToWire() == "stale");
-            // „synthetic" ist nicht darstellbar: es gibt keinen Enum-Wert dafür.
+            // "synthetic" is not representable: there is no enum value for it.
             Check("kein synthetic-Wert im Vertrag",
                 !Enum.GetNames(typeof(DataQuality)).ToString()!.ToLowerInvariant().Contains("synthetic"));
         }
@@ -291,13 +291,12 @@ namespace QrilConnector.SelfTest
                 Check("3 Datensätze im Puffer", spool.Pending == 3);
 
                 spool.Enqueue("{\"n\":4}");
-                // REGEL 4a (10.12.2026): Verdraengt wird nur, was ausdruecklich
-                // entbehrlich ist. Ein Balken, ein Fill oder eine Kontomeldung
-                // existiert genau einmal und ist nicht nachbestellbar — bei vollem
-                // Puffer wird er UEBER die Kapazitaet geschrieben (gedrosselte
-                // Warnung im Log), nicht weggeworfen. Bis 04.12.2026 verwarf der
-                // Puffer unter Last genau diese Einmal-Frames (2,77 Mio. ohne einen
-                // einzigen Quote).
+                // RULE 4a (10.12.2026): only what is explicitly expendable is
+                // evicted. A bar, a fill or an account message exists exactly once
+                // and cannot be re-ordered — with a full spool it is written OVER
+                // capacity (throttled warning in the log), not thrown away. Until
+                // 04.12.2026 the spool under load discarded exactly these one-shot
+                // frames (2.77 M without a single quote).
                 Check("Einmal-Frame bei vollem Puffer wird nicht verworfen", spool.Dropped == 0);
                 Check("Puffer waechst ueber die Kapazitaet statt zu verlieren", spool.Pending == 4);
 
@@ -307,9 +306,9 @@ namespace QrilConnector.SelfTest
                 Check("neuester ist da", drained[3] == "{\"n\":4}");
             }
 
-            // Gegenprobe: was AUSDRUECKLICH entbehrlich ist (Ticks, Quotes), wird
-            // bei vollem Puffer weiterhin verdraengt — der Puffer darf nicht
-            // unbegrenzt wachsen, nur weil Frames hereinkommen.
+            // Counter-check: what is EXPLICITLY expendable (ticks, quotes) is
+            // still evicted when the spool is full — the spool must not grow
+            // without bound just because frames arrive.
             using (var spool = new FrameSpool(Path.Combine(dir, "entbehrlich.log"), maxRecords: 2))
             {
                 Check("entbehrlicher Frame angenommen", spool.Enqueue("{\"q\":1}", entbehrlich: true));
@@ -323,9 +322,9 @@ namespace QrilConnector.SelfTest
                       rest.Count == 2 && rest[0] == "{\"q\":2}" && rest[1] == "{\"q\":3}");
             }
 
-            // Dritte Richtung: der NEUE Frame ist entbehrlich, vorne liegt ein
-            // Einmal-Frame. Dann wird der Neue abgewiesen — der Bestand bleibt
-            // unangetastet, und der Verlust wird gezaehlt.
+            // Third direction: the NEW frame is expendable and a one-shot frame
+            // sits at the front. Then the new one is refused — the existing content
+            // stays untouched, and the loss is counted.
             using (var spool = new FrameSpool(Path.Combine(dir, "abweisung.log"), maxRecords: 1))
             {
                 spool.Enqueue("{\"bar\":1}");
@@ -335,9 +334,9 @@ namespace QrilConnector.SelfTest
                 Check("Einmal-Frame bleibt im Bestand", spool.Pending == 1);
             }
 
-            // Kerzenverlust bleibt null, solange keine Kerze verdraengt wird —
-            // und das ist der Vertrag: eine verworfene Kerze waere eine verlorene
-            // Minute Volumen, die der Server nicht nachholen kann.
+            // Bar loss stays zero as long as no bar is evicted — and that is
+            // the contract: a discarded bar would be a lost minute of volume
+            // that the server cannot make up.
             using (var spool = new FrameSpool(Path.Combine(dir, "kerzen.log"), maxRecords: 2))
             {
                 for (int i = 0; i < 5; i++)
@@ -347,9 +346,9 @@ namespace QrilConnector.SelfTest
                 Check("alle Kerzen liegen im Puffer", spool.Pending == 5);
             }
 
-            // Nach vollstaendigem Drain MUSS der Puffer weiter beschreibbar sein.
-            // Auf Windows scheiterte die Kompaktierung vorher am offenen Lese-Handle
-            // und liess den Schreibstrom geschlossen zurueck ("Cannot access a closed file").
+            // After a complete drain the spool MUST remain writable. On Windows
+            // compaction previously failed on the open read handle and left the
+            // write stream closed ("Cannot access a closed file").
             using (var spool = new FrameSpool(pfad, maxRecords: 10))
             {
                 for (int i = 0; i < 12; i++) spool.Enqueue("{\"d\":" + i + "}");
@@ -363,7 +362,7 @@ namespace QrilConnector.SelfTest
                 Check("neuer Frame ist lesbar", spool.Drain(10).Count == 1);
             }
 
-            // Neustart: der Checkpoint muss verhindern, dass alles erneut rausgeht.
+            // Restart: the checkpoint must prevent everything from going out again.
             using (var spool = new FrameSpool(pfad, maxRecords: 3))
             {
                 Check("nach Neustart nichts erneut senden", spool.Drain(10).Count == 0);
@@ -371,11 +370,11 @@ namespace QrilConnector.SelfTest
                 var zweite = spool.Drain(10);
                 Check("neuer Frame kommt nach Neustart", zweite.Count == 1 && zweite[0] == "{\"n\":5}");
             }
-            // QUOTE-VORRANG (30.10.2026): ab der halben Kapazitaet wird ein Quote
-            // gar nicht mehr angenommen. Vorher entschied erst der VOLLE Puffer
-            // ueber ihn — gemessen am Pruefstand verlor der Kurs damit genauso
-            // viel wie die Quotes (48 % / 48 %), obwohl Quotes zwei Drittel des
-            // Stroms sind. Der Vorrang muss also VOR dem Vollstand greifen.
+            // QUOTE PRIORITY (30.10.2026): from half capacity on, a quote is no
+            // longer accepted at all. Before, only the FULL spool decided about it
+            // — measured on the test bench, price data lost just as much as quotes
+            // (48 % / 48 %), although quotes are two thirds of the stream. So the
+            // priority must take effect BEFORE fullness.
             string pfad2 = Path.Combine(dir, "quotes.log");
             using (var spool = new FrameSpool(pfad2, maxRecords: 4))
             {
@@ -386,11 +385,11 @@ namespace QrilConnector.SelfTest
                 Check("Abweisung zaehlt als Quote", spool.DroppedQuotes == 1);
                 Check("abgewiesener Quote beruehrt den Bestand nicht", spool.Pending == 2);
 
-                // Kurs-Frame bei vollem Puffer: seit REGEL 4a wird ein Einmal-Frame
-                // NICHT mehr verdraengt, sondern ueber die Kapazitaet geschrieben.
-                // Die Zahl, die im Betrieb null bleiben muss, ist damit die
-                // richtige: DroppedKurs zaehlt nur noch ausdruecklich entbehrliche
-                // Frames. Verdraengung selbst ist oben in der Gegenprobe belegt.
+                // Price frame with a full spool: since RULE 4a a one-shot frame is
+                // NO longer evicted but written over capacity. The number that must
+                // stay zero in operation is therefore the right one: DroppedKurs now
+                // only counts explicitly expendable frames. Eviction itself is
+                // proven above in the counter-check.
                 spool.Enqueue("{\"type\":\"md.tick\",\"side\":\"last\"}");
                 spool.Enqueue("{\"type\":\"md.tick\",\"side\":\"last\"}");
                 spool.Enqueue("{\"type\":\"md.tick\",\"side\":\"last\"}");
@@ -400,16 +399,16 @@ namespace QrilConnector.SelfTest
                       spool.Dropped == spool.DroppedQuotes + spool.DroppedKurs);
             }
 
-            // ZWEI-PHASEN-VERDICHTUNG (30.10.2026): Die Kopie läuft ohne die Sperre,
-            // getauscht wird unter der Sperre. Der Offset-Versatz muss stimmen —
-            // sonst zeigt der Index hinter das Dateiende und es gehen Frames
-            // verloren, die nie gelesen wurden.
+            // TWO-PHASE COMPACTION (30.10.2026): the copy runs without the lock, the
+            // swap happens under the lock. The offset delta must be right —
+            // otherwise the index points past the end of the file and frames are
+            // lost that were never read.
             string pfad3 = Path.Combine(dir, "verdichten.log");
             using (var spool = new FrameSpool(pfad3, maxRecords: 40, wechselMindestgroesse: 0))
             {
                 for (int i = 0; i < 10; i++) spool.Enqueue("{\"n\":" + i + "}");
-                // 8 von 10 gelesen: der Lesestand liegt damit hinter der halben
-                // Datei — erst dann ist eine Verdichtung ueberhaupt faellig.
+                // 8 of 10 read: the read position is thereby past half of the
+                // file — only then is a compaction due at all.
                 var erste = spool.Read(8, out long ende);
                 spool.Commit(ende, erste.Count);
                 Check("8 gelesen, 2 offen", spool.Pending == 2, "offen: " + spool.Pending);
@@ -422,9 +421,9 @@ namespace QrilConnector.SelfTest
                 bool weiter = true;
                 try { spool.Enqueue("{\"nach\":1}"); } catch { weiter = false; }
                 Check("Puffer nach Segmentwechsel weiter beschreibbar", weiter);
-                // Nach dem vollstaendigen Lesen des Altsegments MUSS der Lesestand
-                // auf die neue Datei zurueckgefallen sein — sonst zeigt er hinter
-                // deren Anfang und der neue Frame waere unlesbar.
+                // After the old segment has been read completely, the read position
+                // MUST have fallen back to the new file — otherwise it points past
+                // its start and the new frame would be unreadable.
                 var nach = spool.Drain(10);
                 Check("neuer Frame nach dem Wechsel lesbar",
                       nach.Count == 1 && nach[0] == "{\"nach\":1}",
@@ -461,17 +460,17 @@ namespace QrilConnector.SelfTest
 
             Check("laufende Kerze wird noch nicht gemeldet", geschlossen.Count == 0);
 
-            // Neue Minute -> vorige Kerze wird final
+            // New minute -> previous bar becomes final
             agg.AddTick("CME_MINI:MNQ 12-26", 18501.00m, 1m, t0.AddSeconds(60));
             Check("Minutengrenze schliesst die Kerze", geschlossen.Count == 1);
             Check("OHLCV der geschlossenen Kerze stimmt",
                   geschlossen[0] == "21:00 18500.00/18502.50/18499.75/18499.75 v=6",
                   geschlossen.Count > 0 ? geschlossen[0] : "keine");
 
-            // Verspaeteter Tick aus der letzten Minute: wird NACHGERECHNET und die
-            // finale Kerze korrigiert erneut gemeldet (Bestand = Upsert). Frueher
-            // wurde er still verworfen — so entstanden ganze Minuten ohne Kerze,
-            // obwohl Ticks dafuer vorlagen (gemessen 22.10.).
+            // Late tick from the last minute: it is RECOMPUTED and the final bar
+            // is reported again corrected (upsert). Previously it was silently
+            // discarded — that is how whole minutes ended up without a bar even
+            // though ticks existed for them (measured 22.10.).
             agg.AddTick("CME_MINI:MNQ 12-26", 18499.50m, 9m, t0.AddSeconds(30));
             Check("verspaeteter Tick rechnet die finale Kerze nach", geschlossen.Count == 2,
                   "gemeldet: " + geschlossen.Count);
@@ -480,11 +479,11 @@ namespace QrilConnector.SelfTest
                   geschlossen.Count > 1 ? geschlossen[1] : "keine");
             Check("Nachrechnung wird gezaehlt", agg.Nachgerechnet == 1);
 
-            // Flush schliesst die offene Kerze (kein Tick mehr)
+            // Flush closes the open bar (no more ticks)
             agg.Flush(t0.AddSeconds(200));
             Check("Flush schliesst die offene Kerze", geschlossen.Count == 3);
 
-            // Keine Tick-Minute -> keine Kerze (keine Erfindung)
+            // No tick in a minute -> no bar (no invention)
             var agg2 = new BarAggregator(60);
             int anzahl = 0;
             agg2.OnBarClosed = (i, tf, ts, o, h, l, c, v) => anzahl++;
@@ -492,30 +491,30 @@ namespace QrilConnector.SelfTest
             agg2.Flush(t0.AddMinutes(5));
             Check("Minute ohne Tick erzeugt keine Kerze", anzahl == 1);
 
-            // Gemischte Zeitbasis: NT8 liefert die Ortszeit als "UTC" markiert. Vorher galt
-            // der erste Tick dadurch als Zukunft und jeder echte Tick als verspaetet —
-            // es entstand keine einzige Kerze (am Zielsystem gemessen, 22.10.).
+            // Mixed time base: NT8 delivers local time marked as "UTC". Previously the
+            // first tick therefore counted as future and every real tick as late —
+            // not a single bar was produced (measured on the target system, 22.10.).
             var agg3 = new BarAggregator(60);
             int kerzen3 = 0;
             agg3.OnBarClosed = (i, tf, ts, o, h, l, c, v) => kerzen3++;
             agg3.AddTick("Globex:MNQ 12-26", 18500m, 1m,
-                         DateTime.SpecifyKind(DateTime.Now, DateTimeKind.Utc));   // lokal als UTC
+                         DateTime.SpecifyKind(DateTime.Now, DateTimeKind.Utc));   // local = UTC
             agg3.AddTick("Globex:MNQ 12-26", 18501m, 1m, DateTime.UtcNow);
             agg3.Flush(DateTime.UtcNow.AddSeconds(70));
             Check("gemischte Zeitbasis erzeugt trotzdem eine Kerze", kerzen3 >= 1);
 
-            // Gegenprobe: ein zweiter Flush OHNE neuen Tick darf keine weitere Kerze
-            // erzeugen. Vorher entstanden so Kerzen mit Volumen 0 und alten Preisen.
+            // Counter-check: a second flush WITHOUT a new tick must not create
+            // another bar. Previously this produced bars with volume 0 and stale prices.
             int vorher = kerzen3;
             agg3.Flush(DateTime.UtcNow.AddSeconds(200));
             agg3.Flush(DateTime.UtcNow.AddSeconds(400));
             Check("Flush ohne neuen Tick erzeugt keine Phantom-Kerze", kerzen3 == vorher);
 
-            // ── Minute, deren erster Tick NACH dem Flush kommt ────────────────
-            // Der Flush schliesst die Vorminute und setzt den Zustand auf den neuen
-            // Bucket ohne Inhalt. Der erste Tick dieser Minute muss sie als "hat
-            // Inhalt" markieren, sonst faellt die ganze Minute aus (gemessen
-            // 23.10.: 20 von 53 Minuten ohne finale Kerze, Ticks lagen alle vor).
+            // ── Minute whose first tick arrives AFTER the flush ───────────────
+            // The flush closes the previous minute and sets the state to the new
+            // bucket without content. The first tick of this minute must mark it as
+            // "has content", otherwise the whole minute is missing (measured
+            // 23.10.: 20 of 53 minutes without a final bar, ticks were all present).
             var agg6 = new BarAggregator(60);
             var b6 = new System.Collections.Generic.List<string>();
             agg6.OnBarClosed = (i, tf, ts, o, h, l, c, v) =>
@@ -532,18 +531,18 @@ namespace QrilConnector.SelfTest
                   b6.Count > 1 && b6[1] == "21:01 7601/7602/7601/7602 v=4",
                   b6.Count > 1 ? b6[1] : "keine");
 
-            // ── Zukunftstempel darf keine Minute verschlucken ──────────────
-            // Ein einzelner Tick mit Zeitstempel aus der Folge-Minute schob den Bucket
-            // vor; danach galt jeder echte Tick der laufenden Minute als verspaetet und
-            // wurde verworfen (Ursache der leeren Minuten am 22.10.). Jetzt wird auf die
-            // laufende Minute geklemmt.
+            // ── Future timestamp must not swallow a minute ─────────────────
+            // A single tick with a timestamp from the following minute pushed the
+            // bucket forward; afterwards every real tick of the current minute counted
+            // as late and was discarded (cause of the empty minutes on 22.10.). Now it
+            // is clamped to the current minute.
             var agg5 = new BarAggregator(60);
             var zeiten = new List<DateTime>();
             agg5.OnBarClosed = (i, tf, ts, o, h, l, c, v) => zeiten.Add(ts);
             DateTime jetzt5 = DateTime.UtcNow;
             agg5.AddTick("Globex:ES 12-26", 7600m, 1m, jetzt5.AddMinutes(-30).AddSeconds(10));
-            agg5.AddTick("Globex:ES 12-26", 7601m, 1m, jetzt5.AddMinutes(30));   // Zukunft
-            agg5.AddTick("Globex:ES 12-26", 7602m, 1m, jetzt5);                  // echt
+            agg5.AddTick("Globex:ES 12-26", 7601m, 1m, jetzt5.AddMinutes(30));   // future
+            agg5.AddTick("Globex:ES 12-26", 7602m, 1m, jetzt5);                  // real
             agg5.Flush(jetzt5.AddMinutes(2));
             bool keine_zukunft = true;
             foreach (var z in zeiten) if (z > jetzt5.AddMinutes(1)) keine_zukunft = false;
@@ -552,9 +551,9 @@ namespace QrilConnector.SelfTest
             Check("Zukunfts-Tick verschluckt die laufende Minute nicht", zeiten.Count >= 2,
                   "Kerzen: " + zeiten.Count);
 
-            // Sekundenkerzen: der Bucket MUSS aus der Aggregator-Dauer kommen. Mit dem
-            // fest eingebauten "% 60" lieferte ein 1s-Aggregator Minutenkerzen unter der
-            // Kennung "1s" (am Zielsystem gesehen: ts_open auf :00).
+            // Second bars: the bucket MUST come from the aggregator duration. With the
+            // hard-coded "% 60", a 1s aggregator delivered minute bars under the id
+            // "1s" (seen on the target system: ts_open at :00).
             var aggS = new BarAggregator(1);
             var sekunden = new List<(string tf, DateTime ts, decimal c)>();
             aggS.OnBarClosed = (i, tf, ts, o, h, l, c, v) => sekunden.Add((tf, ts, c));
@@ -568,10 +567,10 @@ namespace QrilConnector.SelfTest
                   sekunden.Count == 2 && sekunden[0].ts.Second == 30 && sekunden[1].ts.Second == 31,
                   string.Join(",", sekunden.ConvertAll(x => x.ts.ToString("HH:mm:ss"))));
 
-            // Ein Schwall über mehrere Sekunden: JEDE Sekunde mit Tick muss als
-            // finale Kerze kommen. Am Zielsystem kamen nur 20 von 56 Sekunden an
-            // (12:49) — die Zwischen-Buckets gingen verloren, weil der Aggregator
-            // nur EINEN offenen und EINEN letzten geschlossenen Bucket fuehrt.
+            // A burst over several seconds: EVERY second with a tick must arrive as a
+            // final bar. On the target system only 20 of 56 seconds arrived
+            // (12:49) — the intermediate buckets were lost because the aggregator
+            // only keeps ONE open and ONE last closed bucket.
             var aggB = new BarAggregator(1);
             var proSekunde = new Dictionary<int, decimal>();
             aggB.OnBarClosed = (i, tf, ts, o, h, l, c, v) => proSekunde[ts.Second] = v;
@@ -583,7 +582,7 @@ namespace QrilConnector.SelfTest
             Check("jede Sekunde mit Tick ergibt eine finale Kerze (10/10)",
                   proSekunde.Count == 10, "Kerzen: " + proSekunde.Count);
 
-            // Stoerung im Schwall: ein Tick kommt verspaetet (eine Sekunde zurueck).
+            // Disruption in the burst: one tick arrives late (one second back).
             var aggC = new BarAggregator(1);
             var cSek = new HashSet<int>();
             aggC.OnBarClosed = (i, tf, ts, o, h, l, c, v) => cSek.Add(ts.Second);
@@ -591,7 +590,7 @@ namespace QrilConnector.SelfTest
             aggC.AddTick("Globex:MES 12-26", 7600m, 1m, tC);
             aggC.AddTick("Globex:MES 12-26", 7601m, 1m, tC.AddSeconds(1));
             aggC.AddTick("Globex:MES 12-26", 7602m, 1m, tC.AddSeconds(2));
-            aggC.AddTick("Globex:MES 12-26", 7603m, 1m, tC.AddMilliseconds(500)); // verspaetet
+            aggC.AddTick("Globex:MES 12-26", 7603m, 1m, tC.AddMilliseconds(500)); // late
             aggC.Flush(tC.AddSeconds(3));
             Check("verspaeteter Tick loescht keine Sekundenkerze", cSek.Count == 3,
                   "Kerzen: " + string.Join(",", cSek));
@@ -619,8 +618,8 @@ namespace QrilConnector.SelfTest
                                new DateTime(2026, 10, 21, 21, 0, 0, DateTimeKind.Utc));
             Check("ein Tick wurde gepuffert", client.Pending == 1);
 
-            // Kommando vom Server: die Sperre muss AUCH hier greifen. Ein Server, der
-            // versehentlich sendet, darf keine Order ausloesen.
+            // Command from the server: the block must ALSO take effect here. A server
+            // that sends by mistake must not trigger an order.
             var host = new FakeHost();
             using var cmdClient = new ConnectorClient(opt, host);
             cmdClient.HandleExecCommand(new ServerMessage("exec.submit", new JsonObject
@@ -642,21 +641,21 @@ namespace QrilConnector.SelfTest
         }
 
         /// <summary>
-        /// Import-Bloecke gelten erst mit Serverquittung als gesendet.
+        /// Import blocks count as sent only once the server acknowledges them.
         /// </summary>
         /// <remarks>
-        /// Der Befund vom 23.10. ist die Begruendung: der Client meldete
-        /// „5,86 Mio Ticks gesendet\", der Server hatte 1,23 Mio — 3.481 Bloecke
-        /// waren still verloren, weil eine gerissene Sitzung den Puffer-Rest
-        /// verwarf. Diese Pruefung haelt die Gegenmaßnahme fest: offen bleiben,
-        /// quittieren, fehlende erneut schicken.
+        /// The finding of 23.10. is the reason: the client reported
+        /// "5.86 M ticks sent", the server had 1.23 M — 3,481 blocks
+        /// were silently lost because a dropped session discarded the spool
+        /// remainder. This check pins down the countermeasure: stay open,
+        /// acknowledge, re-send missing ones.
         /// </remarks>
         /// <summary>
-        /// Vollbestand der Positionen (P0-WP2 Stufe 2.3). Geprüft wird die
-        /// DRAHTFORM, nicht NT8: der Server verlangt account_id, snapshot_id,
-        /// taken_at, complete und positions — fehlt eines, weist er den Frame ab
-        /// (``body_field_missing``). Zusätzlich: ``flat_instruments`` ist immer
-        /// ein Array (nie null) und ``complete`` bleibt boolesch.
+        /// Full positions snapshot (P0-WP2 stage 2.3). The WIRE SHAPE is checked,
+        /// not NT8: the server requires account_id, snapshot_id, taken_at, complete
+        /// and positions — if one is missing it rejects the frame
+        /// (``body_field_missing``). In addition: ``flat_instruments`` is always
+        /// an array (never null) and ``complete`` stays boolean.
         /// </summary>
         private static void PositionsBestand()
         {
@@ -670,10 +669,10 @@ namespace QrilConnector.SelfTest
                     ["avg_price"] = "29825.25"
                 }
             };
-            // JsonArray mit STRINGS per Collection-Initialisierer erzeugt
-            // "customized" JsonValues, die mit frischen JsonSerializerOptions
-            // NICHT serialisierbar sind (gemessen 28.10.: InvalidOperationException).
-            // Deshalb der params-Konstruktor.
+            // A JsonArray with STRINGS built via a collection initializer creates
+            // "customized" JsonValues that are NOT serializable with fresh
+            // JsonSerializerOptions (measured 28.10.: InvalidOperationException).
+            // Hence the params constructor.
             var flach = new JsonArray("MES 12-26");
             var f = new Frame(Protocol.PositionsSnapshot, new JsonObject
             {
@@ -696,9 +695,9 @@ namespace QrilConnector.SelfTest
             Check("flat_instruments ist immer ein Array", body["flat_instruments"] is JsonArray);
             Check("Menge als Dezimalstring", body["positions"]![0]!["qty"]!.GetValue<string>() == "-2");
             Check("Kanalableitung stimmt", Protocol.ChannelOf(Protocol.PositionsSnapshot) == "acct");
-            // Gegenprobe mit einem BESTEHENDEN Frame, das schon immer Listen
-            // traegt: wenn dieses scheitert, ist der Serialisierer das Problem,
-            // nicht der neue Bestandsframe.
+            // Counter-check with an EXISTING frame that has always carried lists:
+            // if this one fails, the serializer is the problem, not the new
+            // snapshot frame.
             bool buchOk = true;
             try
             {
@@ -715,13 +714,12 @@ namespace QrilConnector.SelfTest
         }
 
         /// <summary>
-        /// Vollbestand der Orders (Paket 4 des NT8-Auftrags). Geprüft wird die
-        /// DRAHTFORM und die Wiederverwendbarkeit des Arrays: der Server weist
-        /// einen Frame ohne account_id, snapshot_id, taken_at, complete oder
-        /// orders ab. ``PublishOrdersSnapshot`` klont die Liste, weil ein
-        /// JsonNode genau EINEN Parent hat — derselbe Knoten in zwei Rahmen
-        /// wirft "The node already has a parent", und das ist am Zielsystem
-        /// schon passiert.
+        /// Full orders snapshot (package 4 of the NT8 assignment). The WIRE SHAPE
+        /// and the reusability of the array are checked: the server rejects a frame
+        /// without account_id, snapshot_id, taken_at, complete or orders.
+        /// ``PublishOrdersSnapshot`` clones the list because a JsonNode has exactly
+        /// ONE parent — the same node in two frames throws "The node already has a
+        /// parent", and that has already happened on the target system.
         /// </summary>
         private static void Orderbestand()
         {
@@ -768,8 +766,8 @@ namespace QrilConnector.SelfTest
             Check("Zustand als Rohwert", body["orders"]![0]!["state_raw"]!.GetValue<string>() == "Working");
             Check("Kanalableitung stimmt", Protocol.ChannelOf(Protocol.OrdersSnapshot) == "acct");
 
-            // Derselbe JsonArray zweimal veröffentlichen: der Klon im Kern muss
-            // das tragen, sonst wirft der zweite Aufruf.
+            // Publish the same JsonArray twice: the clone in the core must support
+            // that, otherwise the second call throws.
             string dir = Path.Combine(Path.GetTempPath(), "qril_ord_snap_" + Guid.NewGuid().ToString("N"));
             var opt = new ConnectorOptions
             {
@@ -802,8 +800,8 @@ namespace QrilConnector.SelfTest
                 Check("Puffer kennt Kerzenverluste getrennt",
                       client.DroppedBars == 0 && client.DroppedBarVolume == 0m);
 
-                // complete=false + Fehlertext müssen unverändert ankommen: der
-                // Server darf daraus NICHTS ableiten (kein "fehlt = storniert").
+                // complete=false + error text must arrive unchanged: the server must
+                // NOT derive anything from it (no "missing = cancelled").
                 client.PublishOrdersSnapshot("A1", "s3", DateTime.UtcNow, false, new JsonArray(),
                                              "Disconnected", "Account.Orders nicht lesbar");
                 Check("unvollständiger Bestand wird trotzdem gemeldet", client.Pending == 3);
@@ -812,15 +810,15 @@ namespace QrilConnector.SelfTest
         }
 
         /// <summary>
-        /// Ergaenzungsauftrag §1: Zaehler fuer erfasst/gepuffert/gesendet/
-        /// bestaetigt/verworfen, getrennt nach Trades, Quotes und Balken.
-        /// Geprueft wird die Zaehlweise — nicht die Anzeige.
+        /// Supplementary assignment §1: counters for captured/spooled/sent/
+        /// confirmed/discarded, separated by trades, quotes and bars.
+        /// What is checked is the counting — not the display.
         /// </summary>
         private static void Uebertragungsnachweis()
         {
             Console.WriteLine("\nUebertragungsnachweis (§1)");
 
-            // Art-Einteilung: dieselbe Grenze wie beim Puffer-Vorrang.
+            // Kind classification: the same boundary as in spool priority.
             Check("last-Tick ist ein Trade", Integritaet.Art(Protocol.Tick, "last") == "trade");
             Check("bid-Tick ist ein Quote", Integritaet.Art(Protocol.Tick, "bid") == "quote");
             Check("ask-Tick ist ein Quote", Integritaet.Art(Protocol.Tick, "ask") == "quote");
@@ -830,7 +828,7 @@ namespace QrilConnector.SelfTest
             var z = new Integritaet();
             z.ErfasstUndGepuffert("trade", "Globex:NQ 12-26", true);
             z.ErfasstUndGepuffert("trade", "Globex:NQ 12-26", true);
-            z.ErfasstUndGepuffert("quote", "Globex:NQ 12-26", false);   // Puffer voll
+            z.ErfasstUndGepuffert("quote", "Globex:NQ 12-26", false);   // spool full
             z.GesendetAusJson("{\"v\":1,\"type\":\"md.tick\",\"body\":{\"instrument_id\":\"Globex:NQ 12-26\",\"side\":\"last\"}}");
             z.Bestaetigt("md.tick|Globex:NQ 12-26", 41);
 
@@ -849,20 +847,20 @@ namespace QrilConnector.SelfTest
             Check("Instrumentenzaehler vorhanden",
                   json["instrumente"]!["Globex:NQ 12-26"]!["erfasst"]!.GetValue<long>() == 3);
 
-            // Zwei Epochen duerfen nie addiert werden: die Kennung unterscheidet sie.
+            // Two epochs must never be added: the id distinguishes them.
             var zweite = new Integritaet();
             Check("Epoche ist je Lauf eigenstaendig",
                   !string.Equals(z.Epoche, zweite.Epoche, StringComparison.Ordinal));
 
-            // Verworfen ohne Artbezug (Sammel-Skip beim Verbindungsaufbau) landet in der Summe.
+            // Discarded without a kind (aggregate skip on connection setup) lands in the total.
             z.VerworfenVeraltet(6425);
             Check("veraltete Frames ohne Art in der Summe",
                   z.ToJson()["summe"]!["verworfen"]!.GetValue<long>() == 6426);
 
-            // Deckel gegen uebergrosse Frames (Befund 19.11.2026: 1 605 Instrumente
-            // = 287 525 B, jeder Sitzungsaufbau brach in Frame.ToJson() ab und das
-            // Geraet lief in eine Reconnect-Schleife). Die Einzelzeilen sind
-            // Diagnose, die Summen sind Buchhaltung.
+            // Cap against oversized frames (finding 19.11.2026: 1 605 instruments
+            // = 287 525 B, every session setup aborted in Frame.ToJson() and the
+            // device fell into a reconnect loop). The individual rows are
+            // diagnostics, the totals are accounting.
             var viele = new Integritaet();
             for (int i = 0; i < 2000; i++)
                 viele.ErfasstUndGepuffert("trade", "Globex:INST " + i.ToString("D4"), true);
@@ -885,9 +883,9 @@ namespace QrilConnector.SelfTest
             Check("hello mit 2 000 Instrumenten bleibt unter MaxFrameBytes",
                   helloBytes <= Protocol.MaxFrameBytes);
 
-            // Ohne Deckel waere genau dieser Frame zu gross — der Nachweis, dass der
-            // Deckel die Ursache trifft und nicht nur die Zeilenzahl. Nachgebaut mit
-            // der Zeilenform, die der Zaehler vor dem Deckel geschrieben hat.
+            // Without the cap this exact frame would be too large — proof that the
+            // cap hits the cause and not just the row count. Rebuilt with the row
+            // shape the counter wrote before the cap.
             var ungedeckelt = new JsonObject();
             for (int i = 0; i < 2000; i++)
             {
@@ -910,7 +908,7 @@ namespace QrilConnector.SelfTest
             }
             Check("ungedeckelter Block sprengt MaxFrameBytes", zuGross);
 
-            // Am echten Client: Publizieren zaehlt, ohne dass gesendet wurde.
+            // On the real client: publishing counts without anything having been sent.
             string dir = Path.Combine(Path.GetTempPath(), "qril_integ_" + Guid.NewGuid().ToString("N"));
             var opt = new ConnectorOptions
             {
@@ -963,8 +961,8 @@ namespace QrilConnector.SelfTest
             client.HistQuittungFuerTest(job, 3);
             Check("nach allen Quittungen ist nichts offen", client.HistOffen(job) == 0);
 
-            // Server meldet beim Abschluss einen fehlenden Block: der muss
-            // erneut raus, sonst endet der Import als FERTIG ueber einer Luecke.
+            // On completion the server reports a missing block: it must go out
+            // again, otherwise the import ends as DONE over a gap.
             var records2 = new JsonArray { new JsonObject { ["ts"] = "2026-10-22T14:01:00Z",
                                                             ["price"] = "100.50", ["size"] = "2" } };
             client.PublishHistChunk(job, 4, "CME_MINI:NQ1!", records2);
@@ -981,7 +979,7 @@ namespace QrilConnector.SelfTest
             public string HostVersion => "8.1.2.0";
             public IEnumerable<string> Accounts => new[] { "PROVIDER-A" };
             public IEnumerable<string> AvailableInstruments => new[] { "MNQ", "NQ", "GC" };
-            /// <summary>Kontohistorie für den Test: ein runder Trade.</summary>
+            /// <summary>Account history for the test: one round trade.</summary>
             public IEnumerable<AccountTrade> ReadAccountTrades(string accountId, DateTime? from, DateTime? to)
             {
                 return new[]

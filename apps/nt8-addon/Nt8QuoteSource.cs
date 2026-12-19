@@ -1,15 +1,15 @@
-// Die NT8-Hälfte von OB-06: ein Preis, ein Zeitstempel, sonst nichts.
+﻿// The NT8 half of OB-06: one price, one timestamp, nothing else.
 //
-// Warum `BarsRequest` mit Tick-Periode und nicht `Instrument.MarketData`: ein
-// Marktdaten-Abo liefert Bid/Ask nur, wenn der Anbieter eines hat — und ohne Abo
-// gar nichts. Ein `BarsRequest` ist der billige, immer vorhandene Weg zu „was war
-// der letzte Preis" und trägt seinen eigenen Zeitstempel mit. Genau der wird
-// gesendet; das Alter des Preises rechnet der Agent aus zwei Draht-Zahlen und
-// nicht aus seiner Uhr.
+// Why `BarsRequest` with tick period and not `Instrument.MarketData`: a
+// market data subscription delivers Bid/Ask only if the provider has one — and without a
+// subscription nothing at all. A `BarsRequest` is the cheap, always available way to "what was
+// the last price" and carries its own timestamp. Exactly that is
+// sent; the age of the price is computed by the agent from two wire numbers and
+// not from its clock.
 //
-// Was hier ABSICHTLICH nicht passiert: Bid/Ask schätzen, den letzten Preis
-// „auffrischen" oder einen Snapshot wiederholen, bis er frisch aussieht. Ein
-// veralteter Preis ist eine Information; ein geglätteter ist eine Falschaussage.
+// What deliberately does NOT happen here: estimating Bid/Ask, "refreshing" the last price
+// or repeating a snapshot until it looks fresh. A
+// stale price is information; a smoothed one is a false statement.
 
 using System;
 using System.Globalization;
@@ -20,10 +20,10 @@ using QrilConnector.Core;
 
 namespace QrilConnector.Nt8
 {
-    /// <summary>Liest den letzten handelbaren Preis eines Kontrakts als Snapshot.</summary>
+    /// <summary>Reads the last tradable price of a contract as a snapshot.</summary>
     public sealed class Nt8QuoteSource : IQuoteSource
     {
-        /// <summary>Ein Tick-Abruf ist klein; 15 s sind grosszügig und halten das Rohr frei.</summary>
+        /// <summary>A tick request is small; 15 s is generous and keeps the pipe free.</summary>
         private const int TimeoutSeconds = 15;
 
         private readonly Action<string> _log;
@@ -62,8 +62,8 @@ namespace QrilConnector.Nt8
             long lastUs = HistoryWire.ToUnixMicros(time.ToUniversalTime());
             long takenUs = HistoryWire.ToUnixMicros(DateTime.UtcNow);
 
-            //: Bid/Ask bleiben leer. Dieses Add-on haelt fuer dieses Instrument kein
-            //: Buch-Abo; ein Wert hier waere erfunden. Der Agent zeigt „not reported".
+            //: Bid/Ask remain empty. This add-on holds no book subscription for this
+            //: instrument; a value here would be invented. The agent shows "not reported".
             return new QuoteSnapshot
             {
                 Instrument = request.Instrument,

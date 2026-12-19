@@ -1,15 +1,15 @@
-// Selbsttest der Pipe-Seite von WP-04 — der C#-Hälfte des Protokolls 1.
+// Self-test of the pipe side of WP-04 — the C# half of protocol 1.
 //
-// Kein NinjaTrader, kein Windows, keine Netzverbindung: der Dienst läuft über
-// einen Duplex-Speicherstrom, die Quelle ist eine Attrappe. Damit ist die
-// Rahmung (Gruss, Sequenz, Blockgrenze, Hash, Abschluss, benannter Fehlschlag)
-// auf DIESER Maschine geprüft — was noch fehlt, ist der echte BarsRequest, und
-// das steht als Grenze in KNOWN_LIMITATIONS.md statt in einer Behauptung.
+// No NinjaTrader, no Windows, no network connection: the service runs over
+// a duplex memory stream, the source is a stub. This tests the framing
+// (greeting, sequence, block boundary, hash, completion, named failure)
+// on THIS machine — what is still missing is the real BarsRequest, and
+// that is recorded as a limit in KNOWN_LIMITATIONS.md instead of as a claim.
 //
-// Der wichtigste Prüfpunkt ist der GOLDENE HASH: er wurde mit der PYTHON-Seite
-// (`qril_connect.history.canonical_row`, `hashlib.sha256`) über genau diese drei
-// Zeilen gebildet. Stimmen die Hashes überein, meinen beide Implementierungen
-// dieselben Bytes — der Vertrag ist dann nicht nur beschrieben, sondern belegt.
+// The most important check point is the GOLDEN HASH: it was computed with the PYTHON
+// side (`qril_connect.history.canonical_row`, `hashlib.sha256`) over exactly these
+// three rows. If the hashes match, both implementations mean
+// the same bytes — the contract is then not only described but proven.
 
 using System;
 using System.Collections.Generic;
@@ -27,7 +27,8 @@ namespace QrilConnector.SelfTest
     {
         private static int _fehler;
 
-        /// <summary>Von der Python-Seite berechnet: hashlib.sha256 über die drei canonical rows.</summary>
+        /// <summary>Computed by the Python side: hashlib.sha256 over the three
+        /// canonical rows.</summary>
         private const string GoldenSha =
             "0f175c16b4f73292fe8231bad8cd32911eb715abf47371481f9e7e26b5dc86e1";
 
@@ -109,10 +110,10 @@ namespace QrilConnector.SelfTest
         }
 
         /// <summary>
-        /// Schreibt einen vollständigen Durchlauf als Frame-Datei (je Zeile ein
-        /// Frame). Damit kann die PYTHON-Seite dieselben Frames mit ihrem echten
-        /// `HistoryStream` lesen — der Beweis über die Sprachgrenze hinweg,
-        /// ohne dass ein Agent an einem echten Rohr hängen muss.
+        /// Writes a complete run as a frame file (one frame per line). That lets
+        /// the PYTHON side read the same frames with its real `HistoryStream` —
+        /// the proof across the language boundary, without an agent having to
+        /// hang off a real pipe.
         /// </summary>
         public static int Emit(string path)
         {
@@ -125,8 +126,8 @@ namespace QrilConnector.SelfTest
         }
 
         /// <summary>
-        /// Schreibt einen Snapshot-Durchlauf als Frame-Datei, damit die Python-Seite ihn
-        /// mit ihrem echten `quotes.snapshot()` lesen kann (Gegenprobe über die Sprachgrenze).
+        /// Writes a snapshot run as a frame file so the Python side can read it
+        /// with its real `quotes.snapshot()` (cross-check across the language boundary).
         /// </summary>
         public static int EmitQuote(string path)
         {
@@ -185,7 +186,7 @@ namespace QrilConnector.SelfTest
             Check("Stream-Hash == von Python berechneter Hash", sha == GoldenSha, sha);
         }
 
-        /// <summary>Ein voller Durchlauf: Gruss, Anfrage, Blöcke, Abschluss.</summary>
+        /// <summary>A full run: greeting, request, blocks, completion.</summary>
         private static void GluecklicherAbruf()
         {
             List<JsonObject> frames = Fahre(DreiZeilen(), Anfrage("req-1"), out _);
@@ -215,7 +216,7 @@ namespace QrilConnector.SelfTest
             Check("Abschluss trägt die Quelle der Zeilen", done != null && Text(done, "source") == "fake");
         }
 
-        /// <summary>`max_rows_per_block` ist eine Grenze, keine Empfehlung.</summary>
+        /// <summary>`max_rows_per_block` is a limit, not a recommendation.</summary>
         private static void Blockgrenze()
         {
             List<JsonObject> frames = Fahre(DreiZeilen(), Anfrage("req-2", maxRows: 1), out _);
@@ -240,7 +241,7 @@ namespace QrilConnector.SelfTest
                 doneT != null && Text(doneT, "truncated") == "true");
         }
 
-        /// <summary>Jede Ablehnung ist ein benannter Fehlschlag — kein offenes Rohr.</summary>
+        /// <summary>Every rejection is a named failure — not an open pipe.</summary>
         private static void AbgelehnteAnfragen()
         {
             var source = new FakeSource(DreiZeilen());
@@ -320,11 +321,10 @@ namespace QrilConnector.SelfTest
             catch (HistoryRefused r) { refused = r.Code == "BAD_REQUEST"; }
             Check("Frame über 4 MiB wird verweigert, nicht geschrieben", refused);
 
-            //: Ein Block, der die halbe Grenze reisst, muss geteilt werden — sonst
-            //: kippt der nächste Frame in den Fehler. Hier treibt die BYTE-Grenze
-            //: die Teilung (max_rows_per_block ist mit 5000 bewusst gross): 300
-            //: Zeilen mit einem langen Kontraktnamen sind zusammen über 2 MiB,
-            //: einzeln weit darunter.
+            //: A block that breaches half the limit must be split — otherwise the
+            //: next frame tips into the error. Here the BYTE limit drives the split
+            //: (max_rows_per_block is deliberately large at 5000): 300 rows with a
+            //: long contract name together exceed 2 MiB, individually far below.
             string langerKontrakt = new string('X', 20000);
             var viele = new List<HistoryRow>();
             for (int i = 0; i < 300; i++)
@@ -349,7 +349,7 @@ namespace QrilConnector.SelfTest
             Check("Hash über alle Blöcke hinweg gleich dem Hash der Quelle", hashOk);
         }
 
-        // -- Preis-Snapshot (OB-06) -----------------------------------------------
+        // -- Price snapshot (OB-06) ------------------------------------------------
 
         private sealed class FakeQuoteSource : IQuoteSource
         {
@@ -441,7 +441,7 @@ namespace QrilConnector.SelfTest
                 snapshotBuch != null && Text(snapshotBuch, "bid") == "21038.25"
                 && Text(snapshotBuch, "ask") == "21038.75");
 
-            //: Ein Add-on ohne Quote-Quelle darf nicht so tun, als hätte es eine.
+            //: An add-on without a quote source must not pretend it has one.
             var ohne = new AddonServer(new FakeSource(DreiZeilen()), "0.2.0", "8.1.8.4");
             var quelleOhne = new FakeSource(DreiZeilen());
             List<JsonObject> framesOhne = Fahre(ohne, QuoteAnfrage("q-3"), out _);
@@ -463,12 +463,12 @@ namespace QrilConnector.SelfTest
                 error == null ? "kein hist.error" : Text(error, "detail"));
         }
 
-        // -- OB-07: der dritte Befehl auf demselben Rohr --------------------------
+        // -- OB-07: the third command on the same pipe -----------------------------
 
         /// <summary>
-        /// `order.submit`: der Gruss entscheidet, was angeboten wird, und eine Ablehnung ist eine
-        /// Antwort (order.rejected), keine Verbindungsstörung. Der Sink hier ist ein Stub — die
-        /// Wache selbst wird in <see cref="OrderGatewayChecks"/> geprüft.
+        /// `order.submit`: the greeting decides what is offered, and a rejection is a
+        /// response (order.rejected), not a connection failure. The sink here is a stub — the
+        /// guard itself is checked in <see cref="OrderGatewayChecks"/>.
         /// </summary>
         private static void Orders()
         {
@@ -485,7 +485,7 @@ namespace QrilConnector.SelfTest
                 gruss2.Count > 0 && Features(gruss2[0]).Contains("orders"),
                 gruss2.Count == 0 ? "kein Gruss" : string.Join(",", Features(gruss2[0])));
 
-            // Ohne client_order_id: eine Order, die man nicht wiederfindet, wird nicht uebergeben.
+            // Without client_order_id: an order you cannot find again is not passed on.
             List<JsonObject> ohneKennung = Fahre(mitSink, OrderAnfrage(null), out _);
             JsonObject? fehler = Finde(ohneKennung, OrderWire.TypeRejected, 0);
             Check("order.submit ohne client_order_id ⇒ order.rejected BAD_REQUEST",
@@ -493,7 +493,7 @@ namespace QrilConnector.SelfTest
                 fehler == null ? "keine Antwort" : Text(fehler, "code"));
             Check("… und der Sink wurde nicht gerufen", sink.Aufrufe == 0, sink.Aufrufe.ToString());
 
-            // Gueltige Absicht: der Sink entscheidet, die Antwort traegt seine Kennung.
+            // Valid intent: the sink decides, the response carries its id.
             List<JsonObject> gueltig = Fahre(mitSink, OrderAnfrage("qrc-selftest-1"), out _);
             JsonObject? ack = Finde(gueltig, OrderWire.TypeAck, 0);
             Check("order.submit ⇒ order.ack mit der Kennung der Plattform",
@@ -505,7 +505,7 @@ namespace QrilConnector.SelfTest
                 && sink.Letzte.OrderType == "LIMIT" && sink.Letzte.LimitPrice == 21000.5m,
                 sink.Letzte == null ? "nichts angekommen" : sink.Letzte.OrderType + "/" + sink.Letzte.Quantity);
 
-            // Der Sink lehnt ab: die Antwort nennt den Grund, das Rohr bleibt heil.
+            // The sink rejects: the response names the reason, the pipe stays intact.
             var abweisend = new FakeOrderSink { Allow = false };
             var mitAbweisend = new AddonServer(new FakeSource(DreiZeilen()), "0.2.0", "8.1.8.4", null, quelle, abweisend);
             List<JsonObject> abgelehnt = Fahre(mitAbweisend, OrderAnfrage("qrc-selftest-2"), out _);
@@ -514,7 +514,7 @@ namespace QrilConnector.SelfTest
                 nein != null && Text(nein, "detail").Contains("Orderwache"),
                 nein == null ? "keine Antwort" : Text(nein, "detail"));
 
-            // Falsche Seite: der Rahmen ist unvollstaendig, bevor der Host ihn sieht.
+            // Wrong side: the frame is incomplete before the host sees it.
             var falsch = OrderAnfrage("qrc-selftest-3");
             falsch["side"] = "HOLD";
             List<JsonObject> seite = Fahre(mitSink, falsch, out _);
@@ -555,7 +555,7 @@ namespace QrilConnector.SelfTest
             return aus;
         }
 
-        /// <summary>Ein Sink, der nichts tut ausser zu antworten — die Wache ist nicht sein Thema.</summary>
+        /// <summary>A sink that does nothing but respond — the guard is not its concern.</summary>
         private sealed class FakeOrderSink : IOrderSink
         {
             public bool Allow = true;
@@ -571,7 +571,7 @@ namespace QrilConnector.SelfTest
             }
         }
 
-        // -- Prüfstand: Duplex-Speicherstrom --------------------------------------
+        // -- Test bench: duplex memory stream -------------------------------------
 
         private static List<JsonObject> Fahre(List<HistoryRow> rows, JsonObject request, out FakeSource source,
                                              bool truncated = false)
@@ -605,8 +605,8 @@ namespace QrilConnector.SelfTest
                     JsonObject? frame = Lese(client);
                     if (frame == null) break;
                     frames.Add(frame);
-                    //: Nach dem Abschluss ist der Durchlauf zu Ende; der Dienst
-                    //: wartet auf die nächste Verbindung, nicht auf mehr Zeilen.
+                    //: After completion the run is over; the service
+                    //: waits for the next connection, not for more lines.
                     string type = Typ(frame);
                     if (type == "hist.done" || type == "quote.done" || type == "hist.error") break;
                 }
@@ -672,9 +672,9 @@ namespace QrilConnector.SelfTest
         }
 
         /// <summary>
-        /// Zwei Speicherpuffer, die sich wie ein Rohr verhalten: was die eine Seite
-        /// schreibt, liest die andere, und ein leerer Puffer blockiert (statt EOF zu
-        /// melden). Damit läuft derselbe Code wie am echten Rohr, nur ohne Windows.
+        /// Two memory buffers that behave like a pipe: what one side writes the other
+        /// reads, and an empty buffer blocks (instead of reporting EOF). That way the
+        /// same code runs as on a real pipe, just without Windows.
         /// </summary>
         private sealed class DuplexStream
         {

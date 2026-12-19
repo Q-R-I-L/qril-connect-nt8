@@ -1,19 +1,19 @@
 #!/usr/bin/env bash
-# Setzt die Branch-Protection für `main`.
+# Set branch protection for `main`.
 #
-# Warum ein PAT und kein Deploy Key: Branch-Protection ist eine Settings-Operation
-# über die REST-API. Ein Deploy Key authentifiziert nur Git-Transport, er kann
-# keine Repository-Einstellungen ändern.
+# Why a PAT and not a deploy key: branch protection is a settings operation
+# via the REST API. A deploy key only authenticates Git transport; it cannot
+# change repository settings.
 #
-# Nutzung:
-#   GITHUB_TOKEN=<dein-PAT> ./scripts/protect-main.sh
+# Usage:
+#   GITHUB_TOKEN=<your-PAT> ./scripts/protect-main.sh
 #
-# ACHTUNG: Ein privates Repository auf einem kostenlosen Benutzerkonto lehnt
-# Branch-Protection ab (HTTP 403, "Upgrade to GitHub Pro or make this repository
-# public"). Das Skript sagt das dann auch so — es ist keine Fehlkonfiguration.
+# ATTENTION: A private repository on a free user account rejects
+# branch protection (HTTP 403, "Upgrade to GitHub Pro or make this repository
+# public"). The script reports exactly that — it is not a misconfiguration.
 #
-# Der Token wird nur an api.github.com gesendet, nie geloggt, nie in eine Datei
-# geschrieben. Nach dem Lauf widerrufen, wenn er nicht weiter gebraucht wird.
+# The token is sent only to api.github.com, never logged, never written to a
+# file. Revoke it after the run if it is not needed further.
 
 set -euo pipefail
 

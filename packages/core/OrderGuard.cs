@@ -5,9 +5,9 @@ using System.Globalization;
 namespace QrilConnector.Core
 {
     /// <summary>
-    /// Warum eine Order abgelehnt wurde. <see cref="Allow"/> ist der einzige Wert,
-    /// der eine Order durchlässt — jede Erweiterung des Enums ist damit
-    /// fail-closed, ohne dass jemand daran denken muss.
+    /// Why an order was rejected. <see cref="Allow"/> is the only value
+    /// that lets an order through — any extension of the enum is therefore
+    /// fail-closed without anyone having to think about it.
     /// </summary>
     public enum GuardCode
     {
@@ -26,46 +26,46 @@ namespace QrilConnector.Core
         BracketNeedsLimitPrice,
 
         /// <summary>
-        /// Alles geprüft, nichts gesendet: der Dry-Run hat die Order durchgelassen,
-        /// aber der Host darf sie nicht abschicken. Eigener Code, damit im Protokoll
-        /// steht, was passiert <em>wäre</em> — ein „Allow" ohne Send wäre gelogen.
+        /// Everything checked, nothing sent: the dry run let the order through,
+        /// but the host must not submit it. Its own code so the log shows
+        /// what <em>would</em> have happened — an "Allow" without a send would be a lie.
         /// </summary>
         DryRun,
 
         /// <summary>
-        /// Die Wache hat zugestimmt, der Host (NT8) hat die Order nicht angenommen.
-        /// Kein Wachen-Urteil, sondern ein Sendefehler — für den Aufrufer aber
-        /// dasselbe Ergebnis: nichts ist draussen.
+        /// The guard agreed, the host (NT8) did not accept the order.
+        /// Not a guard verdict but a send error — yet the same result for the
+        /// caller: nothing is out there.
         /// </summary>
         HostRefused
     }
 
     /// <summary>
-    /// Grenzen der Orderwache. Der Vorgabewert ist absichtlich „alles aus":
-    /// ein frisch installiertes Produkt darf keine Order senden, nur weil es läuft.
+    /// Limits of the order guard. The default is deliberately "everything off":
+    /// a freshly installed product must not send orders just because it is running.
     /// </summary>
     public sealed class OrderGuardPolicy
     {
-        /// <summary>Ohne diesen Schalter wird jede Order abgewiesen (Vorgabe: false).</summary>
+        /// <summary>Without this switch every order is refused (default: false).</summary>
         public bool Enabled { get; set; }
 
         /// <summary>
-        /// Standard AN: die Wache urteilt, der Host sendet nicht. Ein frisch
-        /// konfiguriertes Produkt soll erst zeigen, was es senden würde, bevor es
-        /// sendet — und ein vergessener Schalter darf keine Order kosten.
+        /// Dry run ON by default: the guard judges, the host does not send. A freshly
+        /// configured product should first show what it would send before it
+        /// actually sends — and a forgotten switch must not cost an order.
         /// </summary>
         public bool DryRun { get; set; } = true;
 
-        /// <summary>Nur Simulationskonten. Ein Live-Konto braucht eine eigene Freigabe.</summary>
+        /// <summary>Simulation accounts only. A live account needs its own approval.</summary>
         public bool SimOnly { get; set; } = true;
 
-        /// <summary>Konten, an die überhaupt gesendet werden darf. Leer = keines.</summary>
+        /// <summary>Accounts that may be sent to at all. Empty = none.</summary>
         public HashSet<string> AllowedAccounts { get; } =
             new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         public decimal MaxQuantity { get; set; } = 5m;
 
-        /// <summary>Menge × Preis. Bei Preis 0 (Market) greift die Grenze nicht — dafür die Menge.</summary>
+        /// <summary>Quantity × price. At price 0 (market) this limit does not apply — the quantity limit does.</summary>
         public decimal MaxNotional { get; set; } = 5000m;
 
         public int MaxOrdersPerMinute { get; set; } = 20;
@@ -76,11 +76,11 @@ namespace QrilConnector.Core
 
         public int AuditCapacity { get; set; } = 256;
 
-        /// <summary>Ein Zustand, in dem nichts durchgeht. Für Tests und für den Start.</summary>
+        /// <summary>A state in which nothing gets through. For tests and for startup.</summary>
         public static OrderGuardPolicy FailClosed() => new OrderGuardPolicy();
     }
 
-    /// <summary>Was die Wache über eine beabsichtigte Order wissen muss — nichts davon kommt aus NT8.</summary>
+    /// <summary>What the guard must know about an intended order — none of it comes from NT8.</summary>
     public sealed class OrderIntentView
     {
         public string AccountId { get; set; } = string.Empty;
@@ -103,9 +103,9 @@ namespace QrilConnector.Core
         public bool Allowed => Code == GuardCode.Allow;
 
         /// <summary>
-        /// Die Order hat alle Regeln bestanden — nur der Sendeschritt fehlt
-        /// (Dry-Run). Getrennt von <see cref="Allowed"/>, weil „durchgelassen"
-        /// und „gesendet werden darf" hier zwei verschiedene Fragen sind.
+        /// The order passed all rules — only the send step is missing
+        /// (dry run). Separate from <see cref="Allowed"/>, because "let through"
+        /// and "may be sent" are two different questions here.
         /// </summary>
         public bool WouldSend => Code == GuardCode.Allow || Code == GuardCode.DryRun;
 
@@ -140,20 +140,20 @@ namespace QrilConnector.Core
     }
 
     /// <summary>
-    /// Die vier Sicherheitslücken, die im Audit als P0 standen, als eine Stelle:
-    /// Limit (S1), Konto-Allowlist (S2), Kill-Switch (S3), Idempotenz (S4) — plus
-    /// Audit-Trail (S6) und die Bracket-Seitenprüfung (S5).
+    /// The four security gaps that stood as P0 in the audit, in one place:
+    /// limit (S1), account allowlist (S2), kill switch (S3), idempotency (S4) — plus
+    /// audit trail (S6) and the bracket side check (S5).
     /// </summary>
     /// <remarks>
-    /// Bauart, nicht Disziplin:
+    /// By design, not by discipline:
     /// <list type="number">
-    /// <item>Der Standard ist <see cref="OrderGuardPolicy.FailClosed"/> — ohne
-    /// ausdrückliche Konfiguration geht keine Order durch.</item>
-    /// <item>Die Kennung wird im selben Schritt registriert, in dem „erlaubt"
-    /// entschieden wird. Ein zweiter Submit mit derselben Kennung kann sich nicht
-    /// dazwischenschieben, auch nicht aus zwei Threads.</item>
-    /// <item>Jede Ablehnung wird protokolliert. Ein stiller Reject ist im Betrieb
-    /// nicht von „Order nie angekommen" zu unterscheiden.</item>
+    /// <item>The default is <see cref="OrderGuardPolicy.FailClosed"/> — without
+    /// explicit configuration no order gets through.</item>
+    /// <item>The identifier is registered in the same step in which "allowed"
+    /// is decided. A second submit with the same identifier cannot slip in
+    /// between, not even from two threads.</item>
+    /// <item>Every rejection is logged. A silent reject cannot be distinguished in
+    /// operation from "order never arrived".</item>
     /// </list>
     /// </remarks>
     public sealed class OrderGuard
@@ -178,7 +178,7 @@ namespace QrilConnector.Core
         public bool Halted { get { lock (_sync) return _halted; } }
         public string HaltReason { get { lock (_sync) return _haltReason; } }
 
-        /// <summary>Not-Aus: ab jetzt geht nichts mehr durch, bis <see cref="Resume"/>.</summary>
+        /// <summary>Emergency stop: from now on nothing gets through until <see cref="Resume"/>.</summary>
         public void Halt(string reason)
         {
             lock (_sync)
@@ -201,15 +201,15 @@ namespace QrilConnector.Core
         }
 
         /// <summary>
-        /// Übernimmt eine neu gelesene Policy <em>in dieselbe Wache</em>.
+        /// Adopts a newly read policy <em>into the same guard</em>.
         /// </summary>
         /// <remarks>
-        /// Warum nicht einfach eine neue <see cref="OrderGuard"/> bauen: das
-        /// Kennungsregister und das Not-Aus hängen an der Instanz. Eine neue Wache
-        /// würde beide vergessen — nach einem Policy-Reload wäre eine doppelte
-        /// Order wieder möglich und ein Not-Aus still aufgehoben. Der Not-Aus
-        /// bleibt deshalb hier grundsätzlich stehen; ihn hebt nur
-        /// <see cref="Resume"/> auf.
+        /// Why not simply build a new <see cref="OrderGuard"/>: the identifier
+        /// registry and the emergency stop are tied to the instance. A new guard
+        /// would forget both — after a policy reload a duplicate order would be
+        /// possible again and an emergency stop would be silently lifted. The emergency
+        /// stop therefore stays in place here by principle; only
+        /// <see cref="Resume"/> lifts it.
         /// </remarks>
         public void UpdatePolicy(OrderGuardPolicy next)
         {
@@ -232,13 +232,13 @@ namespace QrilConnector.Core
             }
         }
 
-        /// <summary>Snapshot des Protokolls (neueste zuletzt).</summary>
+        /// <summary>Snapshot of the log (newest last).</summary>
         public IReadOnlyList<OrderAuditEntry> Audit
         {
             get { lock (_sync) return new List<OrderAuditEntry>(_audit); }
         }
 
-        /// <summary>Wird eine Kennung schon verbucht? Nur für Diagnose, nicht für Entscheidungen.</summary>
+        /// <summary>Is an identifier already recorded? For diagnostics only, not for decisions.</summary>
         public bool Seen(string clientOrderId)
         {
             lock (_sync) return !string.IsNullOrEmpty(clientOrderId) && _ledger.ContainsKey(clientOrderId);
@@ -260,13 +260,13 @@ namespace QrilConnector.Core
         }
 
         /// <summary>
-        /// Urteilen, ohne etwas zu verbuchen: keine Kennung, kein Ratelimit, keine
-        /// Protokollzeile. Für Pläne, die der Betreiber erst sehen soll.
+        /// Judge without recording anything: no identifier, no rate limit, no
+        /// log line. For plans the operator should see first.
         /// </summary>
         /// <remarks>
-        /// Der Unterschied zu <see cref="Check"/> ist genau die Buchführung. Wer eine
-        /// Vorschau ausführt, muss sie danach noch einmal durch <see cref="Check"/>
-        /// schicken — ein Plan ist keine Freigabe.
+        /// The difference to <see cref="Check"/> is exactly the bookkeeping. Anyone
+        /// who executes a preview must send it through <see cref="Check"/> again
+        /// afterwards — a plan is not an approval.
         /// </remarks>
         public OrderDecision Preview(OrderIntentView intent)
         {
@@ -280,13 +280,13 @@ namespace QrilConnector.Core
         }
 
         /// <summary>
-        /// Eine Zeile ins Protokoll schreiben, ohne eine Entscheidung zu fällen.
+        /// Write a line into the log without making a decision.
         /// </summary>
         /// <remarks>
-        /// Gebraucht wird das für Senderfehler: die Wache hat „Allow" entschieden und
-        /// protokolliert, danach hat NT8 die Order nicht angenommen. Ohne diese Zeile
-        /// stünde „Allow" im Protokoll und niemand könnte später sagen, ob die Order
-        /// draussen war.
+        /// This is needed for send errors: the guard decided "Allow" and
+        /// logged it, then NT8 did not accept the order. Without this line
+        /// the log would say "Allow" and nobody could later tell whether the order
+        /// was out there.
         /// </remarks>
         public void Note(OrderIntentView intent, GuardCode code, string reason)
         {
@@ -352,9 +352,9 @@ namespace QrilConnector.Core
                     _recentAllows.Count + " Orders in der letzten Minute, Grenze " +
                     _policy.MaxOrdersPerMinute);
 
-            // Dry-Run: alles geprüft, nichts verbucht. Weder die Kennung noch das
-            // Ratelimit werden verbraucht — es wurde nichts gesendet, also darf der
-            // Dry-Run den echten Versand danach nicht blockieren.
+            // Dry run: everything checked, nothing recorded. Neither the identifier nor
+            // the rate limit is consumed — nothing was sent, so the dry run must not
+            // block the real send afterwards.
             if (_policy.DryRun)
             {
                 return OrderDecision.Reject(GuardCode.DryRun,
@@ -364,21 +364,21 @@ namespace QrilConnector.Core
                     ", Konto " + i.AccountId + ") — nicht abgeschickt");
             }
 
-            // Eine Vorschau verbucht nichts: sonst würde ein geplanter Flatten die
-            // Kennungen verbrauchen, und die Ausführung desselben Plans wäre ein Doppel.
+            // A preview records nothing: otherwise a planned flatten would consume the
+            // identifiers, and executing the same plan would be a duplicate.
             if (!verbuchen) return OrderDecision.Ok;
 
-            // Registrierung im selben Schritt wie die Freigabe: ein zweiter Lauf
-            // mit derselben Kennung sieht sie ab jetzt.
+            // Registration in the same step as the approval: a second run
+            // with the same identifier sees it from now on.
             _ledger[i.ClientOrderId] = jetzt;
             _recentAllows.Add(jetzt);
             return OrderDecision.Ok;
         }
 
         /// <summary>
-        /// Schutzorder müssen auf der richtigen Seite des Einstiegs liegen. Bei
-        /// einer Market-Order gibt es keinen Einstiegspreis — dann ist die Seite
-        /// nicht prüfbar, und geraten wird hier nicht.
+        /// Protective orders must lie on the correct side of the entry. A market
+        /// order has no entry price — then the side cannot be checked, and
+        /// nothing is guessed here.
         /// </summary>
         private static OrderDecision PruefeBracket(OrderIntentView i)
         {
@@ -445,10 +445,10 @@ namespace QrilConnector.Core
                 if (e.Value < grenze) alt.Add(e.Key);
             foreach (string k in alt) _ledger.Remove(k);
 
-            // Kapazität: die ältesten fliegen raus. Eine Idempotenz-Tabelle, die
-            // unbegrenzt wächst, ist ein Speicherleck; eine, die zu früh vergisst,
-            // lässt Doppel-Orders zu — deshalb Retention UND Deckel, und der Deckel
-            // ist großzügig.
+            // Capacity: the oldest are evicted. An idempotency table that grows
+            // without bound is a memory leak; one that forgets too early
+            // allows duplicate orders — hence retention AND a cap, and the cap
+            // is generous.
             if (_ledger.Count > Math.Max(16, _policy.LedgerCapacity))
             {
                 List<KeyValuePair<string, DateTime>> alle = new List<KeyValuePair<string, DateTime>>(_ledger);

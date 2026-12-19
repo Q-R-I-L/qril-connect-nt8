@@ -32,7 +32,7 @@ from .config import state_root
 SIDES = ("BUY", "SELL")
 ORDER_TYPES = ("MARKET", "LIMIT")
 
-#: Rahmentypen auf dem Rohr. Dieselben Zeichenketten wie `OrderWire` in `packages/core`.
+#: Frame types on the wire. The same strings as `OrderWire` in `packages/core`.
 TYPE_ORDER_REQUEST = "order.submit"
 TYPE_ORDER_ACK = "order.ack"
 TYPE_ORDER_REJECTED = "order.rejected"
@@ -91,14 +91,14 @@ class OrderRequest:
     def as_frame(self, request_id: str) -> dict[str, Any]:
         payload: dict[str, Any] = {
             "type": TYPE_ORDER_REQUEST,
-            # `id` ist der Name, den das Rohrprotokoll fuer die Anfragekennung fuehrt; ein zweiter
-            # Name (`request_id`) waere eine zweite Wahrheit auf demselben Draht.
+            # `id` is the name the wire protocol uses for the request id; a second name
+            # (`request_id`) would be a second truth on the same wire.
             "id": request_id,
             "account": self.account,
             "instrument": self.instrument,
             "side": self.side,
-            # Ganzzahlig, wenn es ganzzahlig ist: das Rohr kennt Futures-Mengen als int, und ein
-            # "1.0" waere dort ein Rahmenfehler, obwohl die Absicht eindeutig ist.
+            # Integral when it is integral: the wire knows futures quantities as int, and a
+            # "1.0" would be a frame error there, even though the intent is unambiguous.
             "quantity": int(self.quantity) if float(self.quantity).is_integer() else self.quantity,
             "order_type": self.order_type,
             "client_order_id": self.client_order_id or f"qrc-{request_id[:12]}",

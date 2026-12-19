@@ -154,12 +154,11 @@ def _badge(status: str) -> str:
 
 
 def _index(claims: list[dict[str, Any]]) -> str:
-    """Die öffentliche Produktseite: Problem, Versprechen, Belege, ein Weg zum Ausprobieren.
+    """The public product page: problem, promise, evidence, a way to try it.
 
-    Keine Zahl ohne Quelle, kein Bild, das es nicht gibt. Die Screenshots zeigen die
-    Browser-Oberfläche des Agenten — das gestaltete Windows-Fenster ist noch nicht
-    fotografiert, und ein Konzeptbild dafür einzusetzen wäre genau die Behauptung, die
-    dieses Projekt nicht macht.
+    No number without a source, no image that does not exist. The screenshots show the
+    agent's browser interface — the styled Windows window has not been photographed yet,
+    and using a concept image for it would be exactly the claim this project does not make.
     """
     shipped = sum(1 for claim in claims if claim.get("status") == "shipped")
     return f"""
@@ -363,8 +362,8 @@ def build(
         (out / name).write_bytes(payload)
         written.append({"path": name, "bytes": len(payload), "sha256": hashlib.sha256(payload).hexdigest()})
 
-    # Die Bilder liegen im Baum (`website/shots/`), nicht nur im Deployment: eine Seite, die auf
-    # Dateien zeigt, die es im Repo nicht gibt, ist keine reproduzierbare Seite.
+    # The images live in the tree (`website/shots/`), not only in the deployment: a page that
+    # points to files that do not exist in the repo is not a reproducible page.
     shots = root / "website" / "shots"
     if shots.is_dir():
         target = out / "shots"
