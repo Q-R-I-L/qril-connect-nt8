@@ -108,8 +108,10 @@ tool says which part of the data it could not judge; and no README claim lacks a
 - [~] Installer, NinjaScript import archive, uninstall (WP-09, second half): `qrconnect
       release-bundle` writes `install.ps1`/`install.sh`, `uninstall.ps1`/`uninstall.sh`, the
       NinjaScript sources, the wheel and `SHA256SUMS` — 17 members, built and inspected at
-      `integration/0.2` on 2026-11-23. Open: a real Windows run; no host has executed the
-      PowerShell path yet.
+      `integration/0.2` on 2026-11-23. Windows run measured: install/uninstall exit 0 on
+      `vmd210001` (2026-12-16, `C:\qril\qcn-install-test`) and in a fresh Windows profile
+      (2026-12-19, after fixing the missing `tzdata` dependency on Windows; `docs/TEST-MATRIX.md`
+      §17.4b). Open: a fresh Windows **VM** (gate 2) and a signed `.exe`.
 - [x] Rollover report (WP-13, second half): `qrconnect rollover` checks the declared rolls against
       the files (double-covered days, manifest drift), prints each seam with both volumes and the
       unadjusted gap, and flags a calendar roll into thin volume. The GUI half is part of WP-14.

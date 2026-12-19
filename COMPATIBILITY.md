@@ -7,7 +7,8 @@ says so. Nothing is listed as supported because it "should" work.
 
 | Item | Value | Verification |
 |---|---|---|
-| NinjaTrader 8 | **8.1.8.4** | `NinjaTrader.Core.dll` file version read on the host, 06.11.2026 |
+| NinjaTrader 8 | **8.1.8.4** | `NinjaTrader.Core.dll` file version read on the host, 06.11.2026; `net48` add-on build 0 errors |
+| NinjaTrader 8 | **8.1.9.3** | `vmd210001`, 2026-12-16: `net48` add-on build 0 errors, live history + tick pull over protocol 1 and reference comparison PASS (`docs/audit/WP-04-LIVE-PULL-2026-12-16.md`) |
 | .NET Framework | 4.8 | add-on target framework; loaded by NinjaTrader |
 | Windows | Windows Server, no desktop session needed for build | build + self-test run |
 | Add-on target | `net48` | builds against the installed NinjaTrader assemblies |

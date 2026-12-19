@@ -18,9 +18,9 @@ Rules for reading it:
 
 | Level | Evidence | State |
 |---|---|---|
-| Unit tests | 576 tests across `tests/test_*.py`; `pytest -q` in CI on Linux, macOS and Windows, Python 3.10 and 3.13 | done |
+| Unit tests | 723 tests across `tests/test_*.py` on `docs/status-2026-12-19` (720 on `main` @ `8217a1a`, 2026-12-17); `pytest -q` in CI on Linux, macOS and Windows, Python 3.10 and 3.13 | done |
 | Contract tests | `tests/test_contracts.py` (13 schemas, negative mutations), `tests/test_contracts_generated.py`, `qrconnect types --check`, `node packages/sdk-typescript/scripts/check.mjs`, `check-client.mjs` | done |
-| Export parity | `tests/test_verify.py` (independent reference in, findings out), `tests/test_integrity.py::test_two_exports_are_byte_identical`; against real NT8 output: **open** — needs the NT8 reference window (release gate 2) | partial |
+| Export parity | `tests/test_verify.py` (independent reference in, findings out), `tests/test_integrity.py::test_two_exports_are_byte_identical`; against real NT8 output: **measured 2026-12-16** — MNQ 12-26 1m, trade day 2026-12-11, 1,380/1,380 rows, offset 0, PASS (`docs/audit/WP-04-LIVE-PULL-2026-12-16.md` §7) | done |
 | Data integrity | `tests/test_integrity.py`, `tests/test_demo.py` (exactly three deliberate defects), `tests/test_tick.py`, `tests/test_snapshots.py`, `tests/test_rollover.py` | done |
 | Import/export round-trip | `tests/test_tick.py::test_read_back_roundtrip`, `tests/test_examples.py`, `tests/test_depth.py` | done |
 | API tests | `tests/test_api.py` (28 checks: token on every path, paging, SSE, no write methods), `tests/test_mcp.py`, `tests/test_ui.py` | done |
@@ -29,7 +29,7 @@ Rules for reading it:
 | Security tests | `tests/test_api.py` (no token → 401 before routing, non-loopback refused), `tests/test_ui.py` (single-use pairing, HttpOnly cookie, hostile names), `tests/test_report.py` (escaping), `tests/test_logs.py` + `tests/test_diagnostics.py` (redaction), gitleaks job, `dependencies` job (pip-audit over the declared runtime deps) | done |
 | Performance tests | `benchmarks/benchmark.py`, numbers and machine in `BENCHMARK.md`, memory regression held by `tests/test_sorter.py` (byte-equality, not a threshold); **no CI threshold** — a slow runner would fail an honest build | partial |
 | Soak tests | **open** — no multi-hour run has been recorded; it needs the NT8 history path to be live, otherwise it soaks a synthetic loop | open |
-| NT8 version compatibility | `COMPATIBILITY.md` states the tested version (8.1.8.4); `net48` build 0 errors against it; **a matrix over several NT8 versions: open** — each version needs a licensed host | partial |
+| NT8 version compatibility | `COMPATIBILITY.md` names **8.1.8.4** (net48 build 0 errors) and **8.1.9.3** (net48 build 0 errors, live history pull + reference export 2026-12-16); **a matrix over several NT8 versions: open** — each version needs a licensed host | partial |
 | SIM order end-to-end | **open** — needs a licensed Windows host, a SIM account and the operator's approval (§17.3) | open |
 
 ## §17.2 Critical cases
@@ -58,13 +58,13 @@ Rules for reading it:
 | Gate | State | Evidence or reason |
 |---|---|---|
 | No known critical security findings | closed for what was audited | `docs/audit/WP-02-EXTRACTION-AUDIT.md` (S1–S11 closed or accepted), gitleaks, pip-audit; the order path is merged to `main` but not armed (release decision open) |
-| No unexplained deviations in reference tests | **open** | needs the NT8 reference window (2 contracts, 5–10 days, NT8's own CSV export). Until then the README says the claim is unproven — that is the rule, not the excuse |
+| No unexplained deviations in reference tests | **closed (measured 2026-12-16)** | MNQ 12-26 1m, trade day 2026-12-11: NT8 Historical Data Manager export vs the pipe pull — reference rows 1,380, dataset rows 1,380, matched 1,380 (100.0 %), best offset 0 min, status PASS, `summary {}`; OHLCV row comparison 0 mismatches (`docs/audit/WP-04-LIVE-PULL-2026-12-16.md` §7) |
 | No unprotected external order endpoints | closed | no order endpoint exists in any released build; the guard is fail-closed and `DryRun` defaults to on (merged to `main` in `13c8830`, still not armed) |
 | No unauthorised data uploads | closed | nothing leaves the machine by default; the QRIL transport is unimplemented and refuses with exit 1 (`tests/test_qril.py`) |
 | No export marked successful when incomplete | closed | `COMPLETE` only after the last partition, `PARTIAL` + `interrupted_by` on any exception (`tests/test_export.py`) |
 | No false real-time or completeness claims | closed | `UNKNOWN` is the default verdict without a calendar; quotes are a snapshot and say so; the website build refuses a claim without evidence (`tests/test_website.py`, `qrconnect site --check`) |
-| Documented NT8 compatibility | partial | `COMPATIBILITY.md` names one tested version; a matrix over versions needs licensed hosts |
-| Install and uninstall test passed | partial | clean-venv install and uninstall are in the CI `package` job; the installer-free path is the CI `executable` job (PyInstaller on ubuntu and windows: `version`, `doctor`, calendar templates, demo export, agent start) plus `tests/test_agent.py` and `tests/test_launcher.py`; the PowerShell installer and the signed Windows `.exe` have not run on a licensed host |
+| Documented NT8 compatibility | partial | `COMPATIBILITY.md` names 8.1.8.4 and 8.1.9.3 as verified; a wider matrix needs licensed hosts |
+| Install and uninstall test passed | partial | clean-venv install and uninstall are in the CI `package` job; the installer-free path is the CI `executable` job plus `tests/test_agent.py` and `tests/test_launcher.py`; the PowerShell installer ran on Windows 2026-12-16 (`C:\qril\qcn-install-test`) and in a **fresh Windows profile** 2026-12-19 (`docs/TEST-MATRIX.md` §17.4b, after fixing the missing `tzdata` dependency). Still open: a fresh Windows **VM** and the signed `.exe` / SmartScreen |
 | SIM order matrix passed | **open** | requires the licensed Windows host and the operator's explicit approval — no order function may be released before it |
 
 ## §17.4 Measured runs — 2026-11-26 (Windows maintenance window + gate proofs)

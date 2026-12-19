@@ -79,8 +79,14 @@ production feed, and that is a decision, not a build.
   C:\qril\qcn-install-test` created a venv, installed pyarrow 26.0.1 + qril-connect 0.2.0.dev0,
   `qrconnect doctor` ok, exit 0; `uninstall.ps1 -KeepState` removed the venv, exit 0. And the
   net48 add-on built from `main` @ `c301cfe` is installed in NT8 8.1.9.3 on that host and serves
-  the pipe (0.7.1, 0 errors, self-test 301 green). Still unproved: the same steps on a **fresh**
-  Windows VM (gate 2), and a signed `.exe` / SmartScreen.
+  the pipe (0.7.1, 0 errors, self-test 301 green). Measured 2026-12-19 in a **brand-new local
+  Windows profile** (new user, no prior state, `vmd210001`): the first run exposed a missing
+  runtime dependency — Windows has no IANA time-zone database, so `qrconnect demo` failed with
+  `ModuleNotFoundError: No module named 'tzdata'` after a green `doctor`; fixed on
+  `fix/windows-tzdata-dependency` (`tzdata; sys_platform == "win32"` in the wheel, doctor loads a
+  real zone). Rerun: install → doctor → demo → validate → uninstall all as documented, exit 0/0/0/2/0,
+  dataset untouched (`docs/TEST-MATRIX.md` §17.4b). Still unproved: the same steps on a **fresh
+  Windows VM** (gate 2), and a signed `.exe` / SmartScreen.
 - **QRIL pairing is a member feature and has no transport.** An account is required, the endpoint
   must be qril.io, and staging without an active member pairing is refused. What the tool cannot do
   is verify the membership — that only the QRIL API can, and there is no API in this release. The local record exists (scoped, expiring, revocable offline)
