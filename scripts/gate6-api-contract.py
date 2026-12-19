@@ -8,7 +8,7 @@ document; a path that answers 500 is a bug behind it. Both are findings.
 Write paths are probed with a body that must be refused, so nothing is created: the point is that
 the documented error code arrives, not that an export happens.
 
-    python scripts/gate6-api-contract.py --base http://127.0.0.1:8765 --token-file <pfad> [--dataset NAME]
+    python scripts/gate6-api-contract.py --base http://127.0.0.1:8765 --token-file <path> [--dataset NAME]
 
 Exit 0 = every documented path answers as documented, 1 = at least one finding.
 """
@@ -21,9 +21,9 @@ import sys
 import urllib.error
 import urllib.request
 
-#: Grundstock, den jede Antwort tragen darf: 401 steht an jedem Pfad, 503 heißt "kein Preis auf dem
-#: Rohr" und ist bei den Quotes dokumentiert. Der eigentliche Maßstab ist aber das Dokument selbst —
-#: ein Status, den die Spec für diesen Pfad nennt, ist dokumentiert; alles andere ist ein Befund.
+#: Baseline every response may carry: 401 applies to every path, 503 means "no price on the
+#: pipe" and is documented for quotes. The real yardstick, however, is the document itself —
+#: a status the spec names for this path is documented; anything else is a finding.
 BASE_ALLOWED = {401, 503}
 
 
@@ -38,7 +38,7 @@ def call(base: str, method: str, path: str, token: str, body: dict | None = None
             return response.status, response.read().decode("utf-8", "replace")
     except urllib.error.HTTPError as error:
         return error.code, error.read().decode("utf-8", "replace")
-    except Exception as error:  # noqa: BLE001 - Netzwege sind hier Teil der Messung
+    except Exception as error:  # noqa: BLE001 — network paths are part of the measurement
         return 0, str(error)
 
 
@@ -80,10 +80,10 @@ def main() -> int:
                 body = {}
             documented = {int(code) for code in item[method].get("responses", {}) if code.isdigit()}
             status, answer = call(args.base, method.upper(), concrete, token, body)
-            # Ein Stream antwortet nie "fertig": /v1/events haelt die Verbindung offen, also zaehlt
-            # der Statuskopf, den der Server schickt, nicht ein gelesener Rumpf.
+            # A stream never answers "done": /v1/events keeps the connection open, so the
+            # status header the server sends counts, not a body that was read.
             if "/v1/events" in concrete and status == 0:
-                status = 200  # der Timeout ist hier das erwartete Verhalten, kein Befund
+                status = 200  # the timeout is expected behavior here, not a finding
             verdict = "ok" if status in documented | BASE_ALLOWED else "BEFUND"
             if verdict == "BEFUND":
                 findings.append(f"{method.upper()} {concrete} -> {status} {answer[:80]}")

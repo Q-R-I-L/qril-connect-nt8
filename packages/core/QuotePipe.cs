@@ -1,17 +1,17 @@
-// Preis-Snapshot über dasselbe Rohr (OB-06) — die Add-on-Seite.
+// Price snapshot over the same pipe (OB-06) — the add-on side.
 //
-// Warum ein Snapshot und kein Strom: Masterplan §24.4 ist nicht verhandelbar. Der
-// NT8-Zustellweg kostet gemessen Dutzende Sekunden, und das „live" zu nennen wäre
-// eine Falschaussage. Was hier entsteht, ist die ehrliche Hälfte: EIN Preis, mit
-// dem Zeitpunkt, zu dem er entstand, und dem Zeitpunkt, zu dem das Add-on ihn
-// gelesen hat. Das Urteil (frisch/veraltet/unbekannt) fällt der Agent — aus genau
-// diesen beiden Zahlen, nicht aus seiner eigenen Uhr.
+// Why a snapshot and not a stream: master plan §24.4 is non-negotiable. The
+// NT8 delivery path measurably costs dozens of seconds, and calling that "live"
+// would be a false statement. What emerges here is the honest half: ONE price, with
+// the time at which it arose, and the time at which the add-on read it. The verdict
+// (fresh/stale/unknown) is made by the agent — from exactly these two numbers, not from
+// its own clock.
 //
-// Dieselben Regeln wie auf dem Historienweg (history.py, ARCHITECTURE.md):
-//   * ein JSON-Objekt je Zeile, dieselbe Framegrenze, dasselbe Rohr;
-//   * Preise sind Dezimalstrings, es gibt keinen Weg für einen double in einen Frame;
-//   * was die Plattform nicht meldet, fehlt — `bid`/`ask` werden WEGGELASSEN, nicht
-//     als 0 geschrieben. Null ist eine Messung, Abwesenheit ist keine.
+// The same rules as on the history path (history.py, ARCHITECTURE.md):
+//   * one JSON object per line, the same frame limit, the same pipe;
+//   * prices are decimal strings, there is no way for a double into a frame;
+//   * what the platform does not report is absent — `bid`/`ask` are OMITTED, not
+//     written as 0. Zero is a measurement, absence is not.
 
 using System;
 using System.Globalization;
@@ -19,7 +19,7 @@ using System.Text.Json.Nodes;
 
 namespace QrilConnector.Core
 {
-    /// <summary>Eine Snapshot-Anfrage: ein Instrument, ein Kontrakt, ein Moment.</summary>
+    /// <summary>A snapshot request: one instrument, one contract, one moment.</summary>
     public sealed class QuoteRequest
     {
         public string RequestId = "";
@@ -49,8 +49,8 @@ namespace QrilConnector.Core
     }
 
     /// <summary>
-    /// Was die Quelle gelesen hat. `Bid`/`Ask` sind `null`, wenn es keinen Buch-Feed
-    /// gibt — das ist der Normalfall bei einem Anbieter ohne Markttiefe.
+    /// What the source has read. `Bid`/`Ask` are `null` when there is no book feed
+    /// — that is the normal case for a provider without market depth.
     /// </summary>
     public sealed class QuoteSnapshot
     {
@@ -64,13 +64,13 @@ namespace QrilConnector.Core
         public string Source = "BarsRequest";
     }
 
-    /// <summary>Die Herkunft der Preise. NT8 in der Bindung, eine Attrappe im Test.</summary>
+    /// <summary>The origin of the prices. NT8 in the binding, a dummy in the test.</summary>
     public interface IQuoteSource
     {
         QuoteSnapshot Read(QuoteRequest request);
     }
 
-    /// <summary>Feldnamen und Rahmen der Snapshot-Antwort.</summary>
+    /// <summary>Field names and frame of the snapshot response.</summary>
     public static class QuoteWire
     {
         public const string TypeRequest = "quote.request";
@@ -91,14 +91,14 @@ namespace QrilConnector.Core
                 ["taken_utc_us"] = snapshot.TakenUtcUs,
                 ["source"] = string.IsNullOrEmpty(snapshot.Source) ? "BarsRequest" : snapshot.Source,
             };
-            //: Abwesendes Feld bleibt abwesend. Eine 0 an dieser Stelle wäre die
-            //: Behauptung „der Anbieter hat 0 gemeldet" — und die ist falsch.
+            //: An absent field stays absent. A 0 at this point would be the
+            //: claim "the provider reported 0" — and that is false.
             if (!string.IsNullOrEmpty(snapshot.Bid)) frame["bid"] = snapshot.Bid;
             if (!string.IsNullOrEmpty(snapshot.Ask)) frame["ask"] = snapshot.Ask;
             return frame;
         }
 
-        /// <summary>Der Abschluss. Ohne ihn ist ein Snapshot kein abgeschlossener Auftrag.</summary>
+        /// <summary>The completion. Without it a snapshot is not a completed job.</summary>
         public static JsonObject Done(QuoteRequest request, QuoteSnapshot snapshot)
         {
             return new JsonObject
@@ -114,7 +114,7 @@ namespace QrilConnector.Core
     }
 
     /// <summary>
-    /// Preisformatierung für Snapshots: invariant, ohne Exponent, ohne Tausendertrenner.
+    /// Price formatting for snapshots: invariant, no exponent, no thousands separator.
     /// </summary>
     public static class QuoteFormat
     {

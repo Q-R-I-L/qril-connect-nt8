@@ -52,22 +52,22 @@ def test_building_writes_five_self_contained_pages(tmp_path):
     pages = [entry for entry in summary["written"] if entry["path"].endswith(".html")]
     images = [entry for entry in summary["written"] if entry["path"].startswith("shots/")]
     assert len(pages) == 5
-    # Die Bilder kommen aus dem Baum, sonst zeigt die Seite auf Dateien, die es im Repo nicht gibt.
+    # The images come from the tree, otherwise the page points to files that do not exist in the repo.
     assert images, "keine Screenshots mitkopiert"
     for entry in images:
         assert (tmp_path / "site" / entry["path"]).is_file()
     for entry in pages:
         page = (tmp_path / "site" / entry["path"]).read_text(encoding="utf-8")
         assert "<script" not in page
-        # Bilder sind erlaubt, solange sie aus dem eigenen Verzeichnis kommen: ein Screenshot der
-        # laufenden Oberfläche ist kein Fremdladen. Verboten bleibt jede externe Quelle.
+        # Images are allowed as long as they come from our own directory: a screenshot of the
+        # running UI is not an external load. Any external source remains forbidden.
         assert 'src="http' not in page and "src='http" not in page
         assert "@import" not in page
         assert "url(" not in page
         # The only external reference is the source link in the footer.
         assert page.count("https://") == 1 and website.REPO_URL in page
-        # Jedes gezeigte Bild liegt auch im Baum: kein Verweis auf ein Asset, das nur im
-        # Deployment existiert.
+        # Every image shown is also in the tree: no reference to an asset that exists only in
+        # the deployment.
         for ref in re.findall(r'src="(shots/[^"]+)"', page):
             assert (tmp_path / "site" / ref).is_file(), ref
 

@@ -1,14 +1,14 @@
-// QrilConnector.Core — der dritte Befehl auf demselben Rohr: order.submit.
+// QrilConnector.Core — the third command on the same pipe: order.submit.
 //
-// Warum auf demselben Rohr und nicht auf einem zweiten: der Agent verbindet einmal, liest den
-// Gruss und weiss damit, welche Faehigkeiten die laufende Fassung hat. Ein zweiter Rohrname waere
-// eine zweite Sache, die man falsch konfigurieren kann — und ein Agent, der eine Order an ein Rohr
-// schickt, das es nicht gibt, meldet "unbekannt", nicht "abgelehnt".
+// Why on the same pipe and not on a second one: the agent connects once, reads the
+// greeting and thereby knows which capabilities the running version has. A second pipe name would
+// be a second thing that can be misconfigured — and an agent that sends an order to a pipe
+// that does not exist reports "unknown", not "rejected".
 //
-// Was hier NICHT passiert: es wird keine Order gebaut und keine Grenze geprueft. Die Wache
-// (OrderGuard) und das Gateway liegen hinter dem Sink, im Host-Adapter, und laufen fail-closed. Diese
-// Datei uebersetzt nur zwischen Draht und Absicht — und sie lehnt alles ab, was keine vollstaendige
-// Absicht ist, bevor der Host sie sieht.
+// What does NOT happen here: no order is built and no limit is checked. The guard
+// (OrderGuard) and the gateway lie behind the sink, in the host adapter, and run fail-closed. This
+// file only translates between wire and intent — and it rejects everything that is not a complete
+// intent before the host sees it.
 
 using System;
 using System.Globalization;
@@ -16,14 +16,14 @@ using System.Text.Json.Nodes;
 
 namespace QrilConnector.Core
 {
-    /// <summary>Die drei Rahmentypen des Order-Befehls und ihre Felder.</summary>
+    /// <summary>The three frame types of the order command and their fields.</summary>
     public static class OrderWire
     {
         public const string TypeRequest = "order.submit";
         public const string TypeAck = "order.ack";
         public const string TypeRejected = "order.rejected";
 
-        /// <summary>Die Bestaetigung der PLATTFORM — nicht die des Brokers.</summary>
+        /// <summary>The confirmation of the PLATFORM — not that of the broker.</summary>
         public static JsonObject Ack(string id, string platformOrderId, string clientOrderId)
         {
             return new JsonObject
@@ -32,8 +32,8 @@ namespace QrilConnector.Core
                 ["id"] = id ?? "",
                 ["platform_order_id"] = platformOrderId ?? "",
                 ["client_order_id"] = clientOrderId ?? "",
-                // Ein Ack heisst "uebergeben". Ob der Broker sie annimmt, steht im Orderzustand,
-                // nicht in dieser Zeile.
+                // An ack means "handed over". Whether the broker accepts it is in the order state,
+                // not in this line.
                 ["detail"] = "handed to the platform; the broker's answer follows as an order state"
             };
         }
@@ -50,7 +50,7 @@ namespace QrilConnector.Core
         }
     }
 
-    /// <summary>Eine Orderabsicht, so wie sie auf dem Draht steht. Alles Pflicht, nichts geraten.</summary>
+    /// <summary>An order intent as it stands on the wire. Everything mandatory, nothing guessed.</summary>
     public sealed class OrderIntent
     {
         public string AccountId = "";
@@ -65,12 +65,12 @@ namespace QrilConnector.Core
         public string TimeInForce = "DAY";
 
         /// <summary>
-        /// Aus einem Rahmen lesen — oder mit <see cref="HistoryRefused"/> ablehnen.
+        /// Read from a frame — or reject with <see cref="HistoryRefused"/>.
         ///
-        /// Jede Regel hier hat denselben Grund: eine Absicht, die unvollstaendig ist, darf nicht
-        /// beim Host ankommen, weil sie dort als "Order mit Menge 0" oder "Market statt Limit"
-        /// weiterlaufen wuerde. Der Host prueft seine Grenzen danach noch einmal — er entscheidet
-        /// ueber die Absicht, nicht ueber das Ergebnis.
+        /// Every rule here has the same reason: an intent that is incomplete must not
+        /// arrive at the host, because there it would continue as "order with quantity 0" or
+        /// "market instead of limit". The host checks its limits again afterwards — it decides
+        /// on the intent, not on the result.
         /// </summary>
         public static OrderIntent FromFrame(JsonObject frame)
         {
@@ -109,8 +109,8 @@ namespace QrilConnector.Core
                     throw new HistoryRefused("BAD_REQUEST", "order_type must be MARKET, LIMIT, STOP or STOP_LIMIT");
             }
 
-            // Zuerst ganzzahlig, dann als Dezimalzahl: ein Sender, der `1.0` schreibt, meint eine
-            // Kontraktzahl — ein echtes 1.5 wird abgelehnt, nicht gerundet.
+            // First as an integer, then as a decimal: a sender that writes `1.0` means a
+            // contract quantity — a real 1.5 is rejected, not rounded.
             int quantity;
             string rohMenge = Text(frame, "quantity");
             if (!int.TryParse(rohMenge, NumberStyles.Integer, CultureInfo.InvariantCulture, out quantity))
@@ -147,8 +147,8 @@ namespace QrilConnector.Core
         }
 
         /// <summary>
-        /// Die Form, die der Host-Adapter liest (`IHostAdapter.SubmitOrder`). Die Uebersetzung steht
-        /// hier und nicht im Adapter, weil der Adapter die QRIL-Fassung des Drahtes nicht kennen muss.
+        /// The form that the host adapter reads (`IHostAdapter.SubmitOrder`). The translation lives
+        /// here and not in the adapter, because the adapter must not need to know the QRIL version of the wire.
         /// </summary>
         public JsonObject ToHostFrame()
         {
@@ -179,9 +179,9 @@ namespace QrilConnector.Core
             }
             catch
             {
-                // Ein Zahlenknoten, der als Text gelesen wird, ist kein Fehler: `quantity: 1` soll
-                // genauso gehen wie `quantity: "1"`. Was gar nicht lesbar ist, wird leer und damit
-                // von der Pruefung oben abgelehnt.
+                // A number node read as text is not an error: `quantity: 1` should
+                // work just like `quantity: "1"`. What is not readable at all becomes empty and is
+                // therefore rejected by the check above.
                 try
                 {
                     JsonNode node = frame[key];
@@ -192,13 +192,13 @@ namespace QrilConnector.Core
         }
     }
 
-    /// <summary>Wohin eine Absicht geht. Der Host liefert die Antwort der Plattform.</summary>
+    /// <summary>Where an intent goes. The host supplies the platform's answer.</summary>
     public interface IOrderSink
     {
         OrderOutcome Submit(OrderIntent intent);
     }
 
-    /// <summary>Das Ergebnis eines Submit: uebergeben oder nicht, mit einem benannten Grund.</summary>
+    /// <summary>The result of a submit: handed over or not, with a named reason.</summary>
     public sealed class OrderOutcome
     {
         public bool Accepted;
@@ -218,8 +218,8 @@ namespace QrilConnector.Core
     }
 
     /// <summary>
-    /// Der Sink ueber <see cref="IHostAdapter"/>: die Wache im Adapter entscheidet, nicht diese
-    /// Klasse. Sie meldet nur, was der Adapter gesagt hat.
+    /// The sink via <see cref="IHostAdapter"/>: the guard in the adapter decides, not this
+    /// class. It only reports what the adapter said.
     /// </summary>
     public sealed class HostOrderSink : IOrderSink
     {
@@ -239,14 +239,14 @@ namespace QrilConnector.Core
                 string error;
                 bool ok = _host.SubmitOrder(intent.ToHostFrame(), out platformOrderId, out error);
                 if (ok) return OrderOutcome.Ok(platformOrderId);
-                // Die Wache des Adapters nennt den Grund im Klartext ("Orderwache: ..."). Der Code
-                // bleibt hier allgemein: der Grund ist die Aussage, nicht das Wort.
+                // The adapter's guard states the reason in plain text ("Orderwache: ..."). The code
+                // remains generic here: the reason is the statement, not the word.
                 return OrderOutcome.Refused("ORDER_REFUSED", error);
             }
             catch (Exception ex)
             {
-                // Eine Ausnahme beim Uebergeben ist "nicht uebergeben" — aber sie muss benannt
-                // ankommen, sonst liest der Agent sie als Netzwerkfehler und wiederholt sie.
+                // An exception during handover is "not handed over" — but it must arrive
+                // named, otherwise the agent reads it as a network error and retries it.
                 return OrderOutcome.Refused("ORDER_FAILED", ex.GetType().Name + ": " + ex.Message);
             }
         }

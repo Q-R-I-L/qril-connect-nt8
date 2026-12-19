@@ -1,7 +1,7 @@
-// QrilConnector.Nt8 — die Bindung an NinjaTrader 8.
+// QrilConnector.Nt8 — the binding to NinjaTrader 8.
 //
-// VERIFIKATIONSGRUNDLAGE (nicht angenommen, am 22.10.2026 am Zielsystem per
-// Reflection gelesen; NT8 8.1.8.4, NinjaTrader.Core im Ordner bin):
+// VERIFICATION BASIS (not assumed, read on the target system on 22.10.2026 via
+// reflection; NT8 8.1.8.4, NinjaTrader.Core in the bin folder):
 //   * Cbi.Account: All, Name, Provider, ConnectionStatus, AccountStatus,
 //     Events OrderUpdate / ExecutionUpdate / PositionUpdate / AccountItemUpdate,
 //     CreateOrder(Instrument, OrderAction, OrderType, TimeInForce, int qty,
@@ -17,12 +17,12 @@
 //     Update -> Data.BarsUpdateEventArgs (BarsSeries, MinIndex, MaxIndex)
 //   * Data.BarsSeries: GetOpen/GetHigh/GetLow/GetClose/GetVolume/GetTime(int)
 //   * Data.BarsPeriod: BarsPeriodType + Value (Setters)
-//   * Enums: OrderState (16 Werte), OrderAction (Buy/BuyCover/Sell/SellShort),
+//   * Enums: OrderState (16 values), OrderAction (Buy/BuyCover/Sell/SellShort),
 //     OrderType (Limit/Market/MIT/StopLimit/StopMarket), TimeInForce (Day/Gtc/Ioc/Opg/Gtd),
 //     MarketDataType (Ask/Bid/Last/...), BarsPeriodType (Tick/Second/Minute/Day/...)
 //
-// Alles, was NICHT von NT8 abhängt, liegt in QrilConnector.Core und ist dort
-// gebaut und getestet. Diese Datei übersetzt nur.
+// Everything that does NOT depend on NT8 lives in QrilConnector.Core and is built
+// and tested there. This file only translates.
 
 using System;
 using System.Collections.Generic;
@@ -34,51 +34,51 @@ using QrilConnector.Core;
 
 namespace QrilConnector.Nt8
 {
-    /// <summary>Die Brücke NT8 → QRIL. Implementiert <see cref="IHostAdapter"/>.</summary>
+    /// <summary>The NT8 → QRIL bridge. Implements <see cref="IHostAdapter"/>.</summary>
     public sealed class Nt8HostAdapter : IHostAdapter, IDisposable
     {
         private readonly Action<string> _log;
         private readonly List<Account> _konten = new List<Account>();
         private readonly Dictionary<string, Instrument> _instrumente = new Dictionary<string, Instrument>();
         private readonly Dictionary<string, BarsRequest> _requests = new Dictionary<string, BarsRequest>();
-        //: Reine Echtzeit-Abos (Tick-Periode). Getrennt von ``_requests``: diese
-        //: Anfragen tragen KEINE Historie und haengen nicht am Update-Handler.
+        //: Pure real-time subscriptions (tick period). Separate from ``_requests``: these
+        //: requests carry NO history and do not hang off the update handler.
         private readonly Dictionary<string, BarsRequest> _tickAbos = new Dictionary<string, BarsRequest>();
         private readonly HashSet<string> _abonniert = new HashSet<string>(StringComparer.Ordinal);
-        //: Kennung → Order-Objekt, wie NT8 sie uns nach ``Submit`` zurückgibt.
-        //: Die Suche über ``Account.All`` allein war unzuverlässig (Befund E7:
-        //: ``modify`` scheiterte mit „Order nicht gefunden", obwohl die Order
-        //: lief): ``Account.Orders`` ist je Konto gefiltert und eine frisch
-        //: übergebene Order steht dort nicht zwangsläufig sofort. Diese Karte
-        //: ist KEIN zweiter Orderzustand — sie hält nur die Referenz, die NT8
-        //: zum Ändern/Stornieren verlangt.
+        //: Identifier → order object as NT8 returns it to us after ``Submit``.
+        //: Searching via ``Account.All`` alone was unreliable (finding E7:
+        //: ``modify`` failed with "Order nicht gefunden" even though the order was
+        //: live): ``Account.Orders`` is filtered per account and a freshly
+        //: submitted order is not necessarily there immediately. This map
+        //: is NOT a second order state — it only holds the reference that NT8
+        //: requires for changing/canceling.
         private readonly Dictionary<string, Order> _orders =
             new Dictionary<string, Order>(StringComparer.Ordinal);
-        //: Dieselbe Kennung → Konto, weil ``Account.Cancel/Change`` das Konto
-        //: braucht und ``Order`` es nicht verlässlich mitführt.
+        //: Same identifier → account, because ``Account.Cancel/Change`` needs the account
+        //: and ``Order`` does not carry it reliably.
         private readonly Dictionary<string, Account> _orderKonto =
             new Dictionary<string, Account>(StringComparer.Ordinal);
 
-        //: Die Orderwache (Audit S1–S4, S6). Steht VOR jedem Submit, nicht daneben:
-        //: ein Guard, den man auch überspringen kann, ist keine Grenze. Der
-        //: Vorgabezustand ist „alles aus" — ein Add-on, das läuft, darf nicht
-        //: allein deshalb Orders senden können.
+        //: The order guard (audit S1–S4, S6). Sits BEFORE every submit, not beside it:
+        //: a guard that can also be skipped is not a boundary. The
+        //: default state is "everything off" — a running add-on must not be
+        //: able to send orders for that reason alone.
         private readonly OrderGuard _wache = new OrderGuard(OrderGuardPolicy.FailClosed());
 
-        /// <summary>Konfiguration der Orderwache (Allowlist, Limits, Freigabe).</summary>
+        /// <summary>Configuration of the order guard (allowlist, limits, approval).</summary>
         public OrderGuard Wache => _wache;
 
-        //: Woher die Wache ihre Grenzen nimmt: aus der Policy-Datei des AGENTEN.
-        //: Das Add-on liest sie nur — geschrieben wird sie von `qrconnect guard write`.
-        //: Damit gibt es genau eine Stelle, an der Orderversand freigegeben wird, und
-        //: sie ist eine Datei mit Pfad, Prüfsumme und Diff.
+        //: Where the guard gets its limits: from the AGENT's policy file.
+        //: The add-on only reads it — it is written by `qrconnect guard write`.
+        //: That gives exactly one place where order dispatch is approved, and
+        //: it is a file with path, checksum and diff.
         private readonly OrderPolicyWatcher _policyWatcher = new OrderPolicyWatcher();
         private OrderPolicyLoad _policy = OrderPolicyLoad.Missing(OrderPolicyFile.DefaultPath());
 
-        /// <summary>Zuletzt gelesene Policy (Zustand, Pfad, Fehler) — für Diagnose und UI.</summary>
+        /// <summary>Last-read policy (state, path, error) — for diagnostics and UI.</summary>
         public OrderPolicyLoad Policy => _policy;
 
-        /// <summary>Die Policy-Datei neu lesen und in die bestehende Wache übernehmen.</summary>
+        /// <summary>Re-read the policy file and apply it to the existing guard.</summary>
         public OrderPolicyLoad ReloadPolicy()
         {
             PolicyAnwenden(OrderPolicyFile.Load(_policyWatcher.Path));
@@ -89,7 +89,7 @@ namespace QrilConnector.Nt8
         {
             if (geladen == null) return;
             _policy = geladen;
-            //: fail-closed: eine kaputte Datei schaltet ab, sie lässt nicht „fast alles" durch.
+            //: fail-closed: a broken file switches off; it does not let "almost anything" through.
             _wache.UpdatePolicy(geladen.Ok ? geladen.Policy : OrderGuardPolicy.FailClosed());
             string zeile = "Orderwache: policy " + geladen.Status + " (" + geladen.Path + ")";
             if (geladen.Ok)
@@ -104,57 +104,57 @@ namespace QrilConnector.Nt8
 
         private bool _statusGebunden;
 
-        //: Wie viele 1m-Kerzen NT8 beim Abonnement als HISTORIE mitliefert.
+        //: How many 1m candles NT8 delivers as HISTORY on subscription.
         //:
-        //: Warum es das gibt (gemessen 22.10.): mit ``1`` kommt genau EINE Kerze
-        //: (``Historie geladen (1 Bars)``), und jede Luecke im Bestand bleibt fuer
-        //: immer — der Chart zeigt dann eine zerrissene Serie (gemessen: 500
-        //: Minuten mit 334 fehlenden, 40 Luecken, groesste 71 min). Mit einem
-        //: Fenster fuellt NT8 beim Verbindungsaufbau nach, was ES SELBST hat.
-        //: Bewusst kein 500er-Fenster als Standard: mit 500 Bars spielte NT8 den
-        //: Tickvorrat nach (Event-Zeit lief 0,79x gegen die Uhr, Versatz 452 s).
+        //: Why this exists (measured 22.10.): with ``1`` exactly ONE candle arrives
+        //: (``Historie geladen (1 Bars)``), and every gap in the store remains forever
+        //: — the chart then shows a torn series (measured: 500
+        //: minutes with 334 missing, 40 gaps, largest 71 min). With a
+        //: window NT8 backfills on connect what IT ITSELF has.
+        //: Deliberately no 500 window as default: with 500 bars NT8 replayed the
+        //: tick backlog (event time ran 0.79x against the clock, offset 452 s).
         public int HistoryBars = 1;
 
-        //: Ausgänge in den Connector. Werden vom Add-on gesetzt.
-        public Action<string, string, decimal, decimal, DateTime> OnTick;      // instrument, seite, preis, menge, zeit
+        //: Outputs into the connector. Set by the add-on.
+        public Action<string, string, decimal, decimal, DateTime> OnTick;      // instrument, side, price, quantity, time
         public Action<string, string, DateTime, decimal, decimal, decimal, decimal, decimal, bool> OnBar;
-        //: konto, kennung, status, filled, avg, venueOrderId, instrument,
+        //: account, id, status, filled, avg, venueOrderId, instrument,
         //: orderType, limitPrice, stopPrice, side, qty
-        //: ``kennung`` ist der Ordername — NUR wenn der fehlt, die OrderId (siehe OnOrderUpdate).
-        //: Ordertyp/Preis/Seite/Menge kamen bis 2026-10-26 NICHT mit: im Monitor
-        //: standen „—", und der Chart konnte eine offene Limit-/Stop-Order nicht
-        //: zeichnen, weil ihm der Preis fehlte. NT8 kennt alle fuenf am Order-Objekt.
+        //: ``kennung`` is the order name — only if missing, the OrderId (see OnOrderUpdate).
+        //: Order type/price/side/quantity did NOT arrive until 2026-10-26: in the monitor
+        //: they showed "—", and the chart could not draw an open limit/stop order
+        //: because the price was missing. NT8 knows all five on the order object.
         public Action<string, string, string, decimal, decimal, string, string, string, decimal?, decimal?, string, decimal?, string> OnOrderState;
         public Action<string, string, string, decimal, decimal, DateTime> OnFill;
-        //: konto, fillId, instrument, seite, menge, preis, zeit, provision — die
-        //: Ausführung als Journal-Zeile (auch für Handorders, die NICHT über QRIL
-        //: liefen). Ohne diesen Ausgang gäbe es kein automatisches Journal.
+        //: account, fillId, instrument, side, quantity, price, time, commission — the
+        //: execution as a journal row (also for manual orders that did NOT go
+        //: through QRIL). Without this output there would be no automatic journal.
         public Action<string, string, string, string, decimal, decimal, DateTime, decimal?> OnAccountTrade;
-        //: konto, instrument, menge (vorzeichenbehaftet), avg, punktwert, tick —
-        //: Punktwert/Tick kommen aus dem MasterInstrument: ohne sie kann QRIL
-        //: Risiko/Reward und den PnL in Waehrung nicht rechnen (nur in Punkten).
+        //: account, instrument, quantity (signed), avg, point value, tick —
+        //: point value/tick come from the MasterInstrument: without them QRIL cannot
+        //: compute risk/reward and PnL in currency (only in points).
         public Action<string, string, decimal, decimal, decimal?, decimal?, string, string> OnPosition;
-        //: VOLLBESTAND (P0-WP2 Stufe 2.3): konto, snapshotId, takenAt (NT8-Zeit),
-        //: vollstaendig, positions[], flatInstruments[], connectionStatus, fehler.
-        //: ``complete = false`` heisst: die Erfassung ist gescheitert — der
-        //: Empfänger darf daraus NICHTS ableiten (kein „flach", kein „0").
+        //: FULL SNAPSHOT (P0-WP2 stage 2.3): account, snapshotId, takenAt (NT8 time),
+        //: complete, positions[], flatInstruments[], connectionStatus, error.
+        //: ``complete = false`` means: the capture failed — the
+        //: receiver must derive NOTHING from it (no "flat", no "0").
         public Action<string, string, DateTime, bool, JsonArray, JsonArray, string, string, DateTime, DateTime> OnPositionsSnapshot;
-        //: Vollbestand der Orders (Paket 4): vollstaendig, orders[], connectionStatus,
-        //: fehler, takenFrom, takenTo. Der vierte Zeuge neben OrderUpdate,
-        //: ExecutionUpdate und dem Ledger des Servers.
+        //: Full order snapshot (package 4): complete, orders[], connectionStatus,
+        //: error, takenFrom, takenTo. The fourth witness alongside OrderUpdate,
+        //: ExecutionUpdate and the server's ledger.
         public Action<string, string, DateTime, bool, JsonArray, string, string, DateTime, DateTime> OnOrdersSnapshot;
         public Action<string, string, decimal, string, string> OnAccount;
-        //: Historie-Import (jobId, chunkNo, instrumentId, records).
+        //: History import (jobId, chunkNo, instrumentId, records).
         public Action<string, int, string, JsonArray> OnHistChunk;
         public Action<string, string, string, int> OnHistDone;   // jobId, state, error, chunks
-        /// <summary>Lebenszeichen je Tag: der Server-Waechter misst Arbeit, nicht Ticks.</summary>
+        /// <summary>Heartbeat per day: the server watchdog measures work, not ticks.</summary>
         public Action<string, string> OnHistProgress;
 
         public Nt8HostAdapter(Action<string> log)
         {
             _log = log ?? (_ => { });
-            //: Beim Start einmal lesen: eine vorhandene Policy gilt sofort, eine fehlende
-            //: oder kaputte lässt alles aus (fail-closed).
+            //: Read once at startup: an existing policy applies immediately, a missing
+            //: or broken one keeps everything off (fail-closed).
             PolicyAnwenden(_policyWatcher.Poll());
         }
 
@@ -173,7 +173,7 @@ namespace QrilConnector.Nt8
             }
         }
 
-        /// <summary>Konten-Discovery: was NT8 tatsächlich führt (nicht was wir hoffen).</summary>
+        /// <summary>Account discovery: what NT8 actually carries (not what we hope).</summary>
         public IEnumerable<string> Accounts
         {
             get
@@ -186,16 +186,16 @@ namespace QrilConnector.Nt8
         }
 
         /// <summary>
-        /// Stamm-Symbole (Roots), die diese Plattform liefern KANN.
+        /// Root symbols (roots) that this platform CAN deliver.
         ///
-        /// **Warum über <c>MasterInstrument.All</c> und nicht über
-        /// <c>Instrument.All</c>:** letzteres enthält jeden je angelegten
-        /// Kontrakt (gemessen 24.10.2026: 32 365 Einträge) — als Auswahl im
-        /// Chart unbrauchbar. Der Master ist das handelbare Symbol; den
-        /// passenden Kontrakt löst beim Abo <see cref="Resolve"/> auf, damit
-        /// der Roll (GC 12-26 → GC 02-27) nicht in einer statischen Liste
-        /// veraltet. Nur Instrumente, für die ein Datenanbieter eingetragen
-        /// ist (gemessen: 385 von 1 874 Futures) — der Rest ist Karteileiche.
+        /// **Why via <c>MasterInstrument.All</c> and not via
+        /// <c>Instrument.All</c>:** the latter contains every contract ever created
+        /// (measured 24.10.2026: 32,365 entries) — unusable as a chart
+        /// picker. The master is the tradable symbol; <see cref="Resolve"/>
+        /// resolves the matching contract on subscription so that
+        /// the roll (GC 12-26 → GC 02-27) does not go stale in a static list.
+        /// Only instruments that have a data provider configured
+        /// (measured: 385 of 1,874 futures) — the rest is dead weight.
         /// </summary>
         public IEnumerable<string> AvailableInstruments
         {
@@ -215,7 +215,7 @@ namespace QrilConnector.Nt8
                             if (string.IsNullOrEmpty(root) || !gesehen.Add(root)) continue;
                             aus.Add(root);
                         }
-                        catch (Exception) { /* ein unlesbarer Master darf die Liste nicht kippen */ }
+                        catch (Exception) { /* one unreadable master must not tip the list */ }
                     }
                 }
                 catch (Exception ex) { _log("Instrumentenliste nicht lesbar: " + ex.Message); }
@@ -224,18 +224,18 @@ namespace QrilConnector.Nt8
             }
         }
 
-        // ── Lebenszyklus ──────────────────────────────────────────
+        // ── Lifecycle ─────────────────────────────────────────────
 
         /// <summary>
-        /// Ausführungen eines Kontos — aus der Kontohistorie von NT8.
+        /// Executions of an account — from NT8's account history.
         /// </summary>
         /// <remarks>
-        /// <b>Warum über Reflection:</b> <c>Account.Executions</c> steht im
-        /// Reflection-Abzug vom 22.10.2026 nicht. Am 24.10. wurde es am
-        /// Zielsystem nachgemessen (Collection&lt;Execution&gt; mit ExecutionId,
+        /// <b>Why via reflection:</b> <c>Account.Executions</c> is not in the
+        /// reflection dump from 22.10.2026. On 24.10. it was re-measured on the
+        /// target system (Collection&lt;Execution&gt; with ExecutionId,
         /// Instrument, Order, MarketPosition, Quantity, Price, Time, Commission)
-        /// — die Reflection bleibt trotzdem, weil sie bei einem anderen NT8-Build
-        /// nicht bricht, sondern den Grund ins Protokoll schreibt.
+        /// — reflection stays anyway, because on a different NT8 build it does
+        /// not break but writes the reason to the log.
         /// </remarks>
         public IEnumerable<AccountTrade> ReadAccountTrades(string accountId, DateTime? from, DateTime? to)
         {
@@ -256,8 +256,8 @@ namespace QrilConnector.Nt8
             object liste = null;
             try
             {
-                // Wie weit NT8 Ausführungen vorhält (Default konservativ).
-                // Ohne das reicht die Sammlung oft nur bis zum letzten Neustart.
+                // How far NT8 retains executions (conservative default).
+                // Without this the collection often only reaches back to the last restart.
                 var lb = konto.GetType().GetProperty("LookbackDaysExecutions");
                 if (lb != null && lb.CanWrite)
                 {
@@ -356,15 +356,15 @@ namespace QrilConnector.Nt8
             return DateTime.MinValue;
         }
 
-        /// <summary>Kauf/Verkauf aus <c>MarketPosition</c> oder <c>OrderAction</c>.</summary>
+        /// <summary>Buy/sell from <c>MarketPosition</c> or <c>OrderAction</c>.</summary>
         private static string SeiteProp(object ausfuehrung)
         {
-            // Reihenfolge nach Verlässlichkeit: die ORDER-Aktion sagt, was
-            // getan wurde (Buy/Sell/SellShort/BuyToCover). ``MarketPosition``
-            // allein reicht NICHT: bei einem Ausstieg steht dort „Flat", und
-            // „Flat" verrät nicht, ob gekauft oder verkauft wurde. Genau daran
-            // scheiterte die erste Fassung (24.10.: Historie gelesen, aber 0
-            // Fills, weil jede Ausführung ohne Seite verworfen wurde).
+            // Order of precedence by reliability: the ORDER action says what
+            // was done (Buy/Sell/SellShort/BuyToCover). ``MarketPosition``
+            // alone is NOT enough: on an exit it says "Flat", and
+            // "Flat" does not reveal whether it was bought or sold. That is exactly
+            // where the first version failed (24.10.: history read, but 0
+            // fills, because every execution without a side was discarded).
             object aktion = Prop(ausfuehrung, "OrderAction");
             if (aktion == null)
             {
@@ -384,11 +384,11 @@ namespace QrilConnector.Nt8
                 if (p == "Long") return "BUY";
                 if (p == "Short") return "SELL";
             }
-            // Ohne Richtung ist ein Fill im Journal wertlos — nicht raten.
+            // Without a side a fill is worthless in the journal — do not guess.
             return "";
         }
 
-        /// <summary>Ordertyp des Order-Objekts als QRIL-Kennung (leer = unbekannt).</summary>
+        /// <summary>Order type as a QRIL identifier (empty = unknown).</summary>
         private static string OrdertypProp(object order)
         {
             object t = Prop(order, "OrderType");
@@ -401,13 +401,13 @@ namespace QrilConnector.Nt8
             return "";
         }
 
-        /// <summary>Punktwert, Tick-Groesse und Verfall aus dem Instrument (null = unbekannt).
+        /// <summary>Point value, tick size and expiry from the instrument (null = unknown).
         ///
-        /// ``Instrument.Expiry`` ist der Verfall des KONTRACTS (nicht des Symbols);
-        /// bei Aktien/Indizes/CFDs ist das Feld ``DateTime.MinValue`` — dann bleibt
-        /// es unbekannt, statt ein Datum zu behaupten. ``GetNextExpiry`` liefert
-        /// den naechsten Verfall nach dem aktuellen; damit kennt QRIL den Roll
-        /// broker-bestaetigt und nicht nur aus der MEI-Regelrechnung.
+        /// ``Instrument.Expiry`` is the expiry of the CONTRACT (not the symbol);
+        /// for stocks/indices/CFDs that field is ``DateTime.MinValue`` — then it stays
+        /// unknown instead of claiming a date. ``GetNextExpiry`` returns
+        /// the next expiry after the current one; that way QRIL knows the roll
+        /// broker-confirmed and not only from MEI rule calculation.
         /// </summary>
         private static void Kontraktgroessen(Instrument inst, out decimal? punktwert, out decimal? tick,
                                              out string expiry, out string nextExpiry)
@@ -438,34 +438,35 @@ namespace QrilConnector.Nt8
             catch { }
         }
 
-        /// <summary>Den GANZEN Positionsbestand eines Kontos melden.
+        /// <summary>Report the ENTIRE position set of an account.
         ///
-        /// ``PositionUpdate`` feuert nur bei AENDERUNG. Nach einem Reconnect
-        /// kannte QRIL deshalb keine offene Position mehr (gemessen 2026-10-26:
-        /// die einzige Positionszeile war 2,6 Tage alt), und der Chart zeichnete
-        /// eine Position, die es nicht mehr gab. Beim Binden des Kontos und bei
-        /// jeder neuen Broker-Verbindung geht der Bestand deshalb komplett raus.
+        /// ``PositionUpdate`` only fires on CHANGE. After a reconnect
+        /// QRIL therefore knew no open position any more (measured 2026-10-26:
+        /// the only position row was 2.6 days old), and the chart drew
+        /// a position that no longer existed. Hence on binding the account and on
+        /// every new broker connection the whole set is sent out.
         /// </summary>
-        /// <summary>Takt fuer den Positionsbestand (30 s) — siehe <see cref="PositionenMelden"/>.</summary>
+        /// <summary>Heartbeat for the position snapshot (30 s) — see <see cref="PositionenMelden"/>.
+        /// </summary>
         private System.Threading.Timer _positionsTakt;
 
-        //: Sitzungskennung dieses Adapter-Lebens. Jeder Reconnect erzeugt einen
-        //: neuen Adapter — damit ist „welcher Bestand gehoert zu welcher
-        //: Verbindung" ohne Rätselraten beantwortbar.
+        //: Session id of this adapter's life. Every reconnect creates a
+        //: new adapter — so "which snapshot belongs to which
+        //: connection" can be answered without guesswork.
         private readonly string _sitzung = Guid.NewGuid().ToString("N").Substring(0, 8);
-        //: Monoton je Adapter. Zwei Bestände dürfen nie dieselbe Kennung tragen,
-        //: auch wenn sie in derselben Millisekunde gelesen wurden.
+        //: Monotonic per adapter. Two snapshots must never carry the same id,
+        //: even if they were read in the same millisecond.
         private long _snapshotZaehler;
-        //: Zuletzt GEMELDETE offene Instrumente je Konto — Grundlage für
-        //: ``flat_instruments`` („war offen, ist jetzt weg" ⇒ ausdrücklich flach).
+        //: Last REPORTED open instruments per account — basis for
+        //: ``flat_instruments`` ("was open, is now gone" ⇒ explicitly flat).
         private readonly Dictionary<string, HashSet<string>> _zuletztOffen =
             new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
-        //: Zeitpunkt des zuletzt GESENDETEN Bestands je Konto (Veraltet-Schutz).
+        //: Time of the last SENT snapshot per account (stale protection).
         private readonly Dictionary<string, DateTime> _zuletztBestand =
             new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
         private readonly object _bestandSync = new object();
 
-        /// <summary>Den Bestand aller gebundenen Konten melden (Takt, 30 s).</summary>
+        /// <summary>Report the snapshot of all bound accounts (heartbeat, 30 s).</summary>
         private void PositionenTakt()
         {
             try
@@ -478,32 +479,32 @@ namespace QrilConnector.Nt8
         }
 
         /// <summary>
-        /// Den Positionsbestand eines Kontos als VOLLBESTAND melden (Stufe 2.3).
+        /// Report an account's position set as a FULL SNAPSHOT (stage 2.3).
         ///
-        /// Drei Aussagen, die der Einzelmeldung fehlen und ohne die „Position 0"
-        /// nicht belegbar ist:
+        /// Three statements that the single report lacks and without which "position 0"
+        /// cannot be proven:
         /// <list type="bullet">
-        /// <item><c>complete</c> — nur <c>true</c>, wenn die Schleife über
-        /// <c>Account.Positions</c> FEHLERFREI durchlief und jede Zeile ein
-        /// Instrument hatte. Jede Ausnahme setzt <c>false</c> + Fehlertext; sie
-        /// wird nicht mehr nur geloggt.</item>
-        /// <item><c>flat_instruments</c> — Instrumente, die im vorigen Bestand
-        /// offen waren und jetzt fehlen, plus Zeilen mit Menge 0. „Fehlt" heisst
-        /// nur dann „flach", wenn der Bestand vollständig ist.</item>
-        /// <item><c>snapshot_id</c>/<c>taken_at</c> — Konto + Sitzung + Zähler +
-        /// NT8-Zeit. Ohne sie ist ein verspäteter Bestand nicht als solcher
-        /// erkennbar und könnte einen neueren überschreiben.</item>
+        /// <item><c>complete</c> — only <c>true</c> if the loop over
+        /// <c>Account.Positions</c> ran WITHOUT ERROR and every row had an
+        /// instrument. Every exception sets <c>false</c> + error text; it
+        /// is no longer merely logged.</item>
+        /// <item><c>flat_instruments</c> — instruments that were open in the
+        /// previous snapshot and are now missing, plus rows with quantity 0. "Missing"
+        /// means "flat" only when the snapshot is complete.</item>
+        /// <item><c>snapshot_id</c>/<c>taken_at</c> — account + session + counter +
+        /// NT8 time. Without them a late snapshot is not recognizable as such
+        /// and could overwrite a newer one.</item>
         /// </list>
         /// </summary>
         private void PositionenMelden(Account a)
         {
             if (a == null) return;
             var senke = OnPositionsSnapshot;
-            if (senke == null) return;                 // alter Kern ohne Bestandsframe
+            if (senke == null) return;                 // old core without snapshot frame
 
-            // Erfassungsfenster (Auftrag A): Beginn und Ende des AUSLESENS, nicht
-            // nur ein Zeitpunkt. Nur damit ist ein Fill „während der Erfassung"
-            // von „danach" unterscheidbar — er darf nicht doppelt zählen.
+            // Capture window (task A): start and end of READING, not
+            // just a point in time. Only this makes a fill "during capture"
+            // distinguishable from "after" — it must not count twice.
             DateTime takenFrom = DateTime.UtcNow;
             DateTime takenAt = takenFrom;
             var zeilen = new JsonArray();
@@ -521,9 +522,9 @@ namespace QrilConnector.Nt8
                 {
                     if (p == null || p.Instrument == null)
                     {
-                        // Eine Position ohne Instrument ist NICHT überspringbar:
-                        // sie könnte die einzige offene sein. Der Bestand ist
-                        // damit unvollständig — und das wird gesagt.
+                        // A position without an instrument CANNOT be skipped:
+                        // it could be the only open one. The snapshot is
+                        // therefore incomplete — and that is stated.
                         vollstaendig = false;
                         fehler.Add("Position ohne Instrument");
                         continue;
@@ -547,18 +548,18 @@ namespace QrilConnector.Nt8
                     if (!string.IsNullOrEmpty(naechsterVerfall)) z["next_expiry"] = naechsterVerfall;
                     zeilen.Add(z);
                     if (qty != 0m) jetztOffen.Add(inst);
-                    // JsonValue.Create statt impliziter Konvertierung: ein per
-                    // Collection-Initialisierer erzeugtes JsonValue ist
-                    // "customized" und scheitert beim Serialisieren mit
-                    // frischen JsonSerializerOptions (am 28.10. im SelfTest
-                    // gemessen). ``Add(string)`` hätte genau das getan.
-                    else flach.Add(JsonValue.Create(inst));   // ausdrücklich flache Zeile
+                    // JsonValue.Create instead of implicit conversion: a JsonValue created
+                    // via a collection initializer is
+                    // "customized" and fails on serialization with
+                    // fresh JsonSerializerOptions (measured 28.10. in SelfTest).
+                    // ``Add(string)`` would have done exactly that.
+                    else flach.Add(JsonValue.Create(inst));   // explicitly flat row
                 }
             }
             catch (Exception ex)
             {
-                // Früher: nur Log. Jetzt Teil der Aussage — der Bestand ist
-                // unvollständig und darf keine Position löschen.
+                // Previously: log only. Now part of the statement — the snapshot is
+                // incomplete and must not delete any position.
                 vollstaendig = false;
                 fehler.Add(ex.GetType().Name + ": " + ex.Message);
                 _log("Positionsbestand unvollständig (" + a.Name + "): " + ex.Message);
@@ -572,16 +573,16 @@ namespace QrilConnector.Nt8
                 if (!_zuletztOffen.TryGetValue(konto, out vorher)) vorher = null;
                 if (vollstaendig && vorher != null)
                 {
-                    // „war offen, ist jetzt weg" ⇒ flach. NUR bei vollständigem
-                    // Bestand: sonst wäre eine abgerissene Erfassung ein Flattern.
+                    // "was open, is now gone" ⇒ flat. ONLY with a complete
+                    // snapshot: otherwise a torn capture would be flicker.
                     foreach (string i in vorher)
                         if (!jetztOffen.Contains(i)) flach.Add(JsonValue.Create(i));
                 }
                 DateTime letzter;
                 if (_zuletztBestand.TryGetValue(konto, out letzter) && takenAt < letzter)
                 {
-                    // Verspäteter Bestand (Timer-Überholung): NICHT senden. Ein
-                    // älterer Stand darf einen neueren nicht überschreiben.
+                    // Late snapshot (timer overtake): do NOT send. An
+                    // older state must not overwrite a newer one.
                     _log("Positionsbestand verworfen (älter als der gesendete) " + konto);
                     return;
                 }
@@ -591,9 +592,9 @@ namespace QrilConnector.Nt8
                 string fehlerText = fehler.Count == 0 ? null : string.Join(" | ", fehler);
                 senke(konto, snapshotId, takenAt, vollstaendig, zeilen, flach, status,
                       fehlerText, takenFrom, takenTo);
-                // Dauer mitloggen: eine Erfassung, die länger als
-                // KONSISTENZ_MAX_S (2 s) braucht, gilt serverseitig als
-                // inkonsistent und begruendet keinen Zustand.
+                // Log duration too: a capture that takes longer than
+                // KONSISTENZ_MAX_S (2 s) counts as inconsistent
+                // server-side and justifies no state.
                 double dauerMs = (takenTo - takenFrom).TotalMilliseconds;
                 if (dauerMs > 2000.0)
                     _log("Positionsbestand dauerte " + dauerMs.ToString("0", CultureInfo.InvariantCulture)
@@ -603,17 +604,17 @@ namespace QrilConnector.Nt8
             }
         }
 
-        // ── Orderbestand (Paket 4 des NT8-Auftrags) ──────────────────────────
-        // ``OrderUpdate`` feuert nur bei AENDERUNG. Geht eine Meldung verloren
-        // (Transport, Verwurf, Neustart), bleibt die Order in QRIL fuer immer
-        // UNKNOWN — am Zielsystem 03.12.2026: 76 Orders. Der Bestand aus
-        // ``Account.Orders`` ist der vierte Zeuge: er sagt, was am Markt LIEGT.
-        //: Takt fuer den Orderbestand (300 s). Haeufiger waere Last ohne neue
-        //: Aussage; seltener liesse einen Reconnect zu lange blind.
+        // ── Order snapshot (package 4 of the NT8 contract) ───────────────────
+        // ``OrderUpdate`` only fires on CHANGE. If a message is lost
+        // (transport, discard, restart), the order stays UNKNOWN
+        // in QRIL forever — on the target system 03.12.2026: 76 orders. The snapshot from
+        // ``Account.Orders`` is the fourth witness: it says what LIES at the market.
+        //: Heartbeat for the order snapshot (300 s). More frequent would be load without new
+        //: information; less frequent would leave a reconnect blind too long.
         private System.Threading.Timer _ordersTakt;
         private DateTime _letzterOrderbestand = DateTime.MinValue;
 
-        /// <summary>Vollbestand der Orders aller gebundenen Konten (Takt).</summary>
+        /// <summary>Full snapshot of orders of all bound accounts (heartbeat).</summary>
         private void OrderbestandTakt()
         {
             try
@@ -626,21 +627,21 @@ namespace QrilConnector.Nt8
         }
 
         /// <summary>
-        /// Den Orderbestand eines Kontos als VOLLBESTAND melden.
+        /// Report an account's order snapshot as a FULL SNAPSHOT.
         ///
-        /// Drei Aussagen wie beim Positionsbestand: ``complete`` nur, wenn die
-        /// Schleife ueber <c>Account.Orders</c> fehlerfrei durchlief und JEDE
-        /// Order eine Kennung hatte; sonst der Fehlertext. ``snapshot_id`` mit
-        /// Konto + Sitzung + Zaehler + Zeit, damit ein verspaeteter Bestand
-        /// nicht einen neueren ueberschreibt. Und je Order Kennung, Venue-Kennung,
-        /// Instrument, Seite, Typ, Menge, gefuellt, Preis/Stop und Zustand — genau
-        /// die Felder, mit denen der Server den Ledger abgleichen kann.
+        /// Three statements as with the position snapshot: ``complete`` only if the
+        /// loop over <c>Account.Orders</c> ran without error and EVERY
+        /// order had an identifier; otherwise the error text. ``snapshot_id`` with
+        /// account + session + counter + time, so a late snapshot
+        /// does not overwrite a newer one. And per order: identifier, venue identifier,
+        /// instrument, side, type, quantity, filled, price/stop and state — exactly
+        /// the fields the server needs to reconcile the ledger.
         /// </summary>
         private void OrderbestandMelden(Account a)
         {
             if (a == null) return;
             var senke = OnOrdersSnapshot;
-            if (senke == null) return;               // alter Kern ohne diesen Frame
+            if (senke == null) return;               // old core without this frame
 
             DateTime takenFrom = DateTime.UtcNow;
             DateTime takenAt = takenFrom;
@@ -660,10 +661,10 @@ namespace QrilConnector.Nt8
                         fehler.Add("Order ohne Objekt");
                         continue;
                     }
-                    // Manuell im Control-Center gesetzte Orders tragen Name = ""
-                    // (leerer String, nicht null) — die OrderId ist dann die
-                    // einzige Kennung. Genau daran scheiterte am 23.10. die
-                    // Zuordnung von Handorders.
+                    // Orders placed manually in the Control Center carry Name = ""
+                    // (empty string, not null) — the OrderId is then the
+                    // only identifier. That is exactly where on 23.10. the
+                    // assignment of manual orders failed.
                     string cid = o.Name;
                     if (string.IsNullOrEmpty(cid)) cid = o.OrderId;
                     if (string.IsNullOrEmpty(cid))
@@ -705,7 +706,7 @@ namespace QrilConnector.Nt8
             string konto = a.Name ?? string.Empty;
             lock (_bestandSync)
             {
-                if (takenAt < _letzterOrderbestand) return;      // Ueberholung
+                if (takenAt < _letzterOrderbestand) return;      // overtake
                 long nr = ++_snapshotZaehler;
                 string snapshotId = konto + "-" + _sitzung + "-o" + nr.ToString(CultureInfo.InvariantCulture)
                     + "-" + takenAt.ToString("yyyyMMdd'T'HHmmssfff'Z'", CultureInfo.InvariantCulture);
@@ -716,7 +717,7 @@ namespace QrilConnector.Nt8
             }
         }
 
-        /// <summary>Konten binden. Wird bei State.Active des Add-ons gerufen.</summary>
+        /// <summary>Bind accounts. Called on State.Active of the add-on.</summary>
         public void Attach()
         {
             lock (_sync)
@@ -730,12 +731,12 @@ namespace QrilConnector.Nt8
                     a.AccountItemUpdate += OnAccountItemUpdate;
                     _konten.Add(a);
                     _log("Konto gebunden: " + a.Name + " (" + a.Provider + ", " + a.ConnectionStatus + ")");
-                    // Bestand sofort melden — sonst haengt die Flaeche an einem
-                    // Stand, den nur ein Ereignis aktualisiert haette.
+                    // Report snapshot immediately — otherwise the UI hangs on a
+                    // state that only an event would have updated.
                     PositionenMelden(a);
                     OrderbestandMelden(a);
                 }
-                // AccountStatusUpdate haengt am TYP, nicht am Konto (CS0176).
+                // AccountStatusUpdate hangs on the TYPE, not on the account (CS0176).
                 if (!_statusGebunden)
                 {
                     Account.AccountStatusUpdate += OnAccountStatusUpdate;
@@ -743,17 +744,17 @@ namespace QrilConnector.Nt8
                 }
                 if (_konten.Count == 0)
                     _log("KEIN Konto verbunden — NT8 hat keine Broker-Verbindung");
-                // Alle 30 s den Bestand nachreichen: `PositionUpdate` feuert nur
-                // bei AENDERUNG, eine stundenlange Position galt in QRIL sonst
-                // als „unbestaetigt" (gemessen 2026-10-26: +2 MNQ, 25 min ohne
-                // Ereignis). Der Takt kostet nichts — er liest nur `a.Positions`.
+                // Deliver the snapshot every 30 s: `PositionUpdate` only fires
+                // on CHANGE, so an hours-long position otherwise counted as
+                // "unconfirmed" in QRIL (measured 2026-10-26: +2 MNQ, 25 min without
+                // event). The heartbeat costs nothing — it only reads `a.Positions`.
                 if (_positionsTakt == null)
                 {
                     _positionsTakt = new System.Threading.Timer(_ => PositionenTakt(), null,
                                                                 30000, 30000);
                 }
-                // Orderbestand seltener (300 s): er aendert sich nur, wenn jemand
-                // handelt, und jede Meldung ist ein vollstaendiger Frame.
+                // Order snapshot less often (300 s): it only changes when someone
+                // trades, and every report is a full frame.
                 if (_ordersTakt == null)
                 {
                     _ordersTakt = new System.Threading.Timer(_ => OrderbestandTakt(), null,
@@ -805,7 +806,7 @@ namespace QrilConnector.Nt8
 
         public void Dispose() => Detach();
 
-        // ── Marktdaten ────────────────────────────────────────────
+        // ── Market data ───────────────────────────────────────────
 
         public void Subscribe(string instrumentId)
         {
@@ -821,14 +822,14 @@ namespace QrilConnector.Nt8
                 inst.MarketDataUpdate += OnMarketDataUpdate;
             }
 
-            // Der BarsRequest öffnet das Abonnement beim Datenanbieter. Ohne ihn
-            // bleibt MarketDataUpdate still — "angemeldet" ist nicht "bekommt Daten".
+            // The BarsRequest opens the subscription at the data provider. Without it
+            // MarketDataUpdate stays silent — "subscribed" is not "receives data".
             try
             {
-                // Fenstergroesse aus ``HistoryBars`` (Konfiguration ``history_bars``).
-                // Standard 1 = nur der Anker, damit das Abonnement aufgeht und NT8
-                // nicht den Tickvorrat nachspielt. Ein groesseres Fenster fuellt beim
-                // Verbindungsaufbau Luecken im Bestand — aber nur, was NT8 selbst hat.
+                // Window size from ``HistoryBars`` (configuration ``history_bars``).
+                // Default 1 = anchor only, so the subscription opens and NT8
+                // does not replay the tick backlog. A larger window backfills gaps in the
+                // store on connect — but only what NT8 itself has.
                 var request = new BarsRequest(inst, Math.Max(1, HistoryBars))
                 {
                     BarsPeriod = new BarsPeriod
@@ -847,24 +848,24 @@ namespace QrilConnector.Nt8
                     }
                     int anzahl = req?.Bars?.Count ?? 0;
                     _log($"BarsRequest {name}: Historie geladen ({anzahl} Bars)");
-                    // Die gelieferte Historie sind ABGESCHLOSSENE Bars - sie gehoeren
-                    // in den Bestand. Ohne diesen Versand entstehen erst Kerzen, wenn
-                    // der Live-Handler feuert; der tut es am Zielsystem (noch) nicht.
+                    // The delivered history are CLOSED bars — they belong
+                    // in the store. Without this send, candles only appear when
+                    // the live handler fires; on the target system it does (still) not.
                     if (anzahl > 0) SendeHistorie(name, req);
                 });
                 lock (_sync) _requests[name] = request;
                 _log("Abonniert: " + name + " (" + inst.FullName + ")");
 
-                // ── ZWEITES Abo: der ECHTE Tick-Strom ──────────────────────────
-                // Ein Minuten-BarsRequest speist MarketDataUpdate aus dem Serien-
-                // CACHE: im Betrieb lag der Strom damit konstant hinter der Uhr
-                // (gemessen 22.10. abends: Median 98 s — ueber ALLE vier
-                // Instrumente gleich, also eine gemeinsame Quelle, nicht der
-                // Broker). Fuer den echten Strom braucht es ein Abo mit
-                // Tick-Periode. Es dient NUR dem Abonnement: daraus wird keine
-                // Historie gesendet und kein Update-Handler gehaengt (ein
-                // Tick-Bars-Update wuerde als Kerze mit unbekanntem Zeitrahmen
-                // beim Server landen und dort abgewiesen).
+                // ── SECOND subscription: the REAL tick stream ──────────────────
+                // A minute BarsRequest feeds MarketDataUpdate from the series
+                // CACHE: in operation the stream sat constantly behind the clock
+                // (measured 22.10. evening: median 98 s — across ALL four
+                // instruments equally, so a common source, not the
+                // broker). For the real stream a subscription with
+                // tick period is needed. It serves ONLY the subscription: no
+                // history is sent from it and no update handler is attached (a
+                // tick bars update would land at the server as a candle with an unknown
+                // timeframe and be rejected there).
                 try
                 {
                     var tickAbo = new BarsRequest(inst, 1)
@@ -907,8 +908,8 @@ namespace QrilConnector.Nt8
                     try { req.Update -= OnBarsUpdate; req.Dispose(); } catch { }
                     _requests.Remove(name);
                 }
-                // Das Tick-Abo mit abraeumen — sonst haelt NT8 die Subscription
-                // weiter offen, obwohl QRIL das Instrument abbestellt hat.
+                // Also clean up the tick subscription — otherwise NT8 keeps the subscription
+                // open even though QRIL has unsubscribed the instrument.
                 if (_tickAbos.TryGetValue(name, out var tabo))
                 {
                     try { tabo.Dispose(); } catch { }
@@ -930,8 +931,8 @@ namespace QrilConnector.Nt8
                 string id = InstrumentId(e.Instrument);
                 switch (e.MarketDataType)
                 {
-                    // Voll qualifiziert: NinjaTrader.Client fuehrt denselben Typnamen,
-                    // ohne Angabe ist der Verweis mehrdeutig (CS0433).
+                    // Fully qualified: NinjaTrader.Client has the same type name,
+                    // without qualification the reference is ambiguous (CS0433).
                     case NinjaTrader.Data.MarketDataType.Last:
                         OnTick?.Invoke(id, "last", (decimal)e.Price, (decimal)e.Volume, e.Time);
                         break;
@@ -946,38 +947,38 @@ namespace QrilConnector.Nt8
             catch (Exception ex) { _log("Tick-Fehler: " + ex.Message); }
         }
 
-        //: Zaehler, damit im Log sichtbar ist, ob der NT8-Bar-Handler ueberhaupt feuert.
+        //: Counter so the log shows whether the NT8 bar handler fires at all.
         private int _barAufrufe;
         private int _barGesendet;
 
         /// <summary>
-        /// Sendet die gelieferte Historie als abgeschlossene Kerzen. Der letzte
-        /// Eintrag bleibt aussen vor, wenn er die laufende Kerze ist — der Server
-        /// schreibt ausschliesslich finale Kerzen in den Bestand.
+        /// Sends the delivered history as closed candles. The last
+        /// entry is left out if it is the running candle — the server
+        /// only writes final candles into the store.
         /// </summary>
-        // ── Historie-Import ───────────────────────────────────────────────
+        // ── History import ────────────────────────────────────────────────
         //
-        // Warum Tageweise und auf einem eigenen Thread: ein BarsRequest mit
-        // Tick-Periode ueber 30 Tage laedt Millionen von Bars in den Speicher
-        // und laeuft im Callback-Thread der Plattform. Der Import arbeitet
-        // deshalb Tag fuer Tag, wartet je Tag auf die Antwort und schickt in
-        // Bloecken — der Live-Strom bleibt unberuehrt.
+        // Why day by day and on a dedicated thread: a BarsRequest with
+        // tick period over 30 days loads millions of bars into memory
+        // and runs on the platform's callback thread. The import therefore
+        // works day by day, waits per day for the response and sends in
+        // blocks — the live stream stays untouched.
 
-        //: 400 statt 2000: ein 2.000er-Block ist ~220 KB JSON und liegt damit
-        //: direkt an der 256-KB-Framegrenze des Servers. Am 23.10. kamen die
-        //: Bloecke deshalb nicht an (Auftrag blieb auf 0 Zeilen, waehrend der
-        //: Client 12 Mio Ticks "gesendet" meldete). 400 Zeilen sind ~45 KB.
+        //: 400 instead of 2000: a 2,000 block is ~220 KB JSON and thus lies
+        //: directly at the server's 256 KB frame limit. On 23.10. the
+        //: blocks therefore did not arrive (job stayed at 0 rows while the
+        //: client reported 12 million ticks "sent"). 400 rows are ~45 KB.
         private const int HistBlock = 1200;
 
         /// <summary>
-        /// Obergrenze eines Blocks in Nutzdaten-Bytes (Ziel, nicht Grenze des
-        /// Servers). 256 KB sind die Größe, die im Betrieb Latenz und Speicher
-        /// klein hält; siehe <see cref="SendeBloecke"/> für den Vorfall, der
-        /// diese Grenze erzwungen hat.
+        /// Upper limit of a block in payload bytes (target, not the
+        /// server's limit). 256 KB is the size that keeps latency and memory
+        /// small in operation; see <see cref="SendeBloecke"/> for the incident that
+        /// forced this limit.
         /// </summary>
         private const int HistBlockBytes = 256 * 1024;
 
-        /// <summary>Instrument zu einer QRIL-Kennung (``Globex:MNQ 12-26``) finden.</summary>
+        /// <summary>Find instrument for a QRIL identifier (``Globex:MNQ 12-26``).</summary>
         private Instrument FindeInstrument(string instrumentId)
         {
             string name = instrumentId ?? "";
@@ -991,10 +992,10 @@ namespace QrilConnector.Nt8
                     if (string.Equals(paar.Key, name, StringComparison.OrdinalIgnoreCase))
                         return paar.Value;
             }
-            // Fallback für Historie: ein Import darf auch ein Instrument holen,
-            // das (noch) nicht abonniert ist — sonst ist „lade die Historie von
-            // NQ" nur für Symbole möglich, die schon im Chart stehen. NT8 löst
-            // den Namen selbst auf (auch kontinuierliche Reihen wie ``MNQ ##-##``).
+            // Fallback for history: an import may also fetch an instrument
+            // that is (not yet) subscribed — otherwise "load the history of
+            // NQ" is only possible for symbols already in the chart. NT8 resolves
+            // the name itself (including continuous series like ``MNQ ##-##``).
             try
             {
                 Instrument direkt = Instrument.GetInstrument(name);
@@ -1010,12 +1011,12 @@ namespace QrilConnector.Nt8
             return null;
         }
 
-        /// <summary>Instrumente, die die Plattform liefern KANN (Katalog, §7).</summary>
+        /// <summary>Instruments that the platform CAN deliver (catalog, §7).</summary>
         /// <remarks>
-        /// Stamm-Symbole der Futures mit Datenanbieter — der Kontrakt rollt, der
-        /// Katalog soll nicht mit jedem Roll monatlich veralten. Quelle ist
-        /// <c>MasterInstrument.All</c> (per Reflection am Host belegt:
-        /// <c>Collection&lt;MasterInstrument&gt; All</c>, Eigenschaften
+        /// Root symbols of futures with a data provider — the contract rolls, the
+        /// catalog should not go stale monthly with every roll. Source is
+        /// <c>MasterInstrument.All</c> (proven via reflection on the host:
+        /// <c>Collection&lt;MasterInstrument&gt; All</c>, properties
         /// <c>Name</c>, <c>InstrumentType</c>, <c>ProviderNames</c>,
         /// <c>IsServerSupported</c>).
         /// </remarks>
@@ -1042,11 +1043,11 @@ namespace QrilConnector.Nt8
             return liste;
         }
 
-        /// <summary>Zeitrahmen-Text (1m, 5m, 1h, 1D, 1W, 1M) → NT8-Period.</summary>
+        /// <summary>Timeframe text (1m, 5m, 1h, 1D, 1W, 1M) → NT8 period.</summary>
         /// <remarks>
-        /// Kein Raten: ein unbekannter Text ergibt <c>null</c> und der Auftrag wird
-        /// benannt abgelehnt. Gross-/Kleinschreibung ist bedeutungstragend —
-        /// <c>1M</c> ist ein Monat, <c>1m</c> eine Minute.
+        /// No guessing: an unknown text yields <c>null</c> and the job is
+        /// rejected with a name. Case is significant —
+        /// <c>1M</c> is a month, <c>1m</c> a minute.
         /// </remarks>
         private static BarsPeriod BauePeriode(string timeframe)
         {
@@ -1066,13 +1067,13 @@ namespace QrilConnector.Nt8
             return null;
         }
 
-        /// <summary>Bar-Historie (Kerzen) fuer einen Zeitraum holen und blockweise senden.</summary>
+        /// <summary>Fetch bar history (candles) for a range and send it in blocks.</summary>
         /// <remarks>
-        /// Das ist der billige Weg zur vollstaendigen Historie: ein Tag sind 1.440
-        /// 1m-Kerzen statt ~10 Mio Ticks. GetTime/GetOpen.. liefern die Bar-Werte
-        /// (per Reflection belegt). Fuer Tages-/Wochen-/Monatskerzen wird das DATUM
-        /// 00:00 UTC gesendet (Handelstag), fuer Intraday die echte UTC-Zeit — der
-        /// Server richtet Kerzen epoche-aligned aus.
+        /// This is the cheap path to full history: one day is 1,440
+        /// 1m candles instead of ~10 million ticks. GetTime/GetOpen.. provide the bar values
+        /// (proven via reflection). For daily/weekly/monthly candles the DATE
+        /// 00:00 UTC is sent (trading day), for intraday the real UTC time — the
+        /// server aligns candles epoch-aligned.
         /// </remarks>
         public void StarteBarImport(string jobId, string instrumentId, DateTime? von, DateTime? bis,
                                     string timeframe)
@@ -1114,8 +1115,8 @@ namespace QrilConnector.Nt8
                         catch (Exception ex) { fehler = ex.GetType().Name + ": " + ex.Message; }
                         finally { fertig.Set(); }
                     });
-                    // 180 s: eine Tagesreihe braucht gemessen 60-90 s, ein Jahr
-                    // 1m-Kerzen deutlich weniger — aber NT8 liefert asynchron.
+                    // 180 s: a daily series takes a measured 60-90 s, a year of
+                    // 1m candles considerably less — but NT8 delivers asynchronously.
                     if (!fertig.Wait(TimeSpan.FromSeconds(180)) || bars == null)
                     {
                         OnHistDone?.Invoke(jobId, "FEHLER",
@@ -1175,9 +1176,9 @@ namespace QrilConnector.Nt8
             }
             DateTime ende = bis ?? DateTime.Now;
             DateTime start = von ?? ende.AddDays(-30);
-            // Diagnose: ohne diese Zeile war im Log nicht zu sehen, ob der
-            // Import ueberhaupt startet (am 23.10. kam hist.request an, danach
-            // schwieg der Adapter).
+            // Diagnostics: without this line the log did not show whether the
+            // import starts at all (on 23.10. hist.request arrived, then the
+            // adapter went silent).
             _log("Import " + jobId + ": Start " + instrumentId + " "
                  + start.ToString("yyyy-MM-dd HH:mm") + " bis " + ende.ToString("yyyy-MM-dd HH:mm")
                  + " (" + (ende.Date - start.Date).Days + 1 + " Tage), Instrument=" + inst.FullName);
@@ -1196,11 +1197,11 @@ namespace QrilConnector.Nt8
             int tage = 0, tageLeer = 0;
             try
             {
-                // ERSTER Versuch ist der Sammelzug: ``BarsRequest(inst, barsBack)``
-                // ist der Konstruktor, der im Betrieb nachweislich einen Callback
-                // ausloest (er traegt das 1m-Abo). Der Datums-Konstruktor blieb am
-                // 23.10. bei historischen Tagen still — dann laeuft die
-                // Tagesschleife darunter als zweiter Weg.
+                // FIRST attempt is the batch fetch: ``BarsRequest(inst, barsBack)``
+                // is the constructor that provably triggers a callback in operation
+                // (it carries the 1m subscription). The date constructor stayed
+                // silent on 23.10. for historical days — then the
+                // day loop below runs as the second path.
                 var sammelFertig = new System.Threading.ManualResetEventSlim(false);
                 List<JsonObject> sammel = null;
                 string sammelFehler = null;
@@ -1249,10 +1250,10 @@ namespace QrilConnector.Nt8
                     try
                     {
                         _log("Import " + jobId + ": Tag " + tag.ToString("yyyy-MM-dd") + " angefragt");
-                        // Lebenszeichen VOR der Anfrage: ein Tag MNQ braucht in NT8
-                        // gemessen 60-90 s; ohne diese Zeile sieht der Server nur
-                        // Stille und hielt den Auftrag fuer tot (23.10.: drei
-                        // Auftraege gleichzeitig als FEHLER abgebrochen).
+                        // Heartbeat BEFORE the request: one MNQ day takes a measured
+                        // 60-90 s in NT8; without this line the server sees only
+                        // silence and considered the job dead (23.10.: three
+                        // jobs aborted as ERROR at the same time).
                         OnHistProgress?.Invoke(jobId, "Tag " + tag.ToString("yyyy-MM-dd"));
                         var request = new BarsRequest(inst, tag, tag.AddDays(1))
                         {
@@ -1275,8 +1276,8 @@ namespace QrilConnector.Nt8
                     }
                     catch (Exception ex) { fehler = ex.GetType().Name + ": " + ex.Message; }
 
-                    // 120 s: ein Tag MNQ hat ~4 Mio Ticks, NT8 braucht dafuer
-                    // gemessen 60-90 s. 25 s hat den Tag still verworfen.
+                    // 120 s: one MNQ day has ~4 million ticks, NT8 takes a measured
+                    // 60-90 s for that. 25 s silently discarded the day.
                     if (!fertig.Wait(TimeSpan.FromSeconds(120)))
                     {
                         _log("Import " + jobId + ": " + tag.ToString("yyyy-MM-dd")
@@ -1317,15 +1318,15 @@ namespace QrilConnector.Nt8
         }
 
         /// <summary>
-        /// Schneidet eine Tagesreihe in Blöcke und gibt sie weiter.
+        /// Splits a daily series into blocks and passes them on.
         ///
-        /// **Nach BYTES, nicht nach Zeilen.** Am 24.10.2026 live: der Client
-        /// sendete einen 19-MB-Frame, der Server schloss mit 1009 („Message
-        /// Too Big", Grenze 16 MiB), der Client reconnectete im Sekundentakt
-        /// und schickte denselben Frame erneut — eine Schleife, in der 1,4 Mio
-        /// Frames verworfen wurden und drei Importe still starben. Die
-        /// Zeilenzahl allein begrenzt die Größe nicht: ein Record kann je nach
-        /// Instrument und Feldern stark schwanken.
+        /// **By BYTES, not by rows.** Live on 24.10.2026: the client
+        /// sent a 19 MB frame, the server closed with 1009 ("Message
+        /// Too Big", limit 16 MiB), the client reconnected every second
+        /// and sent the same frame again — a loop in which 1.4 million
+        /// frames were discarded and three imports died silently. The
+        /// row count alone does not bound the size: a record can vary
+        /// greatly depending on instrument and fields.
         /// </summary>
         private void SendeBloecke(string jobId, string instrumentId, List<JsonObject> zeilen,
                                   ref int chunkNo, ref long gesamt)
@@ -1355,7 +1356,7 @@ namespace QrilConnector.Nt8
             }
         }
 
-        /// <summary>1-Tick-Bars → JSON-Zeilen. Ein Bar je Trade (Preis, Menge, Zeit).</summary>
+        /// <summary>1-tick bars → JSON rows. One bar per trade (price, quantity, time).</summary>
         private static List<JsonObject> SammleTicks(string instrumentId, BarsRequest request)
         {
             var aus = new List<JsonObject>();
@@ -1380,7 +1381,7 @@ namespace QrilConnector.Nt8
                         ["side"] = "last",
                     });
                 }
-                catch (Exception) { /* ein unlesbarer Bar darf den Tag nicht kippen */ }
+                catch (Exception) { /* one unreadable bar must not tip the day */ }
             }
             return aus;
         }
@@ -1398,8 +1399,8 @@ namespace QrilConnector.Nt8
                 string tf = TimeframeOf(bars.BarsPeriod);
                 if (string.IsNullOrEmpty(id) || string.IsNullOrEmpty(tf))
                 {
-                    // Ohne Kennung oder Zeitrahmen ist die Reihe nicht adressierbar —
-                    // benennen statt eine Ausnahme bis zum Serienabbruch laufen lassen.
+                    // Without identifier or timeframe the series is not addressable —
+                    // name it instead of letting an exception run to the series abort.
                     _log("Historie " + name + ": ohne Instrument/Timeframe nicht sendbar (id='"
                          + id + "', tf='" + tf + "')");
                     return;
@@ -1407,19 +1408,19 @@ namespace QrilConnector.Nt8
                 int n = bars.Count;
                 int gesendet = 0;
                 int uebersprungen = 0;
-                // Fenstergroesse = angeforderte Tiefe (``history_bars``), nicht 500.
-                // Gemessen 27.10.: der BarsRequest holte 2000 Bars, gesendet wurden
-                // dennoch nur 499 — die Kerzen vom 26.10. waren damit unerreichbar,
-                // obwohl NT8 sie geliefert hatte. Der Stoss passt in den Puffer
-                // (20.000 Frames gegen 4 x 2.000 Kerzen); die Untergrenze 500 haelt
-                // den Chart-Erstaufbau bei kleinen ``history_bars`` unveraendert.
+                // Window size = requested depth (``history_bars``), not 500.
+                // Measured 27.10.: the BarsRequest fetched 2000 bars, yet only 499
+                // were sent — the candles from 26.10. were therefore unreachable,
+                // although NT8 had delivered them. The burst fits in the buffer
+                // (20,000 frames vs 4 x 2,000 candles); the lower bound 500 keeps
+                // the chart initial build unchanged for small ``history_bars``.
                 int fenster = Math.Max(500, HistoryBars);
                 int von = Math.Max(0, n - fenster);
                 for (int i = von; i < n - 1; i++)
                 {
-                    // Ein einzelner unlesbarer Bar darf nicht die ganze Historie
-                    // verwerfen: gemessen am 22.10. brach ES mit NullReferenceException
-                    // ab, waehrend die anderen drei Instrumente je 499 Kerzen lieferten.
+                    // A single unreadable bar must not discard the whole history:
+                    // measured on 22.10. ES aborted with NullReferenceException
+                    // while the other three instruments each delivered 499 candles.
                     try
                     {
                         decimal o = (decimal)serie.GetOpen(i);
@@ -1463,38 +1464,37 @@ namespace QrilConnector.Nt8
 
                 string id = InstrumentId(request.Instrument);
                 string tf = TimeframeOf(request.BarsPeriod);
-                // ── EINE Quelle je Identität ────────────────────────────────
-                // Die Live-Minutenkerze baut der Connector aus dem Tickstrom
-                // (dieselben Trades, dieselbe Bucket-Regel). NT8s Serien-Update
-                // hier ebenfalls zu veröffentlichen hieße: zwei Schreiber unter
-                // derselben (instrument, tf, ts_open) — der Bestand nimmt die
-                // erste Fassung, und im Chart wechseln sich zwei ab (gemessen
-                // 23.10.2026: 738 vs 757 Kontrakte in derselben Minute).
-                // Die HISTORIE beim Verbindungsaufbau (``SendeHistorie``) bleibt:
-                // sie füllt Minuten, die der Aggregator nicht mehr kennt.
+                // ── ONE source per identity ────────────────────────────────
+                // The connector builds the live minute candle from the tick stream
+                // (same trades, same bucket rule). Publishing NT8's series update
+                // here as well would mean: two writers under
+                // the same (instrument, tf, ts_open) — the store takes the
+                // first version, and in the chart two alternate (measured
+                // 23.10.2026: 738 vs 757 contracts in the same minute).
+                // The HISTORY on connect (``SendeHistorie``) stays:
+                // it fills minutes the aggregator no longer knows.
                 _ = series;
             }
             catch (Exception ex) { _log("Bar-Fehler: " + ex.Message); }
         }
 
-        // ── Ausführung ────────────────────────────────────────────
+        // ── Execution ─────────────────────────────────────────────
 
         /// <summary>
-        /// Ist das Konto ein Simulationskonto? Über den <c>Provider</c>, nicht über
-        /// den Namen: Kontonamen sind frei wählbar, der Provider nicht. Ist die
-        /// Frage nicht beantwortbar, gilt das Konto als **live** — die Wache
-        /// blockt dann, und das ist die richtige Richtung (fail-closed).
+        /// Is the account a simulation account? Via the <c>Provider</c>, not via
+        /// the name: account names are freely choosable, the provider is not. If the
+        /// question cannot be answered, the account counts as **live** — the guard
+        /// then blocks, and that is the right direction (fail-closed).
         /// </summary>
         private static bool IstSimKonto(Account konto)
         {
             try
             {
                 if (konto == null) return false;
-                //: ``Account.Provider`` ist in NT8 KEIN string, sondern ein eigener
-                //: Typ (am Zielsystem gemessen: CS0019 bei ``?? string.Empty``).
-                //: ``Convert.ToString`` deckt Enum und Referenztyp ab, ohne eine
-                //: Null-Prüfung zu erfinden, die der Compiler als „immer false"
-                //: meldet.
+                //: ``Account.Provider`` is NOT a string in NT8 but its own
+                //: type (measured on the target system: CS0019 with ``?? string.Empty``).
+                //: ``Convert.ToString`` covers enum and reference type without inventing a
+                //: null check that the compiler reports as "always false".
                 string provider = Convert.ToString(konto.Provider) ?? string.Empty;
                 if (provider.IndexOf("Sim", StringComparison.OrdinalIgnoreCase) >= 0) return true;
                 string name = konto.Name ?? string.Empty;
@@ -1507,8 +1507,8 @@ namespace QrilConnector.Nt8
         }
 
         /// <summary>
-        /// Order an NT8 übergeben. Erfolg heißt: an die Plattform übergeben —
-        /// NICHT brokerseitig akzeptiert (siehe ARCHITECTURE.md).
+        /// Hand an order to NT8. Success means: handed to the platform —
+        /// NOT accepted by the broker (see ARCHITECTURE.md).
         /// </summary>
         public bool SubmitOrder(JsonObject intent, out string platformOrderId, out string error)
         {
@@ -1516,8 +1516,8 @@ namespace QrilConnector.Nt8
             error = string.Empty;
             try
             {
-                //: Geänderte Policy greift ohne NT8-Neustart (der riss die Datenstrecke ab).
-                //: Ein `stat` je Order, nicht je Tick.
+                //: Changed policy takes effect without an NT8 restart (that tore the data path).
+                //: One `stat` per order, not per tick.
                 PolicyAnwenden(_policyWatcher.Poll());
 
                 string kontoName = Str(intent, "account_id");
@@ -1535,15 +1535,15 @@ namespace QrilConnector.Nt8
                 int menge = (int)decimal.Parse(Str(intent, "qty"), CultureInfo.InvariantCulture);
 
                 string clientOrderId = Str(intent, "client_order_id");
-                //: Schutzorder-Preise als EIGENE Felder (``stop`` ist der Trigger
-                //: einer Stop-Order und bleibt fuer STOP-Entries frei).
+                //: Protective order prices as SEPARATE fields (``stop`` is the trigger
+                //: of a stop order and stays free for STOP entries).
                 string slRoh = Str(intent, "sl_price");
                 string tpRoh = Str(intent, "tp_price");
                 bool hatSchutz = !string.IsNullOrEmpty(slRoh) || !string.IsNullOrEmpty(tpRoh);
                 double slPreis = 0d, tpPreis = 0d;
 
-                // NT8 rechnet in double; die Umrechnung passiert genau hier und
-                // nirgends sonst (Preise bleiben sonst Decimal).
+                // NT8 computes in double; the conversion happens right here and
+                // nowhere else (prices otherwise stay Decimal).
                 double limit = ParsePrice(intent, "price");
                 double stop = ParsePrice(intent, "stop");
 
@@ -1566,20 +1566,20 @@ namespace QrilConnector.Nt8
                         return false;
                     }
                 }
-                // ── Bracket: Einstieg + SL + TP in EINEM Submit, mit OCO-Kennung ──
-                // Warum nicht erst nach dem Fill (so war es bis hier): zwischen
-                // Fill und dem Anlegen der Schutzorders liegt ein Fenster, in dem
-                // die Position offen und ungeschuetzt ist — stirbt das Add-on
-                // darin, bleibt sie es. Die Gruppe geht deshalb zusammen raus;
-                // NT8 aktiviert die OCO-Kinder mit dem Fill des Einstiegs und
-                // storniert beim Ausloesen des einen den anderen.
-                // (Muster abgeschaut von hunter547/ninjatrader-bridge, das genau
-                // so drei Orders mit derselben ocoId anlegt.)
-                // ── Orderwache (Audit S1–S6) ────────────────────────────────
-                // Vor dem Anlegen, nicht nach dem Senden: die Wache entscheidet
-                // über die Absicht, nicht über ein Ergebnis. Ablehnung ist lokal
-                // und endgültig — es wird nichts an NT8 uebergeben, was hier
-                // schon scheitert.
+                // ── Bracket: entry + SL + TP in ONE submit, with OCO identifier ──
+                // Why not only after the fill (as it was up to here): between
+                // fill and placing the protective orders there is a window in which
+                // the position is open and unprotected — if the add-on dies
+                // in it, it stays so. The group is therefore sent together;
+                // NT8 activates the OCO children with the entry's fill and
+                // cancels the other when one triggers.
+                // (Pattern borrowed from hunter547/ninjatrader-bridge, which creates exactly
+                // three orders with the same ocoId.)
+                // ── Order guard (audit S1–S6) ────────────────────────────────
+                // Before creation, not after sending: the guard decides
+                // about the intent, not about a result. Rejection is local
+                // and final — nothing is handed to NT8 that already
+                // fails here.
                 OrderDecision erlaubnis = _wache.Check(new OrderIntentView
                 {
                     AccountId = kontoName,
@@ -1601,10 +1601,10 @@ namespace QrilConnector.Nt8
                     return false;
                 }
 
-                //: Zweite Idempotenz-Schicht, weil das Kennungsregister der Wache
-                //: im SPEICHER liegt: nach einem Neustart des Add-ons ist es leer.
-                //: NT8 kennt die Order aber weiterhin unter ihrem Namen — also
-                //: dort nachsehen, bevor eine zweite mit derselben Kennung entsteht.
+                //: Second idempotency layer, because the guard's identifier registry
+                //: lives in MEMORY: after a restart of the add-on it is empty.
+                //: NT8 still knows the order under its name, though — so
+                //: check there before a second one with the same identifier is created.
                 if (konto.Orders != null)
                 {
                     foreach (Order vorhanden in konto.Orders)
@@ -1668,18 +1668,18 @@ namespace QrilConnector.Nt8
         }
 
         /// <summary>
-        /// Storno über die <c>client_order_id</c>. Die Order trägt beim Anlegen ihren
-        /// Namen (siehe <see cref="SubmitOrder"/>), deshalb ist der Name der Schlüssel —
-        /// eine eigene Zuordnungstabelle wäre eine zweite Wahrheit.
+        /// Cancel via <c>client_order_id</c>. On creation the order carries its
+        /// name (see <see cref="SubmitOrder"/>), so the name is the key —
+        /// a separate mapping table would be a second truth.
         /// </summary>
         public bool CancelOrder(string clientOrderId, out string error)
         {
             error = string.Empty;
             try
             {
-                // Referenz aus dem Submit zuerst (dieselbe Ursache wie bei
-                // ``ChangeOrder``): die Order ist bekannt, auch wenn sie in
-                // ``Account.Orders`` noch nicht steht.
+                // Reference from Submit first (same cause as with
+                // ``ChangeOrder``): the order is known even if it is not yet in
+                // ``Account.Orders``.
                 Order direkt = null;
                 Account direktKonto = null;
                 lock (_sync)
@@ -1707,14 +1707,14 @@ namespace QrilConnector.Nt8
                     if (konto?.Orders == null) continue;
                     foreach (Order o in konto.Orders)
                     {
-                        //: Die Kennung einer Handorder ist manchmal der Name, manchmal
-                        //: nur die OrderId (siehe OnOrderUpdate) — beides muss treffen,
-                        //: sonst ist „stornieren" eine Funktion, die es nur auf dem
-                        //: Papier gibt.
+                        //: A manual order's identifier is sometimes the name, sometimes
+                        //: only the OrderId (see OnOrderUpdate) — both must match,
+                        //: otherwise "cancel" is a function that exists only on
+                        //: paper.
                         if (o == null) continue;
                         if (o.Name != clientOrderId && o.OrderId != clientOrderId) continue;
-                        // NT8s OrderState kennt KEIN "Expired" (verifiziert: 16 Werte,
-                        // Endzustaende sind Filled/Cancelled/Rejected).
+                        // NT8's OrderState knows NO "Expired" (verified: 16 values,
+                        // end states are Filled/Cancelled/Rejected).
                         if (o.OrderState == OrderState.Filled || o.OrderState == OrderState.Cancelled ||
                             o.OrderState == OrderState.Rejected)
                         {
@@ -1738,11 +1738,11 @@ namespace QrilConnector.Nt8
         }
 
         /// <summary>
-        /// Ändert Preis/Stop/Menge einer offenen Order (NinjaTrader <c>Account.Change</c>).
+        /// Changes price/stop/quantity of an open order (NinjaTrader <c>Account.Change</c>).
         ///
-        /// Dieselbe Suche wie beim Storno: Name ODER OrderId. Der Plattform-Name ist
-        /// die Kennung, die QRIL vom Zustandsframe bekommt — eine eigene Zuordnung
-        /// wäre eine zweite Wahrheit.
+        /// Same search as for cancel: name OR OrderId. The platform name is
+        /// the identifier QRIL receives from the state frame — a separate mapping
+        /// would be a second truth.
         /// </summary>
         public bool ChangeOrder(string clientOrderId, string? price, string? stop, string? qty,
                                 out string error)
@@ -1750,10 +1750,10 @@ namespace QrilConnector.Nt8
             error = string.Empty;
             try
             {
-                // 1) Bevorzugt die Referenz aus dem Submit (siehe ``_orders``):
-                //    sie existiert auch dann, wenn die Order in ``Account.Orders``
-                //    noch nicht auftaucht — genau daran scheiterte ``modify`` am
-                //    23.10. („Order nicht gefunden", obwohl die Order lief).
+                // 1) Preferably the reference from Submit (see ``_orders``):
+                //    it exists even when the order does not yet appear in ``Account.Orders``
+                //    — that is exactly where ``modify`` failed on
+                //    23.10. ("Order nicht gefunden", although the order was live).
                 Order direkt = null;
                 Account direktKonto = null;
                 lock (_sync)
@@ -1765,7 +1765,7 @@ namespace QrilConnector.Nt8
                     _aendere(direktKonto, direkt, clientOrderId, price, stop, qty, out error))
                     return true;
                 if (direkt != null && !string.IsNullOrEmpty(error))
-                    return false;                  // beendet/unlesbar — nicht weitersuchen
+                    return false;                  // finished/unreadable — do not search further
 
                 foreach (Account konto in Account.All)
                 {
@@ -1789,9 +1789,9 @@ namespace QrilConnector.Nt8
         }
 
         /// <summary>
-        /// Eine Order ändern — die eine Stelle, an der Preis/Stop/Menge gesetzt
-        /// werden. Getrennt, weil zwei Wege hierher führen (Referenz aus dem
-        /// Submit, Suche über ``Account.Orders``) und beide identisch prüfen müssen.
+        /// Change an order — the single place where price/stop/quantity are set.
+        /// Separate because two paths lead here (reference from the
+        /// Submit, search via ``Account.Orders``) and both must check identically.
         /// </summary>
         private bool _aendere(Account konto, Order o, string clientOrderId,
                               string? price, string? stop, string? qty, out string error)
@@ -1824,8 +1824,8 @@ namespace QrilConnector.Nt8
                 error = "Stop unlesbar: " + stop;
                 return false;
             }
-            // Reihenfolge: erst die Werte, dann EIN Change — jede Zuweisung
-            // allein wuerde die Plattform sofort neu validieren.
+            // Order: first the values, then ONE Change — each assignment
+            // alone would make the platform revalidate immediately.
             o.Quantity = menge;
             if (!string.IsNullOrEmpty(price)) o.LimitPrice = preis;
             if (!string.IsNullOrEmpty(stop)) o.StopPrice = stopPreis;
@@ -1834,7 +1834,7 @@ namespace QrilConnector.Nt8
             return true;
         }
 
-        // ── Konto-Events ──────────────────────────────────────────
+        // ── Account events ────────────────────────────────────────
 
         private void OnOrderUpdate(object sender, OrderEventArgs e)
         {
@@ -1842,13 +1842,13 @@ namespace QrilConnector.Nt8
             {
                 var a = sender as Account;
                 Order o = e.Order;
-                //: ``e.Order?.Name ?? e.OrderId`` griff NICHT: bei manuell im
-                //: Control-Center gesetzten Orders kommt ein Order-Objekt mit
-                //: Name = "" (leerer String, nicht null), und ``??`` greift nur
-                //: bei null. Ergebnis war ein exec.order_state mit LEERER Kennung
-                //: — QRIL konnte die Order weder anzeigen noch stornieren
-                //: (gemessen 23.10.2026). Deshalb explizit auf leer pruefen und
-                //: notfalls die OrderId als Kennung nehmen.
+                //: ``e.Order?.Name ?? e.OrderId`` did NOT work: for orders placed manually in
+                //: the Control Center an order object arrives with
+                //: Name = "" (empty string, not null), and ``??`` only applies
+                //: to null. The result was an exec.order_state with an EMPTY identifier
+                //: — QRIL could neither show nor cancel the order
+                //: (measured 23.10.2026). Therefore explicitly check for empty and
+                //: fall back to the OrderId as identifier.
                 if (o == null && a?.Orders != null && !string.IsNullOrEmpty(e.OrderId))
                 {
                     foreach (Order k in a.Orders)
@@ -1883,15 +1883,15 @@ namespace QrilConnector.Nt8
                 var a = sender as Account;
                 OnFill?.Invoke(a?.Name ?? "", e.OrderId ?? "", e.ExecutionId ?? "",
                                (decimal)e.Quantity, (decimal)e.Price, e.Time);
-                // Dieselbe Ausführung zusätzlich als Journal-Zeile. Konto und
-                // Instrument sind hier Pflicht: `exec.fill` trägt nur die
-                // Order-Kennung, und damit ist im Journal nicht zu sehen, auf
-                // welchem Konto und Kontrakt gehandelt wurde.
-                //: Das Instrument haengt in NT8 am ``Execution``-Objekt, NICHT am
-                //: EventArgs. Bis 2026-10-26 wurde es am EventArgs gelesen — jede
-                //: Journal-Zeile kam deshalb OHNE Kontrakt an (gemessen an allen
-                //: gespeicherten Fills), und ein Fill ohne Kontrakt erscheint in
-                //: keinem Chart. Gleiches gilt fuer die Provision.
+                // The same execution additionally as a journal row. Account and
+                // instrument are mandatory here: `exec.fill` carries only the
+                // order identifier, so the journal cannot show on
+                // which account and contract the trade happened.
+                //: In NT8 the instrument hangs on the ``Execution`` object, NOT on the
+                //: EventArgs. Until 2026-10-26 it was read from the EventArgs — every
+                //: journal row therefore arrived WITHOUT a contract (measured on all
+                //: stored fills), and a fill without a contract appears in
+                //: no chart. The same applies to commission.
                 object ausfuehrung = Prop(e, "Execution") ?? (object)e;
                 string inst = "";
                 try
@@ -1947,15 +1947,15 @@ namespace QrilConnector.Nt8
             {
                 var a = sender as Account;
                 _log("Kontostatus " + a?.Name + ": " + a?.ConnectionStatus + " / " + a?.AccountStatus);
-                // Neue Broker-Verbindung = neue Wahrheit: Bestand erneut melden,
-                // sonst bleibt der Stand von VOR der Unterbrechung stehen.
+                // New broker connection = new truth: report the snapshot again,
+                // otherwise the state from BEFORE the interruption remains.
                 if (a != null && a.ConnectionStatus == ConnectionStatus.Connected)
                 {
-                    // Neue Broker-Verbindung = neue Wahrheit. Die Diff-Basis wird
-                    // VERWORFEN: was „vorher offen" war, ist über eine
-                    // Unterbrechung hinweg kein Beleg mehr. Der erste Bestand
-                    // nach dem Reconnect trägt deshalb KEIN abgeleitetes FLAT —
-                    // er kann nur melden, was er sieht (complete entscheidet).
+                    // New broker connection = new truth. The diff basis is
+                    // DISCARDED: what "was open before" is no longer evidence across
+                    // an interruption. The first snapshot after the reconnect therefore
+                    // carries NO derived FLAT — it can only report what it sees
+                    // (complete decides).
                     lock (_bestandSync)
                     {
                         if (a.Name != null) _zuletztOffen.Remove(a.Name);
@@ -1966,7 +1966,7 @@ namespace QrilConnector.Nt8
             catch { }
         }
 
-        // ── Hilfen ────────────────────────────────────────────────
+        // ── Helpers ───────────────────────────────────────────────
 
         private Instrument Resolve(string name)
         {
@@ -1981,7 +1981,7 @@ namespace QrilConnector.Nt8
             }
         }
 
-        /// <summary><c>EXCHANGE:FullName</c> — die Herkunft bleibt an der Kennung sichtbar.</summary>
+        /// <summary><c>EXCHANGE:FullName</c> — origin stays visible on the id.</summary>
         private static string InstrumentId(Instrument inst)
         {
             if (inst == null) return "NT8:?";
@@ -2015,9 +2015,9 @@ namespace QrilConnector.Nt8
         }
 
         /// <summary>
-        /// Dauer einer Zeit-Bar. NT8s Zeitstempel ist der SCHLUSS der Kerze; der
-        /// Draht und der Bestand fuehren den Anfang. Wochen/Monate sind Kalender,
-        /// keine Dauer — dort wird nichts abgezogen.
+        /// Duration of a time bar. NT8's timestamp is the CLOSE of the candle; the
+        /// wire and the store carry the open. Weeks/months are calendar,
+        /// not duration — nothing is subtracted there.
         /// </summary>
         private static TimeSpan Dauer(BarsPeriod p)
         {
@@ -2068,17 +2068,17 @@ namespace QrilConnector.Nt8
             }
         }
 
-        /// <summary>NT8-OrderState → Drahtvokabular aus terminal_ng/execution/mapping.py.</summary>
+        /// <summary>NT8 OrderState → wire vocabulary (terminal_ng/execution/mapping.py).</summary>
         /// <remarks>
-        /// VOLLSTÄNDIG über alle 17 Werte von <see cref="OrderState"/> (Stand NT8).
-        /// Bis 2026-10-28 fehlten drei: <c>CancelRejected</c>, <c>ChangeRejected</c>
-        /// und <c>Unknown</c> fielen in ein <c>default</c>, das <c>"UNKNOWN"</c>
-        /// lieferte. Der Server führte <c>UNKNOWN</c> mit dem höchsten Rang und
-        /// verwarf danach JEDE weitere Meldung — 71 Orders in PROD hingen fest,
-        /// 10 davon real gefüllt. Ein <c>default</c> auf einen Zustand ist
-        /// deshalb hier verboten: die drei genannten Werte sind benannt und
-        /// liefern <c>null</c> (kein Lebenszyklus-Schritt), und der ROHWERT geht
-        /// immer mit (<see cref="MapStateRaw"/>), damit der Server nicht raten muss.
+        /// COMPLETE over all 17 values of <see cref="OrderState"/> (as of NT8).
+        /// Until 2026-10-28 three were missing: <c>CancelRejected</c>, <c>ChangeRejected</c>
+        /// and <c>Unknown</c> fell into a <c>default</c> that returned <c>"UNKNOWN"</c>.
+        /// The server ranked <c>UNKNOWN</c> highest and
+        /// then discarded EVERY further message — 71 orders in PROD hung,
+        /// 10 of them actually filled. A <c>default</c> for a state is
+        /// therefore forbidden here: the three named values are explicit and
+        /// return <c>null</c> (no lifecycle step), and the RAW VALUE always
+        /// goes along (<see cref="MapStateRaw"/>) so the server need not guess.
         /// </remarks>
         public static string MapState(OrderState s)
         {
@@ -2098,25 +2098,25 @@ namespace QrilConnector.Nt8
                 case OrderState.ChangeSubmitted: return "PENDING_CONFIRMATION";
                 case OrderState.Cancelled: return "CANCELED";
                 case OrderState.Rejected: return "REJECTED";
-                // ``CancelRejected``/``ChangeRejected`` gibt es erst in neueren
-                // NT8-Fassungen — 8.1.8.4 (Handelsrechner, Build 29.10.2026)
-                // kennt sie nicht: CS0117. Ihre Bedeutung war „kein
-                // Zustandswechsel, die Order lebt weiter"; auf dieser Fassung
-                // faellt ein solcher Zustand unter ``default`` -> null, also
-                // dasselbe Verhalten. Bewusst KEINE Ersatz-Konstante: ein
-                // erfundenes enum-Mitglied waere eine Behauptung, die niemand
-                // pruefen kann.
+                // ``CancelRejected``/``ChangeRejected`` exist only in newer
+                // NT8 builds — 8.1.8.4 (trading machine, build 29.10.2026)
+                // does not know them: CS0117. Their meaning was "no
+                // state change, the order lives on"; on this build
+                // such a state falls under ``default`` -> null, i.e.
+                // the same behavior. Deliberately NO replacement constant: an
+                // invented enum member would be a claim nobody
+                // can verify.
                 case OrderState.Unknown: return null;
                 default: return null;
             }
         }
 
-        /// <summary>Rohwert des Plattformzustands — geht mit jedem Zustandsframe raus.</summary>
+        /// <summary>Raw value of the platform state — goes out with every state frame.</summary>
         /// <remarks>
-        /// <c>OrderState.ToString()</c> ist die einzige eindeutige Auskunft. Kommt in
-        /// einer künftigen NT8-Version ein neuer Wert dazu, steht er im
-        /// Ereignisprotokoll des Gateways (<c>connector_order_events.state_raw</c>)
-        /// und ist damit ein benannter Befund statt einer vergifteten Order.
+        /// <c>OrderState.ToString()</c> is the only unambiguous answer. If a new value is
+        /// added in a future NT8 version, it appears in the gateway's
+        /// event log (<c>connector_order_events.state_raw</c>)
+        /// and is thus a named finding instead of a poisoned order.
         /// </remarks>
         public static string MapStateRaw(OrderState s)
         {

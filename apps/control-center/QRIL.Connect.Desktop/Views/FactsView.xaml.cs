@@ -35,7 +35,7 @@ public partial class FactsView : UserControl, IPage
         Footer.Text = (string)FindResource(footerKey);
     }
 
-    /// <summary>Der Satz zu einem Key; fehlt er, bleibt der Key sichtbar (kein leerer Platz).</summary>
+    /// <summary>The text for a key; if it is missing, the key stays visible (no empty placeholder).</summary>
     private string Translate(string key)
     {
         return TryFindResource(key) as string ?? key;
@@ -64,10 +64,10 @@ public partial class FactsView : UserControl, IPage
             facts.AddRange(await _source(agent, cancellation).ConfigureAwait(true));
         }
 
-        // Die Zeilen tragen Ressourcen-Keys, nicht Sätze: `FactRow` ist ein Datenvertrag zwischen
-        // Loader und Ansicht, und ein Loader soll keine Übersetzung kennen müssen. Übersetzt wird
-        // hier, einmal, mit dem Key als Rückfall — eine fehlende Übersetzung zeigt dann den Key
-        // statt einer leeren Zeile.
+        // The rows carry resource keys, not sentences: `FactRow` is a data contract between
+        // loader and view, and a loader should not need to know about translation. Translation
+        // happens here, once, with the key as fallback — a missing translation then shows the
+        // key instead of an empty row.
         FactList.ItemsSource = facts
             .Select(row => row with { Label = Translate(row.Label) })
             .ToList();

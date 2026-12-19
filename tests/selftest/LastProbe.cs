@@ -9,28 +9,28 @@ using QrilConnector.Core;
 namespace QrilConnector.SelfTest
 {
     /// <summary>
-    /// Lastprüfstand des Sendewegs gegen einen ABSICHTLICH langsamen Server.
+    /// Load test bench of the send path against a DELIBERATELY slow server.
     /// </summary>
     /// <remarks>
-    /// <para><b>Warum es das gibt (gemessen 29.10.2026, Zielsystem):</b> unter Last
-    /// stand der Puffer auf 20 000 (Kapazität), 12 521 Frames wurden verworfen
-    /// (58 % Quotes), danach war das Protokoll STILL und die Verbindung
-    /// DISCONNECTED. Ohne einen Prüfstand, der diese Last erzeugt, ist jede
-    /// Aussage über den Puffer eine Vermutung.</para>
-    /// <para><b>Was gemessen wird:</b> (1) der Pufferstand über die Zeit, (2) die
-    /// Dauer der EINREIHUNG — das ist der NT8-Tick-Handler; blockiert sie, friert
-    /// die Oberfläche, (3) ob der Heartbeat beim Server noch ankommt, während der
-    /// Puffer voll ist, (4) ob die Sitzung von selbst endet und mit welcher
-    /// Meldung.</para>
-    /// <para>Der Server liest langsam; damit schließt sich das TCP-Fenster und
-    /// ``SendAsync`` blockiert — genau der Zustand, in dem der Client am 29.10.
-    /// still wurde.</para>
+    /// <para><b>Why this exists (measured 29.10.2026, target system):</b> under load
+    /// the spool sat at 20 000 (capacity), 12 521 frames were discarded
+    /// (58 % quotes), after that the protocol went SILENT and the connection
+    /// DISCONNECTED. Without a test bench that generates this load, any
+    /// statement about the spool is a guess.</para>
+    /// <para><b>What is measured:</b> (1) the spool level over time, (2) the
+    /// duration of ENQUEUEING — that is the NT8 tick handler; if it blocks, the UI
+    /// freezes, (3) whether the heartbeat still reaches the server while the
+    /// spool is full, (4) whether the session ends on its own and with which
+    /// message.</para>
+    /// <para>The server reads slowly; that closes the TCP window and
+    /// ``SendAsync`` blocks — exactly the state in which the client went
+    /// silent on 29.10.</para>
     /// </remarks>
     internal static class LastProbe
     {
         public static int Run(string[] args)
         {
-            // --last <url> <sekunden> <frames/s> [instrumente]
+            // --last <url> <seconds> <frames/s> [instruments]
             string url = args.Length > 1 ? args[1] : "ws://127.0.0.1:8599";
             double sekunden = args.Length > 2 ? double.Parse(args[2]) : 30;
             int rate = args.Length > 3 ? int.Parse(args[3]) : 2000;
@@ -45,8 +45,8 @@ namespace QrilConnector.SelfTest
                 DeviceId = "dev_last",
                 Secret = "lastprobe",
                 SpoolPath = Path.Combine(dir, "frames.log"),
-                // Kleiner Deckel: die Kapazitätsgrenze soll im Lauf erreichbar sein,
-                // ohne 20 000 Frames (≈ 20 MB) schreiben zu müssen.
+                // Small cap: the capacity limit should be reachable in the run
+                // without having to write 20 000 frames (≈ 20 MB).
                 SpoolCapacity = kapazitaet,
                 HeartbeatSeconds = 5
             };
@@ -60,7 +60,7 @@ namespace QrilConnector.SelfTest
             client.StatusChanged += (s, r) => { lock (zustaende) zustaende.Add(s + ": " + r); };
             client.Fault += e => { lock (zustaende) zustaende.Add("FAULT: " + Erste(e)); };
 
-            // Messlatte der Einreihung
+            // Measurement series for enqueueing
             var dauern = new long[2_000_000];
             int dauerIx = 0;
             var abbruch = new CancellationTokenSource();
@@ -87,7 +87,7 @@ namespace QrilConnector.SelfTest
                 var th = new Thread(() =>
                 {
                     string inst = "Globex:MNQ 12-26#" + nr;
-                    // 2/3 Quotes, 1/3 Last — wie im echten NT8-Strom.
+                    // 2/3 quotes, 1/3 last — as in the real NT8 stream.
                     int jeSekunde = rate / instrumente;
                     long naechste = 0;
                     int zaehler = 0;
@@ -157,13 +157,13 @@ namespace QrilConnector.SelfTest
                 ["zustaende"] = Zustaende(zustaende),
                 ["proben"] = Proben(proben),
                 ["protokoll"] = Protokoll(protokoll),
-                // Sind die Maximal-Ausreisser GC-Pausen des Prüfstands selbst?
+                // Are the maximum outliers GC pauses of the test bench itself?
                 ["gc_gen2"] = GC.CollectionCount(2),
                 ["gc_pause_ms"] = Math.Round(GC.GetTotalPauseDuration().TotalMilliseconds, 1)
             };
 
             Console.WriteLine(ergebnis.ToJsonString());
-            // Kurzfassung für das Auge
+            // Short version for the eye
             Console.Error.WriteLine("offen_max=" + MaxOffen(proben)
                 + " wechsel=" + client.Segmentwechsel
                 + " verworfen=" + client.Dropped + " (quotes " + client.DroppedQuotes

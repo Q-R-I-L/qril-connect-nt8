@@ -1,31 +1,31 @@
-// Die Add-on-Seite des Pipe-Protokolls (Protokoll 1) — die C#-Hälfte von WP-04.
+// The add-on side of the pipe protocol (protocol 1) — the C# half of WP-04.
 //
-// Warum diese Datei in der Core liegt und NICHT in der NT8-Bindung: der Vertrag
-// (Rahmung, Sequenz, Hash, Zählung, Abbruch) ist ohne NinjaTrader prüfbar. Der
-// Selbsttest fährt jeden Frame über einen Duplex-Strom und vergleicht den
-// Stream-Hash gegen den Wert, den die PYTHON-Seite berechnet — der Beweis, dass
-// beide Seiten dieselben Bytes meinen, kostet keinen Windows-Host.
+// Why this file lives in the core and NOT in the NT8 binding: the contract
+// (framing, sequence, hash, counting, abort) can be verified without NinjaTrader.
+// The self-test pushes every frame through a duplex stream and compares the
+// stream hash against the value computed by the PYTHON side — the proof that
+// both sides mean the same bytes costs no Windows host.
 //
-// Der Vertrag steht in `packages/sdk-python/src/qril_connect/history.py` und
-// `ARCHITECTURE.md`, Abschnitt „Protocol 1". Hier wird er umgesetzt, nicht
-// ausgelegt:
+// The contract is in `packages/sdk-python/src/qril_connect/history.py` and
+// `ARCHITECTURE.md`, section "Protocol 1". Here it is implemented, not
+// interpreted:
 //
-//   1. Ein JSON-Objekt je Zeile, UTF-8, nichts längenpräfixiert.
-//   2. Das Add-on grüsst zuerst (`hello`), dann kommt `hist.request`.
-//   3. `seq` läuft lückenlos ab 0; eine Lücke ist verlorene Daten, kein
-//      kürzerer Datensatz.
-//   4. `hist.done` ist der einzige erfolgreiche Abschluss, `hist.error` der
-//      einzige benannte Fehlschlag. Ein geschlossenes Rohr ist keins von beidem.
-//   5. Preise und Mengen sind Dezimalstrings. Es gibt keine Methode, die einen
-//      `double` in einen Frame schreibt.
-//   6. `quality` beschreibt die Lieferung (`ok`, `stale`, `partial`, `gap`),
-//      nie das Urteil — `PASS`/`FAIL`/`UNKNOWN` vergibt nur der Validator.
-//   7. `truncated` sagt, dass die Plattform weniger geliefert hat als gefragt
-//      war. Das wird berichtet, nicht geglättet.
+//   1. One JSON object per line, UTF-8, nothing length-prefixed.
+//   2. The add-on greets first (`hello`), then `hist.request` arrives.
+//   3. `seq` runs without gaps from 0; a gap means lost data, not a
+//      shorter record.
+//   4. `hist.done` is the only successful end, `hist.error` the only
+//      named failure. A closed pipe is neither of them.
+//   5. Prices and quantities are decimal strings. There is no method that
+//      writes a `double` into a frame.
+//   6. `quality` describes delivery (`ok`, `stale`, `partial`, `gap`),
+//      never the verdict — only the validator assigns `PASS`/`FAIL`/`UNKNOWN`.
+//   7. `truncated` says that the platform delivered less than was asked
+//      for. That is reported, not smoothed over.
 //
-// Was hier NICHT entschieden wird: woher die Zeilen kommen. Das ist
-// `IHistorySource`; die NT8-Bindung (`apps/nt8-addon/Nt8HistorySource.cs`)
-// implementiert sie über `BarsRequest`, der Selbsttest über eine Attrappe.
+// What is NOT decided here: where the rows come from. That is
+// `IHistorySource`; the NT8 binding (`apps/nt8-addon/Nt8HistorySource.cs`)
+// implements it via `BarsRequest`, the self-test via a stand-in.
 
 using System;
 using System.Collections.Generic;
@@ -39,7 +39,7 @@ using System.Threading;
 
 namespace QrilConnector.Core
 {
-    /// <summary>Was für eine Reihe gefragt ist. `tick` ist eine 1-Tick-Reihe.</summary>
+    /// <summary>Which series is requested. `tick` is a 1-tick series.</summary>
     public enum HistoryKind
     {
         Minute,
@@ -47,29 +47,30 @@ namespace QrilConnector.Core
         Day,
     }
 
-    /// <summary>Eine Anfrage, wie sie auf dem Rohr ankommt — geprüft, nicht geglaubt.</summary>
+    /// <summary>A request as it arrives on the pipe — validated, not trusted.</summary>
     public sealed class HistoryQuery
     {
         public string RequestId = "";
         public string Instrument = "";
         public string Contract = "";
         public HistoryKind Kind = HistoryKind.Minute;
-        /// <summary>Erster Tag des Fensters (UTC-Datum, 00:00).</summary>
+        /// <summary>First day of the window (UTC date, 00:00).</summary>
         public DateTime Start = DateTime.MinValue;
-        /// <summary>Letzter Tag des Fensters, einschliesslich.</summary>
+        /// <summary>Last day of the window, inclusive.</summary>
         public DateTime End = DateTime.MinValue;
         public string Timeframe = "1m";
         public string Timezone = "UTC";
         public int MaxRowsPerBlock = 5000;
-        /// <summary>Optionales explizites UTC-Fenster (Mikrosekunden, Ende inklusiv) der
-        /// Börsensession; der Agent rechnet es aus einem Session-Kalender. Ohne Fenster
-        /// gilt wie bisher der UTC-Kalendertag von <see cref="Start"/>..<see cref="End"/>.</summary>
+        /// <summary>Optional explicit UTC window (microseconds, end inclusive) of the
+        /// exchange session; the agent computes it from a session calendar. Without
+        /// one, the UTC calendar day of <see cref="Start"/>..<see cref="End"/>
+        /// applies as before.</summary>
         public long? WindowStartUs = null;
         public long? WindowEndUs = null;
 
         /// <summary>
-        /// Prüft eine `hist.request`-Zeile. Alles, was nicht dem Vertrag
-        /// entspricht, wird benannt abgelehnt — nie stillschweigend ersetzt.
+        /// Validates a `hist.request` line. Anything that does not match the
+        /// contract is rejected by name — never silently replaced.
         /// </summary>
         public static HistoryQuery FromFrame(JsonObject frame)
         {
@@ -163,10 +164,10 @@ namespace QrilConnector.Core
     }
 
     /// <summary>
-    /// Eine Zeile, wie sie über das Rohr geht. Preise sind STRINGS — die
-    /// Formatierung passiert einmal, an der Quelle, und derselbe Text geht in den
-    /// Hash. Genau deshalb stimmen die Hashes beider Seiten überein, ohne dass
-    /// jemand Zahlen neu formatiert.
+    /// A row as it travels over the pipe. Prices are STRINGS — formatting
+    /// happens once, at the source, and the same text goes into the hash.
+    /// That is exactly why the hashes of both sides agree without anyone
+    /// reformatting numbers.
     /// </summary>
     public sealed class HistoryRow
     {
@@ -179,7 +180,7 @@ namespace QrilConnector.Core
         public string Close = "";
         public long Volume;
 
-        /// <summary>Die Einheit des Stream-Hashes. Reihenfolge und Trenner sind Vertrag.</summary>
+        /// <summary>The unit of the stream hash. Order and separators are contract.</summary>
         public string Canonical()
         {
             return string.Concat(
@@ -209,23 +210,23 @@ namespace QrilConnector.Core
         }
     }
 
-    /// <summary>Was eine Quelle geliefert hat — Zeilen plus die Aussage über die Lieferung.</summary>
+    /// <summary>What a source delivered — rows plus the statement about delivery.</summary>
     public sealed class HistoryBatch
     {
         public IList<HistoryRow> Rows = new List<HistoryRow>();
-        /// <summary>Die Plattform hält weniger, als gefragt war (Masterplan §5.5, Entscheidung A5).</summary>
+        /// <summary>Platform holds less than requested (master plan §5.5, decision A5).</summary>
         public bool Truncated;
         public string Source = "BarsRequest";
         public string Note = "";
     }
 
-    /// <summary>Die Herkunft der Zeilen. NT8 in der Bindung, eine Attrappe im Test.</summary>
+    /// <summary>The origin of the rows. NT8 in the binding, a stand-in in the test.</summary>
     public interface IHistorySource
     {
         HistoryBatch Fetch(HistoryQuery query);
     }
 
-    /// <summary>Ein benannter Fehlschlag — wird als `hist.error` beantwortet.</summary>
+    /// <summary>A named failure — answered as `hist.error`.</summary>
     public sealed class HistoryRefused : Exception
     {
         public readonly string Code;
@@ -236,20 +237,20 @@ namespace QrilConnector.Core
         }
     }
 
-    /// <summary>Rahmung, Feldnamen und Hash — die einzige Stelle, die sie kennt.</summary>
+    /// <summary>Framing, field names and hash — the only place that knows them.</summary>
     public static class HistoryWire
     {
         public const int ProtocolVersion = 1;
         public const string Product = "QRIL Connect";
 
         /// <summary>
-        /// 4 MiB je Frame. Nicht die Grenze des Rohrs, sondern die Grenze des
-        /// Agenten: ein Block, der sie reisst, ist ein Speicherfehler auf der
-        /// Gegenseite, kein grösserer Datensatz.
+        /// 4 MiB per frame. Not the limit of the pipe, but the limit of the
+        /// agent: a block that exceeds it is a memory error on the other
+        /// side, not a larger record.
         /// </summary>
         public const int MaxFrameBytes = 4 * 1024 * 1024;
 
-        /// <summary>Der Rohrname. Die Python-Seite bildet daraus `\\.\pipe\<name>`.</summary>
+        /// <summary>The pipe name. The Python side forms `\\.\pipe\<name>` from it.</summary>
         public const string PipeName = "qril-connect";
 
         public const string TypeHello = "hello";
@@ -258,7 +259,7 @@ namespace QrilConnector.Core
         public const string TypeDone = "hist.done";
         public const string TypeError = "hist.error";
 
-        /// <summary>Preisformat: invariant, ohne Tausendertrenner, ohne Exponent.</summary>
+        /// <summary>Price format: invariant, no thousands separator, no exponent.</summary>
         public static string Price(double value)
         {
             return Convert.ToDecimal(value).ToString(CultureInfo.InvariantCulture);
@@ -270,8 +271,9 @@ namespace QrilConnector.Core
         }
 
         /// <summary>
-        /// Der Gruss. `features` ist additiv (OB-01): ein älteres Add-on lässt das Feld
-        /// weg, und der Agent sagt dann „nicht gemeldet", statt Fähigkeiten zu raten.
+        /// The greeting. `features` is additive (OB-01): an older add-on omits
+        /// the field, and the agent then says "not reported" instead of
+        /// guessing capabilities.
         /// </summary>
         public static JsonObject Hello(string addonVersion, string ntVersion, string[] features = null)
         {
@@ -292,7 +294,7 @@ namespace QrilConnector.Core
             return frame;
         }
 
-        /// <summary>Ein Frame ist eine Zeile. Kompakt, damit `tail -f` ihn lesbar hält.</summary>
+        /// <summary>A frame is one line. Compact so that `tail -f` keeps it readable.</summary>
         public static byte[] Encode(JsonObject frame)
         {
             string line = frame.ToJsonString();
@@ -317,7 +319,7 @@ namespace QrilConnector.Core
             }
         }
 
-        /// <summary>Mikrosekunden seit der Epoche — die Einheit von `bar_utc_us`.</summary>
+        /// <summary>Microseconds since the epoch — the unit of `bar_utc_us`.</summary>
         public static long ToUnixMicros(DateTime utc)
         {
             DateTime epoch = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc);
@@ -327,20 +329,20 @@ namespace QrilConnector.Core
     }
 
     /// <summary>
-    /// Bedient EINE Pipe-Verbindung: Gruss, EINE Anfrage, dann Historie oder Preis-Snapshot.
-    /// Läuft auf einem eigenen Faden, damit der NT8-UI-Faden nichts davon sieht.
+    /// Serves ONE pipe connection: greeting, ONE request, then history or a quote
+    /// snapshot. Runs on its own thread so the NT8 UI thread sees nothing of it.
     /// </summary>
     /// <remarks>
-    /// Ein Rohr, zwei Fähigkeiten — bewusst nicht zwei Rohre: der Agent verbindet einmal,
-    /// liest den Gruss und weiss damit, mit welcher Fassung er spricht. Ein zweiter
-    /// Rohrname wäre eine zweite Sache, die man falsch konfigurieren kann.
+    /// One pipe, two capabilities — deliberately not two pipes: the agent connects
+    /// once, reads the greeting and thereby knows which version it is talking to. A
+    /// second pipe name would be a second thing that can be misconfigured.
     /// </remarks>
     public sealed class AddonServer
     {
         private readonly IHistorySource _source;
         private readonly IQuoteSource _quotes;
-        //: Order-Sink (OB-07). Null heisst: diese Fassung bietet keinen Orderbefehl an — und der
-        //: Gruss sagt das, statt es zu verschweigen.
+        //: Order sink (OB-07). Null means: this version offers no order command — and the
+        //: greeting says so instead of keeping quiet about it.
         private readonly IOrderSink _orders;
         private readonly string _addonVersion;
         private readonly string _ntVersion;
@@ -358,14 +360,14 @@ namespace QrilConnector.Core
             _orders = orderSink;
         }
 
-        /// <summary>Ein Durchlauf. Kehrt zurück, wenn die Verbindung bedient oder abgebrochen ist.</summary>
+        /// <summary>One pass. Returns once the connection has been served or aborted.</summary>
         public void Serve(Stream stream)
         {
             if (stream == null) throw new ArgumentNullException(nameof(stream));
             string requestId = "";
             try
             {
-                //: Fähigkeiten, die DIESE Fassung anbietet — nicht die, die sie gern hätte.
+                //: Capabilities that THIS version offers — not the ones it would like to have.
                 var angeboten = new System.Collections.Generic.List<string> { "history" };
                 if (_quotes != null) angeboten.Add("quotes");
                 if (_orders != null) angeboten.Add("orders");
@@ -407,31 +409,31 @@ namespace QrilConnector.Core
             }
             catch (Exception ex)
             {
-                // Jede unerwartete Ausnahme ist ein benannter Fehlschlag, kein
-                // offenes Rohr: sonst liest der Agent EOF und meldet „abgebrochen",
-                // ohne den Grund zu kennen.
+                // Every unexpected exception is a named failure, not an open
+                // pipe: otherwise the agent reads EOF and reports "aborted"
+                // without knowing the reason.
                 WriteError(stream, requestId, "NO_DATA", ex.GetType().Name + ": " + ex.Message);
             }
         }
 
         /// <summary>
-        /// Ein Preis-Snapshot: fragen, lesen, antworten, abschliessen. Kein Bündeln, keine
-        /// Wiederholung — ein Snapshot ist ein Moment, und ein zweiter Versuch wäre ein
-        /// anderer Moment.
+        /// A price snapshot: ask, read, answer, finish. No batching, no
+        /// retry — a snapshot is a moment, and a second attempt would be a
+        /// different moment.
         /// </summary>
         /// <summary>
-        /// Eine Orderabsicht beantworten: `order.ack` (uebergeben) oder `order.rejected` (nicht).
+        /// Answers an order intent: `order.ack` (accepted) or `order.rejected` (not).
         ///
-        /// Der Unterschied zu einem Fehler ist wichtig: eine Ablehnung ist eine ANTWORT auf eine
-        /// verstandene Absicht — der Agent darf sie nicht als "unbekannt" lesen und wiederholen.
-        /// Nur ein kaputter Rahmen ist BAD_REQUEST; alles andere nennt seinen Grund.
+        /// The difference from an error matters: a rejection is an ANSWER to an
+        /// understood intent — the agent must not read it as "unknown" and retry.
+        /// Only a malformed frame is BAD_REQUEST; everything else names its reason.
         /// </summary>
         private void ServeOrder(Stream stream, JsonObject line)
         {
             string id = Text(line, "id");
             if (_orders == null)
             {
-                // Der Gruss hat "orders" nicht angeboten; wer trotzdem fragt, bekommt eine Antwort.
+                // The greeting did not offer "orders"; whoever asks anyway gets an answer.
                 Write(stream, OrderWire.Rejected(id, "NO_ORDER_SERVICE",
                     "this add-on build does not offer order.submit; features in the hello say what it can do"));
                 return;
@@ -503,8 +505,8 @@ namespace QrilConnector.Core
             int seq = 0;
             var block = new List<HistoryRow>();
             int blockBytes = 0;
-            //: Zielgrösse je Frame: die Hälfte der harten Grenze. Ein Block, der
-            //: genau an der Grenze liegt, kippt beim nächsten Feld in einen Fehler.
+            //: Target size per frame: half the hard limit. A block that sits
+            //: exactly on the limit tips into an error on the next field.
             int budget = HistoryWire.MaxFrameBytes / 2;
 
             foreach (HistoryRow row in rows)
@@ -583,8 +585,8 @@ namespace QrilConnector.Core
         }
 
         /// <summary>
-        /// Eine Zeile lesen, mit Grenze. Kein `StreamReader`: der puffert über die
-        /// Grenze hinaus und würde einen Riesenframe erst nach dem Lesen ablehnen.
+        /// Reads one line, with a limit. No `StreamReader`: it buffers past the
+        /// limit and would only reject a giant frame after reading it.
         /// </summary>
         private static JsonObject ReadFrame(Stream stream)
         {
@@ -602,9 +604,9 @@ namespace QrilConnector.Core
                 {
                     if (chunk[i] == (byte)'\n')
                     {
-                        //: Die Bytes sind oben bereits einzeln angehaengt; hier
-                        //: NICHT noch einmal schreiben (das verdoppelte die Zeile
-                        //: und der Parser sah zwei JSON-Werte).
+                        //: The bytes were already appended one by one above; do
+                        //: NOT write them again here (that duplicated the line
+                        //: and the parser saw two JSON values).
                         string text = Encoding.UTF8.GetString(buffer.ToArray());
                         JsonNode node;
                         try { node = JsonNode.Parse(text); }
@@ -634,13 +636,13 @@ namespace QrilConnector.Core
     }
 
     /// <summary>
-    /// Der Rohrhahn (`\\.\pipe\qril-connect`). Eine Instanz, ein Faden, eine
-    /// Verbindung zur Zeit: der Agent ist der einzige Client, und zwei gleichzeitige
-    /// Exporte würden sich in jedem Fall seriell abarbeiten müssen.
+    /// The pipe tap (`\\.\pipe\qril-connect`). One instance, one thread, one
+    /// connection at a time: the agent is the only client, and two concurrent
+    /// exports would have to run serially in any case.
     /// </summary>
     /// <remarks>
-    /// Kein Port, keine Firewall, keine Konfiguration, die man falsch setzen kann —
-    /// das ist der Grund für ein Rohr statt eines Sockets (Masterplan §9.1).
+    /// No port, no firewall, no configuration that can be set wrong — that is the
+    /// reason for a pipe instead of a socket (master plan §9.1).
     /// </remarks>
     public sealed class HistoryPipeHost : IDisposable
     {

@@ -4,29 +4,29 @@ using System.Text.Json.Nodes;
 namespace QrilConnector.Core
 {
     /// <summary>
-    /// Die Schalter aus der Konfigurationsdatei (<c>%LOCALAPPDATA%\QRIL Connect\connect.json</c>,
-    /// alte Installationen <c>C:\qril\connect.json</c>), als reine Funktionen: Text rein,
-    /// Entscheidung raus. Reine Funktionen, weil die Entscheidung prüfbar sein muss — das Add-on
-    /// selbst ist net48 und lässt sich auf dem Buildhost nicht kompilieren, diese Klasse schon.
+    /// The switches from the configuration file (<c>%LOCALAPPDATA%\QRIL Connect\connect.json</c>,
+    /// older installations <c>C:\qril\connect.json</c>), as pure functions: text in,
+    /// decision out. Pure functions because the decision must be testable — the add-on
+    /// itself is net48 and cannot be compiled on the build host, this class can.
     /// </summary>
     /// <remarks>
-    /// Zwei Schalter mit **gegensätzlichen** Vorgaben, und das ist Absicht:
+    /// Two switches with **opposite** defaults, and that is intentional:
     /// <list type="bullet">
-    /// <item><see cref="ConnectOnStartupAllowed"/> ist standardmäßig **aus**. Es verändert eine
-    /// Einstellung des Handelsrechners dauerhaft (NinjaTrader merkt sie sich), und ein Add-on, das
-    /// beim ersten Start ungefragt Verbindungen scharf macht, ist genau der Befund S9 des Audits.
-    /// Nur ein ausdrückliches <c>1</c> schaltet ein.</item>
-    /// <item><see cref="HistoryPipeEnabled"/> ist standardmäßig **an**. Es öffnet ein lokales Rohr
-    /// und verändert nichts am Handelsrechner; nur ein ausdrückliches <c>0</c> schaltet ab.</item>
+    /// <item><see cref="ConnectOnStartupAllowed"/> is **off** by default. It permanently changes a
+    /// setting of the trading computer (NinjaTrader remembers it), and an add-on that
+    /// arms connections without asking on first start is exactly finding S9 of the audit.
+    /// Only an explicit <c>1</c> turns it on.</item>
+    /// <item><see cref="HistoryPipeEnabled"/> is **on** by default. It opens a local pipe
+    /// and changes nothing on the trading computer; only an explicit <c>0</c> turns it off.</item>
     /// </list>
-    /// Eine kaputte Datei entscheidet jeweils für die sichere Seite: Verbindung nein, Rohr ja.
+    /// A broken file always decides for the safe side: connection no, pipe yes.
     /// </remarks>
     public static class AddonSwitches
     {
-        /// <summary>Name des Schalters in der Konfigurationsdatei.</summary>
+        /// <summary>Name of the switch in the configuration file.</summary>
         public const string ConnectOnStartupKey = "connect_on_startup";
 
-        /// <summary>Name des History-Rohr-Schalters.</summary>
+        /// <summary>Name of the history pipe switch.</summary>
         public const string HistoryPipeKey = "history_pipe";
 
         /// <summary>
@@ -66,8 +66,8 @@ namespace QrilConnector.Core
         }
 
         /// <summary>
-        /// Darf das Add-on <c>ConnectOnStartup</c> setzen? Nur bei ausdrücklichem 1 — fehlt der
-        /// Schlüssel, ist der Text kaputt oder steht 0, bleibt es aus.
+        /// May the add-on set <c>ConnectOnStartup</c>? Only with an explicit 1 — if the key is
+        /// missing, the text is broken or it is 0, it stays off.
         /// </summary>
         public static bool ConnectOnStartupAllowed(string? configJson)
         {
@@ -75,7 +75,7 @@ namespace QrilConnector.Core
         }
 
         /// <summary>
-        /// Ist das History-Rohr an? Standard an; nur ein ausdrückliches 0 schaltet ab.
+        /// Is the history pipe on? On by default; only an explicit 0 turns it off.
         /// </summary>
         public static bool HistoryPipeEnabled(string? configJson)
         {
@@ -96,7 +96,7 @@ namespace QrilConnector.Core
             }
             catch
             {
-                // Eine kaputte Datei ist kein Grund, die sichere Vorgabe zu verlassen.
+                // A broken file is no reason to leave the safe default.
                 return defaultOn;
             }
 
