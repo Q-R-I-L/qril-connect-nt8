@@ -80,6 +80,19 @@ namespace QrilConnector.SelfTest
                   AddonSwitches.HistoryPipeEnabled("{\"history_pipe\":1}"));
             Check("Rohr: kaputtes JSON lässt es an",
                   AddonSwitches.HistoryPipeEnabled("{kaputt"));
+
+            string local = Path.Combine("C:", "Users", "x", "AppData", "Local");
+            string preferredExpected = Path.Combine(local, "QRIL Connect", "connect.json");
+            Check("Pfad: bevorzugte Datei liegt unter LOCALAPPDATA",
+                  AddonSwitches.PreferredConfigPath(local) == preferredExpected);
+            Check("Pfad: leerer LOCALAPPDATA fällt auf den alten Pfad zurück",
+                  AddonSwitches.PreferredConfigPath(null) == @"C:\qril\connect.json");
+            Check("Pfad: bevorzugte Datei gewinnt, wenn beide existieren",
+                  AddonSwitches.ResolveConfigPath(local, true, true) == preferredExpected);
+            Check("Pfad: alte Datei wird gelesen, solange nur sie existiert",
+                  AddonSwitches.ResolveConfigPath(local, false, true) == @"C:\qril\connect.json");
+            Check("Pfad: ohne Datei gilt der bevorzugte Pfad (sichere Vorgaben)",
+                  AddonSwitches.ResolveConfigPath(local, false, false) == preferredExpected);
         }
 
         /// <summary>

@@ -104,10 +104,17 @@ Behauptung „nur Kommentare".
 
 ## 6. Veröffentlichungs-Gates, die dieses Audit setzt
 
-- [ ] Order-Schreibpfad aus dem öffentlichen Build entfernen oder S1–S6 schließen (WP-15)
-- [ ] `C:\qril\…`-Pfade auf Benutzerverzeichnis umstellen (WP-04)
+- [x] Order-Schreibpfad aus dem öffentlichen Build entfernen oder S1–S6 schließen (WP-15) —
+      S1–S6 sind geschlossen und nach `main` gemergt (`13c8830`); der Pfad bleibt hinter der
+      fail-closed Policy-Datei (`dry_run` default an) und ist in keinem Release scharf
+- [x] `C:\qril\…`-Pfade auf Benutzerverzeichnis umstellen (WP-04) — Schalterdatei liegt jetzt
+      unter `%LOCALAPPDATA%\QRIL Connect\connect.json`; `C:\qril\connect.json` wird nur noch
+      gelesen, solange nur sie existiert (Rückwärtskompatibilität). 5 Selbsttest-Prüfungen
+      (`fix/addon-config-path-userdir`). Die Konfiguration des internen Feed-Connectors
+      (`C:\qril\connector.json`) ist eine separate Linie und nicht Teil des Produkts.
 - [ ] Kommentare in Englisch (WP-04)
-- [ ] `net48`-Build auf einem lizenzierten Windows-Host als Release-Beleg (WP-09)
+- [x] `net48`-Build auf einem lizenzierten Windows-Host als Release-Beleg (WP-09) — gemessen
+      2026-12-16 auf `vmd210001` (NT8 8.1.9.3, 0 Fehler; `docs/TEST-MATRIX.md` §17.4a)
 - [x] Kein Fremdcode ohne Lizenz
 - [x] Keine NT8-Binaries im Baum
 - [x] Keine echten Endpunkte, Hostnamen oder Kundennamen im Code

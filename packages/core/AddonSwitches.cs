@@ -1,11 +1,13 @@
+using System.IO;
 using System.Text.Json.Nodes;
 
 namespace QrilConnector.Core
 {
     /// <summary>
-    /// Die Schalter aus <c>C:\qril\connect.json</c>, als reine Funktionen: Text rein, Entscheidung
-    /// raus. Reine Funktionen, weil die Entscheidung prüfbar sein muss — das Add-on selbst ist
-    /// net48 und lässt sich auf dem Buildhost nicht kompilieren, diese Klasse schon.
+    /// Die Schalter aus der Konfigurationsdatei (<c>%LOCALAPPDATA%\QRIL Connect\connect.json</c>,
+    /// alte Installationen <c>C:\qril\connect.json</c>), als reine Funktionen: Text rein,
+    /// Entscheidung raus. Reine Funktionen, weil die Entscheidung prüfbar sein muss — das Add-on
+    /// selbst ist net48 und lässt sich auf dem Buildhost nicht kompilieren, diese Klasse schon.
     /// </summary>
     /// <remarks>
     /// Zwei Schalter mit **gegensätzlichen** Vorgaben, und das ist Absicht:
@@ -26,6 +28,42 @@ namespace QrilConnector.Core
 
         /// <summary>Name des History-Rohr-Schalters.</summary>
         public const string HistoryPipeKey = "history_pipe";
+
+        /// <summary>
+        /// Path of the switch file used by earlier builds. It is still read when it exists and the
+        /// preferred per-user file does not, so an existing installation keeps its switches.
+        /// </summary>
+        public const string LegacyConfigPath = @"C:\qril\connect.json";
+
+        /// <summary>
+        /// The preferred switch file under the user's local application data:
+        /// <c>%LOCALAPPDATA%\QRIL Connect\connect.json</c>. A normal user may write there; the
+        /// legacy path needs administrator rights on a fresh machine (WP-02 audit gate).
+        /// </summary>
+        public static string PreferredConfigPath(string? localAppData)
+        {
+            if (string.IsNullOrWhiteSpace(localAppData))
+            {
+                return LegacyConfigPath;
+            }
+
+            return Path.Combine(localAppData.TrimEnd('\\', '/'), "QRIL Connect", "connect.json");
+        }
+
+        /// <summary>
+        /// Which file to read: the preferred one if it exists, else the legacy one if that exists,
+        /// else the preferred path (so the read finds no file and the safe defaults apply).
+        /// </summary>
+        public static string ResolveConfigPath(string? localAppData, bool preferredExists, bool legacyExists)
+        {
+            string preferred = PreferredConfigPath(localAppData);
+            if (preferredExists)
+            {
+                return preferred;
+            }
+
+            return legacyExists ? LegacyConfigPath : preferred;
+        }
 
         /// <summary>
         /// Darf das Add-on <c>ConnectOnStartup</c> setzen? Nur bei ausdrücklichem 1 — fehlt der
