@@ -316,6 +316,10 @@ that cannot be tested on this Linux host, which is why the estimate carries a wi
 > green `doctor`); fixed on `fix/windows-tzdata-dependency` — rerun install → doctor → demo →
 > validate → uninstall all as documented (`docs/TEST-MATRIX.md` §17.4b).
 >
+> **Measured 2026-12-19 (release 0.2.1):** patch on the 0.2 line: `tzdata` for Windows, honest
+> zoneinfo doctor check, add-on switch file in `%LOCALAPPDATA%`, English comments/docstrings,
+> refreshed gate matrix/limitations. 723 pytest checks green, self-test 309 checks green,
+> `netstandard2.0` and `net48` build 0 errors, WPF control centre 0 warnings/0 errors.
 > **Gate status now:** 3 PASS (live pull 2026-12-16), 4 PASS (reference parity 1,380/1,380),
 > 5 PASS, 6 PASS, 7 PASS (v0.2.0 tagged, artefacts verified), 8 PASS (page live; quickstart 17/17),
 > 9 PASS (build gate), 10 PASS. **Open:** gate 1 (licence sign-off by the maintainer; S8 flatten
@@ -329,7 +333,7 @@ that cannot be tested on this Linux host, which is why the estimate carries a wi
 | Level | Statement |
 |---|---|
 | What is genuinely done | Python data core (**720 tests** on `main`, measured 2026-12-17; 711 on `7dc1146` on 2026-12-16; `integration/0.2` was 709 on 2026-11-25; mypy `--strict` clean, ruff pinned and green, coverage 90 %, wheel builds and installs clean, **streaming validator**: 92.6 MB at 500k bars and 89.4 MB at 150k on one fixed input; **streaming export with an external sort**: 171 MB at 500k *and* at 1M bars (was 314/561 MB), partition hashes unchanged), generated Python + TypeScript contract bindings with a drift gate, pipe protocol 1 with the agent half of the NT8 history bridge, C# core + guards (**304 self-test checks**, measured 2026-12-17), governance, provenance/licence audit, NT8 fixes re-synced, job engine, source depth, trading-hours templates + session-keyed coverage, roll plan, read-only API with single-use-paired control centre, support bundle, position/account snapshot exports, WPF control centre, export queue and order path (merged, not armed) |
-| What is one step away | the tagged **0.1.0** is the data core; **0.2.0** (`main`) is merged and tested, with the add-on's live history pull measured on 2026-12-16; the clean-VM and SIM-order parts of the Windows acceptance run (`docs/WINDOWS_ACCEPTANCE.md`) remain open |
+| What is one step away | the tagged **0.1.0** is the data core; **0.2.1** (`main`) is the 0.2 line plus the Windows tzdata fix, profile switch path and English comments, with the add-on's live history pull measured on 2026-12-16; the clean-VM and SIM-order parts of the Windows acceptance run (`docs/WINDOWS_ACCEPTANCE.md`) remain open |
 | What makes it a product rather than a converter | the NT8 history bridge (WP-04/05) and the installer (WP-09) |
 | What makes it competitive | the integrity laboratory (partly done), execution sync, the UI |
 | What must not be claimed | "live" streaming, completeness without a calendar, a supported NT8 version, armed order entry (reference parity is measured PASS since 2026-12-16, gate 4) |

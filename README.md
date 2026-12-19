@@ -28,10 +28,10 @@ $ qrconnect validate data/MNQ          # no calendar: completeness is not knowab
 status    UNKNOWN                      # exit code 3 — not PASS, and the reason is on the page
 ```
 
-**Status: `0.2.0`, second tagged release — pre-release.** The data core, the CLI, the local API, the export queue and
-the Windows control centre are built and tested; the NinjaTrader add-on is in this tree and builds
-against NT8, its live run is still open (see `docs/NT8_ADDON_STATUS.md`). Nothing here is announced
-or supported yet.
+**Status: `0.2.1`, third tagged release — pre-release.** The data core, the CLI, the local API, the export queue and
+the Windows control centre are built and tested; the NinjaTrader add-on is in this tree and its
+live history pull was measured on NT8 8.1.9.3 on 2026-12-16 (`docs/audit/WP-04-LIVE-PULL-2026-12-16.md`).
+Order entry is not armed. Nothing here is announced or supported yet.
 
 **Product page: <https://qril.io/connect/>** — what it does, the screenshots, the limitations, and
 every capability with the test that proves it.

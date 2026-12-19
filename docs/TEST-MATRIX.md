@@ -18,7 +18,7 @@ Rules for reading it:
 
 | Level | Evidence | State |
 |---|---|---|
-| Unit tests | 723 tests across `tests/test_*.py` on `docs/status-2026-12-19` (720 on `main` @ `8217a1a`, 2026-12-17); `pytest -q` in CI on Linux, macOS and Windows, Python 3.10 and 3.13 | done |
+| Unit tests | 723 tests across `tests/test_*.py` on `0.2.1` (720 on `0.2.0` @ `8217a1a`, 2026-12-17); `pytest -q` in CI on Linux, macOS and Windows, Python 3.10 and 3.13 | done |
 | Contract tests | `tests/test_contracts.py` (13 schemas, negative mutations), `tests/test_contracts_generated.py`, `qrconnect types --check`, `node packages/sdk-typescript/scripts/check.mjs`, `check-client.mjs` | done |
 | Export parity | `tests/test_verify.py` (independent reference in, findings out), `tests/test_integrity.py::test_two_exports_are_byte_identical`; against real NT8 output: **measured 2026-12-16** — MNQ 12-26 1m, trade day 2026-12-11, 1,380/1,380 rows, offset 0, PASS (`docs/audit/WP-04-LIVE-PULL-2026-12-16.md` §7) | done |
 | Data integrity | `tests/test_integrity.py`, `tests/test_demo.py` (exactly three deliberate defects), `tests/test_tick.py`, `tests/test_snapshots.py`, `tests/test_rollover.py` | done |

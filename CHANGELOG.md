@@ -6,6 +6,8 @@ entries under *Unreleased* are on `main` but not published.
 
 ## [Unreleased]
 
+## [0.2.1] — 2026-12-19
+
 ### Fixed — a clean Windows install could not load any time zone (`qrconnect demo` failed)
 
 - `pyproject.toml` declared only `pyarrow>=14`. Windows has no system IANA time-zone database;

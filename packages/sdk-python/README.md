@@ -3,7 +3,7 @@
 The research side of QRIL Connect for NinjaTrader 8: read history, write research-ready Parquet,
 and get a quality report that says what you can and cannot prove about the data.
 
-**Status: `0.2.0`, second tagged release — pre-release. Not announced. The NinjaTrader add-on is not a released artefact.**
+**Status: `0.2.1`, third tagged release — pre-release. Not announced. The NinjaTrader add-on is not a released artefact.**
 
 ```bash
 pip install -e "packages/sdk-python"   # from a checkout; not on PyPI yet

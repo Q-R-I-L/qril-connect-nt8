@@ -3,19 +3,25 @@
 This file is a release gate, not an apology. An item stays here until a test or a measured
 run removes it. If something is not listed here and not tested, assume it is unsupported.
 
-Last reviewed: 2026-12-17, for `0.2.0` (`main`; `v0.1.0` on 11.12.2026 is the data core only).
-What changed at this review: the 0.2 line is merged into `main` (`13c8830`) — 720 pytest checks
-and 304 C# self-test checks green on `main` @ `1336a5c` (measured 2026-12-17; 711/301 at `7dc1146`
-on 2026-12-16); the product page is live and the tag
-`v0.1.0` exists; PyPI is still not published. The 2026-11-26 entry still holds: the four areas that had no
-endpoint (connections, one quote, diagnostics, QRIL pairing) have one, `GET /v1/executions` lists the
-trade-sync datasets, export progress states an exact partition total plus a measured throughput, the
-Windows window has run (screenshots on the product page), and the net48 add-on builds with 0 errors
-on the reference host. What did **not** change is the sentence below about NinjaTrader: on that host
-the internal connector occupies `QrilConnector.Core.dll` / `QrilConnector.Nt8.dll`, and this add-on
-builds under the **same assembly names** — installing it would replace the feed that serves
-production rather than add to it. A live pull therefore needs a NinjaTrader that is not also the
-production feed, and that is a decision, not a build.
+Last reviewed: 2026-12-19, for `0.2.1` (`v0.2.0` on 17.12.2026, `v0.1.0` on 11.12.2026 is the
+data core only). What changed at this review: `0.2.1` is a patch on the 0.2 line — `tzdata` is
+declared for Windows (a clean Windows profile failed in `demo` before that; `docs/TEST-MATRIX.md`
+§17.4b), `doctor` loads a real IANA zone, the add-on's optional switch file lives under
+`%LOCALAPPDATA%\QRIL Connect\connect.json`, and comments/docstrings are English. 723 pytest
+checks and 309 C# self-test checks green; `net48` add-on build 0 errors on `vmd210001`.
+The 0.2 line (merged `13c8830`, released `v0.2.0`): 720 pytest checks and 304 C# self-test
+checks; the product page is live and PyPI is still not published. The 2026-11-26 entry still
+holds: the four areas that had no endpoint (connections, one quote, diagnostics, QRIL pairing)
+have one, `GET /v1/executions` lists the trade-sync datasets, export progress states an exact
+partition total plus a measured throughput, the Windows window has run (screenshots on the
+product page), and the net48 add-on builds with 0 errors on the reference host.
+
+NinjaTrader on the reference host (updated 2026-12-16): the operator approved installing the
+add-on built from this tree into NT8 on `vmd210001` (backup kept); the live history pull and the
+reference comparison were then measured (`docs/audit/WP-04-LIVE-PULL-2026-12-16.md`). The
+internal connector occupies the same assembly names, so this was an operator decision, not a
+silent swap. A separate NinjaTrader installation (fresh VM, gate 2) and the SIM order matrix
+still need a host that is not the production feed — or an explicit SIM approval.
 
 ## Not in this release
 
