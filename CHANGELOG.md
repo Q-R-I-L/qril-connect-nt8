@@ -6,6 +6,15 @@ entries under *Unreleased* are on `main` but not published.
 
 ## [Unreleased]
 
+### Changed — the add-on's optional switch file lives in the user profile
+
+- `AddOn.cs` read and wrote its switches only at `C:\qril\connect.json`, which needs
+  administrator rights on a fresh Windows machine (WP-02 audit gate). The preferred path is now
+  `%LOCALAPPDATA%\QRIL Connect\connect.json` (`AddonSwitches.PreferredConfigPath` /
+  `ResolveConfigPath`); the legacy path is still read while only it exists, so an existing
+  installation keeps its switches. Add-on and runtime share one reader (`AddonConfig.ReadText`).
+  5 self-test checks for the path rules; self-test 309 checks green, `netstandard2.0` 0 errors.
+
 ## [0.2.0] — 2026-12-17
 
 ### Fixed — the contract-bindings step passes from an installed wheel

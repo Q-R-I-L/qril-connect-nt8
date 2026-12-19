@@ -63,7 +63,7 @@ namespace QrilConnector.Nt8
 
         /// <summary>
         /// Startet den Rohrhahn (`\\.\pipe\qril-connect`, Protokoll 1: Historie und Snapshot).
-        /// Abschaltbar über `C:\qril\connect.json` → <c>{"history_pipe": 0}</c>;
+        /// Abschaltbar über `%LOCALAPPDATA%\QRIL Connect\connect.json` (alte Installationen: `C:\qril\connect.json`) → <c>{"history_pipe": 0}</c>;
         /// Quelle ist `Nt8HistorySource` (BarsRequest).
         /// </summary>
         private void StartHistoryPipe()
@@ -122,19 +122,30 @@ namespace QrilConnector.Nt8
         /// <summary>Standard AN. Nur ein ausdrückliches 0 schaltet ab.</summary>
         private static bool HistoryPipeEnabled()
         {
-            return AddonSwitches.HistoryPipeEnabled(ConfigText());
+            return AddonSwitches.HistoryPipeEnabled(AddonConfig.ReadText());
         }
+    }
 
-        private static string? ConfigText()
+    /// <summary>
+    /// Reads the optional switch file: <c>%LOCALAPPDATA%\QRIL Connect\connect.json</c>, or the
+    /// legacy <c>C:\qril\connect.json</c> when only that one exists. Shared by the add-on and the
+    /// runtime so both read the same bytes.
+    /// </summary>
+    internal static class AddonConfig
+    {
+        internal static string? ReadText()
         {
-            const string path = @"C:\qril\connect.json";
+            string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            string preferred = AddonSwitches.PreferredConfigPath(local);
+            string path = AddonSwitches.ResolveConfigPath(
+                local, File.Exists(preferred), File.Exists(AddonSwitches.LegacyConfigPath));
             try
             {
                 return File.Exists(path) ? File.ReadAllText(path) : null;
             }
             catch
             {
-                // Nicht lesbar = keine Schalter = sichere Vorgaben.
+                // Unreadable = no switches = safe defaults.
                 return null;
             }
         }
@@ -263,21 +274,12 @@ namespace QrilConnector.Nt8
         /// <summary>
         /// Darf das Add-on `ConnectOnStartup` setzen? **Standard AUS** (Audit-Befund S9): der
         /// Schalter verändert dauerhaft eine Einstellung des Handelsrechners, also nur auf
-        /// ausdrückliches `"connect_on_startup": 1` in `C:\qril\connect.json`.
+        /// ausdrückliches `"connect_on_startup": 1` in `%LOCALAPPDATA%\QRIL Connect\connect.json`
+        /// (alte Installationen: `C:\qril\connect.json`).
         /// </summary>
         private static bool ConnectOnStartupAllowed()
         {
-            const string path = @"C:\qril\connect.json";
-            string text = null;
-            try
-            {
-                if (File.Exists(path)) text = File.ReadAllText(path);
-            }
-            catch
-            {
-                // Nicht lesbar = keine Schalter = sichere Vorgabe (aus).
-            }
-            return AddonSwitches.ConnectOnStartupAllowed(text);
+            return AddonSwitches.ConnectOnStartupAllowed(AddonConfig.ReadText());
         }
 
         /// <summary>
@@ -295,7 +297,7 @@ namespace QrilConnector.Nt8
         /// Playback wird nicht angefasst.
         ///
         /// **Seit dem Security-Befund S9 ist der erste Hebel opt-in:** er verändert eine
-        /// Einstellung des Handelsrechners dauerhaft, also nur wenn `C:\qril\connect.json`
+        /// Einstellung des Handelsrechners dauerhaft, also nur wenn die Schalterdatei (`%LOCALAPPDATA%\QRIL Connect\connect.json`, alte Installationen `C:\qril\connect.json`)
         /// ausdrücklich `{"connect_on_startup": 1}` sagt (`AddonSwitches`, prüfbar im Selbsttest).
         /// Der zweite Hebel (Sofortverbindung) wird unverändert nicht benutzt.
         /// </remarks>
