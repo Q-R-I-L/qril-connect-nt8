@@ -52,6 +52,28 @@ WINDOWS_PROFILE = re.compile(r"[A-Za-z]:\\+Users\\+[^\\/\"]+", re.IGNORECASE)
 POSIX_HOME = re.compile(r"/(?:home|Users)/[^/\"\s]+")
 
 
+def _zoneinfo_check() -> tuple[str, bool, str]:
+    """Can a real IANA zone be loaded, not just the `zoneinfo` module imported?
+
+    `find_spec("zoneinfo")` is always true — it is stdlib. On Windows the stdlib has no
+    time-zone database; loading any zone raises `ZoneInfoNotFoundError` until the `tzdata`
+    package is installed. The old check said ok on a machine where `qrconnect demo` failed
+    one line later (measured 2026-12-19 on a fresh Windows Server 2025 profile).
+    """
+    import importlib.metadata
+    from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+    try:
+        ZoneInfo("America/Chicago")
+    except ZoneInfoNotFoundError:
+        return ("zoneinfo", False, "no IANA zone loads - install tzdata (required on Windows)")
+    try:
+        version = importlib.metadata.version("tzdata")
+    except importlib.metadata.PackageNotFoundError:
+        return ("zoneinfo", True, "system tz database")
+    return ("zoneinfo", True, f"tzdata {version}")
+
+
 def doctor_lines(root: pathlib.Path | None = None) -> list[str]:
     """What this installation can and cannot do. Evidence, not marketing."""
     import importlib.util
@@ -66,7 +88,7 @@ def doctor_lines(root: pathlib.Path | None = None) -> list[str]:
             getattr(__import__("pyarrow"), "__version__", "missing"),
         )
     )
-    checks.append(("zoneinfo", importlib.util.find_spec("zoneinfo") is not None, "stdlib"))
+    checks.append(_zoneinfo_check())
     if root is not None:
         checks.append(("dataset root exists", root.is_dir(), str(root)))
     lines.append(f"qril-connect {__version__}  schema {SCHEMA_VERSION}")

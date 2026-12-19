@@ -6,6 +6,20 @@ entries under *Unreleased* are on `main` but not published.
 
 ## [Unreleased]
 
+### Fixed — a clean Windows install could not load any time zone (`qrconnect demo` failed)
+
+- `pyproject.toml` declared only `pyarrow>=14`. Windows has no system IANA time-zone database;
+  `zoneinfo` needs the `tzdata` package there. Measured 2026-12-19 in a brand-new Windows
+  Server 2025 profile (`vmd210001`, user `qcnaccept`, wheel 0.2.0 from `main`): `install.ps1`
+  exit 0 and `qrconnect doctor` ok, then `qrconnect demo` exit 1 with
+  `ModuleNotFoundError: No module named 'tzdata'`. The dependency is now
+  `tzdata; sys_platform == 'win32'`; after installing from the rebuilt wheel (pyarrow 26.0.1,
+  tzdata 2026.6) `demo` exit 0 and `validate` clean 0 / with_calendar 2 / no_calendar 2.
+- `doctor_lines` called `find_spec("zoneinfo")`, which is always true because the module is
+  stdlib. It now loads a real zone (`America/Chicago`) and reports `[ok] zoneinfo tzdata <version>`
+  or `[MISSING] zoneinfo … install tzdata` — the old check said ok on a machine where the next
+  command failed. Three regression tests; fresh-profile evidence in `docs/TEST-MATRIX.md` §17.4b.
+
 ## [0.2.0] — 2026-12-17
 
 ### Fixed — the contract-bindings step passes from an installed wheel
